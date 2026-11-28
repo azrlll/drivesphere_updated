@@ -146,7 +146,8 @@ function get_notif_meta($n) {
         <?php foreach ($needsAttention as $idx => $n): 
           $meta = get_notif_meta($n);
           $isOlder = ($idx >= 3);
-          $targetUrl = $n['link'] ? (str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/')) : '#';
+          $fallbackUrl = BASE_URL . ($meta['category'] === 'Fleet Ops' ? 'admin/manage.php?status=maintenance' : ($meta['category'] === 'Damage Audit' ? 'admin/damage.php' : ($meta['category'] === 'Booking' ? 'admin/requests.php' : 'admin/rentals.php')));
+          $targetUrl = !empty($n['link']) ? (str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/')) : $fallbackUrl;
         ?>
           <div class="adm-attn-card-box <?= $isOlder ? 'adm-older-attn-item' : '' ?>" 
                id="notif-card-<?= (int)$n['id'] ?>"
@@ -177,15 +178,23 @@ function get_notif_meta($n) {
             </div>
 
             <div class="adm-attn-card-actions">
-              <button type="button" class="adm-btn-card-sec btn-dismiss-card" data-id="<?= (int)$n['id'] ?>" title="Dismiss alert">
-                <?= e($meta['secondaryText']) ?>
+              <button type="button" class="adm-btn-card-sec btn-notif-details"
+                      data-id="<?= (int)$n['id'] ?>"
+                      data-title="<?= e($n['title']) ?>"
+                      data-msg="<?= e($n['message']) ?>"
+                      data-time="<?= e(date('M j, Y g:i A', strtotime($n['created_at']))) ?>"
+                      data-cat="<?= e($meta['category']) ?>"
+                      data-urgency="<?= e($meta['urgency']) ?>"
+                      data-tag1="<?= e($meta['tag1']) ?>"
+                      data-tag2="<?= e($meta['tag2']) ?>"
+                      data-url="<?= e($targetUrl) ?>"
+                      title="View full notification details">
+                Details
               </button>
               
-              <?php if ($n['link']): ?>
-                <a href="<?= e($targetUrl) ?>" class="adm-btn-card-pri" title="Go to record">
-                  <span><?= $meta['ctaText'] ?></span>
-                </a>
-              <?php endif; ?>
+              <a href="<?= e($targetUrl) ?>" class="adm-btn-card-pri" title="Open target page">
+                <span><?= $meta['ctaText'] ?></span>
+              </a>
 
               <button type="button" class="adm-btn-card-check btn-toggle-read <?= $n['is_read'] ? 'is-checked' : '' ?>" data-id="<?= (int)$n['id'] ?>" title="Mark as read / unread" aria-label="Toggle read status">
                 <i class="fa-solid fa-square-check"></i>
@@ -225,7 +234,8 @@ function get_notif_meta($n) {
         <?php foreach ($activityFeed as $idx => $n): 
           $meta = get_notif_meta($n);
           $isOlder = ($idx >= 3);
-          $targetUrl = $n['link'] ? (str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/')) : '#';
+          $fallbackUrl = BASE_URL . ($meta['category'] === 'Fleet Ops' ? 'admin/manage.php?status=maintenance' : ($meta['category'] === 'Damage Audit' ? 'admin/damage.php' : ($meta['category'] === 'Booking' ? 'admin/requests.php' : 'admin/rentals.php')));
+          $targetUrl = !empty($n['link']) ? (str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/')) : $fallbackUrl;
         ?>
           <div class="adm-feed-card-box <?= $isOlder ? 'adm-older-feed-item' : '' ?>" 
                id="feed-card-<?= (int)$n['id'] ?>"
@@ -255,11 +265,23 @@ function get_notif_meta($n) {
                 <i class="fa-solid fa-square-check"></i>
               </button>
 
-              <?php if ($n['link']): ?>
-                <a href="<?= e($targetUrl) ?>" class="adm-feed-cta-link" title="Open record">
-                  <span>Open &rarr;</span>
-                </a>
-              <?php endif; ?>
+              <button type="button" class="adm-btn-card-sec btn-notif-details" style="padding:4px 10px;font-size:11px;"
+                      data-id="<?= (int)$n['id'] ?>"
+                      data-title="<?= e($n['title']) ?>"
+                      data-msg="<?= e($n['message']) ?>"
+                      data-time="<?= e(date('M j, Y g:i A', strtotime($n['created_at']))) ?>"
+                      data-cat="<?= e($meta['category']) ?>"
+                      data-urgency="<?= e($meta['urgency']) ?>"
+                      data-tag1="<?= e($meta['tag1']) ?>"
+                      data-tag2="<?= e($meta['tag2']) ?>"
+                      data-url="<?= e($targetUrl) ?>"
+                      title="View full notification details">
+                Details
+              </button>
+
+              <a href="<?= e($targetUrl) ?>" class="adm-feed-cta-link" title="Open record">
+                <span>Open &rarr;</span>
+              </a>
             </div>
           </div>
         <?php endforeach; ?>
@@ -503,33 +525,63 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   });
 
-  // 6. Dismiss Button on Attention Cards
-  document.querySelectorAll('.btn-dismiss-card').forEach(btn => {
-    btn.addEventListener('click', function(e) {
+  // 6. Notification Details Modal (replaces vanish behavior; shows details and working Open link)
+  const detailsModal = document.getElementById('notifDetailsModal');
+  const ndTitle = document.getElementById('ndModalTitle');
+  const ndMsg = document.getElementById('ndModalMsg');
+  const ndMeta = document.getElementById('ndModalMeta');
+  const ndOpenLink = document.getElementById('ndModalOpenLink');
+  const ndCloseBtn = document.getElementById('ndModalClose');
+
+  document.addEventListener('click', function(e) {
+    const detBtn = e.target.closest('.btn-notif-details');
+    if (detBtn && detailsModal) {
       e.preventDefault();
       e.stopPropagation();
-      const id = btn.getAttribute('data-id');
-      const card = document.getElementById(`notif-card-${id}`);
-      if (card) {
-        card.style.opacity = '0';
-        card.style.transform = 'translateX(20px)';
-        setTimeout(() => { card.style.display = 'none'; }, 200);
+      if (ndTitle) ndTitle.textContent = detBtn.getAttribute('data-title') || 'Notification Details';
+      if (ndMsg) ndMsg.textContent = detBtn.getAttribute('data-msg') || '';
+      if (ndMeta) {
+        const cat = detBtn.getAttribute('data-cat') || 'System';
+        const urg = detBtn.getAttribute('data-urgency') || 'Info';
+        const tm = detBtn.getAttribute('data-time') || '';
+        const t1 = detBtn.getAttribute('data-tag1') || '';
+        ndMeta.textContent = `${urg} • ${cat} • ${tm}` + (t1 ? ` • ${t1}` : '');
       }
-
-      const fd = new FormData();
-      fd.append('op', 'notif_dismiss');
-      fd.append('id', id);
-      fd.append('csrf', csrfToken);
-      fd.append('back', 'admin/notifications.php');
-
-      fetch('<?= $A ?>action.php', {
-        method: 'POST',
-        headers: { 'X-Requested-With': 'XMLHttpRequest' },
-        body: fd
-      }).catch(() => {});
-    });
+      if (ndOpenLink) {
+        const url = detBtn.getAttribute('data-url') || '<?= $A ?>requests.php';
+        ndOpenLink.href = url;
+      }
+      detailsModal.style.display = 'flex';
+    }
   });
+
+  if (ndCloseBtn && detailsModal) {
+    ndCloseBtn.addEventListener('click', function() { detailsModal.style.display = 'none'; });
+    detailsModal.addEventListener('click', function(e) {
+      if (e.target === detailsModal) detailsModal.style.display = 'none';
+    });
+  }
 });
 </script>
+
+<!-- Notification Details Modal -->
+<div id="notifDetailsModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.55); z-index:9999; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(2px);">
+  <div style="background:#ffffff; width:100%; max-width:520px; border-radius:14px; box-shadow:0 20px 40px rgba(0,0,0,0.2); overflow:hidden;">
+    <div style="padding:16px 20px; background:#f8fafc; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div id="ndModalMeta" style="font-size:11px; font-weight:700; color:#0284c7; text-transform:uppercase; margin-bottom:2px;"></div>
+        <h3 id="ndModalTitle" style="margin:0; font-size:16px; font-weight:800; color:#0f172a;"></h3>
+      </div>
+      <button type="button" id="ndModalClose" style="background:none; border:none; font-size:20px; color:#64748b; cursor:pointer; padding:4px 8px;">&times;</button>
+    </div>
+    <div style="padding:20px;">
+      <p id="ndModalMsg" style="margin:0; font-size:14px; line-height:1.6; color:#334155;"></p>
+    </div>
+    <div style="padding:14px 20px; background:#f8fafc; border-top:1px solid #e2e8f0; display:flex; justify-content:flex-end; gap:10px;">
+      <button type="button" onclick="document.getElementById('notifDetailsModal').style.display='none'" style="padding:8px 14px; border:1px solid #cbd5e1; background:#ffffff; color:#334155; border-radius:8px; font-size:12.5px; font-weight:600; cursor:pointer;">Close</button>
+      <a href="#" id="ndModalOpenLink" style="padding:8px 16px; background:#0284c7; color:#ffffff; text-decoration:none; border-radius:8px; font-size:12.5px; font-weight:700;">Open Target Page &rarr;</a>
+    </div>
+  </div>
+</div>
 
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

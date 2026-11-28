@@ -149,6 +149,10 @@ ALTER TABLE `reservations`
   ADD COLUMN IF NOT EXISTS `settled_at` DATETIME DEFAULT NULL;
 
 ALTER TABLE `reviews` ADD UNIQUE KEY IF NOT EXISTS `uq_review` (`reviewer_name`, `review_date`);
+ALTER TABLE `reviews`
+  ADD COLUMN IF NOT EXISTS `vehicle_id` INT DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `user_id` INT DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `reservation_id` INT DEFAULT NULL;
 
 -- ---------- 4. Seed data (INSERT IGNORE = never duplicates) ----------
 INSERT IGNORE INTO `categories` (`id`,`slug`,`name`,`description`) VALUES

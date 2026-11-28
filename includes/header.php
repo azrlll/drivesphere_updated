@@ -56,36 +56,15 @@ if ($currentPage === 'book.php') {
                     <span class="brand-name">DriveSphere Mobility</span>
                 </div>
 
-                <div class="user-profile-summary">
-                    <div class="avatar-wrapper">
-                        <div class="user-large-avatar-ring">
-                            <svg viewBox="0 0 64 64" fill="none" class="avatar-svg-large" style="width:100%;height:100%;display:block;border-radius:50%;">
-                                <circle cx="32" cy="32" r="32" fill="#cbd5e1"/>
-                                <circle cx="32" cy="24" r="11" fill="#8a99ad"/>
-                                <path d="M12 56c0-11.046 8.954-20 20-20s20 8.954 20 20" fill="#8a99ad"/>
-                            </svg>
-                        </div>
-                        <span class="status-dot-online"></span>
-                    </div>
-                    <h3 class="user-display-name">User Preview</h3>
-                </div>
-
-                <div class="menu-section-label">ACCOUNT</div>
+                <div class="menu-section-label">ACCOUNT ACCESS</div>
                 <ul class="dropdown-menu-list">
-                    <li><a href="<?= BASE_URL ?>login.php?redirect=customer/settings.php" class="dropdown-item">
-                        <div class="item-left"><i class="fa-solid fa-gear item-icon"></i><span class="item-text">Settings</span></div>
+                    <li><a href="<?= BASE_URL ?>login.php" class="dropdown-item">
+                        <div class="item-left"><i class="fa-solid fa-arrow-right-to-bracket item-icon"></i><span class="item-text">Log In</span></div>
                         <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
-                    <li><a href="<?= BASE_URL ?>login.php?redirect=customer/notifications.php" class="dropdown-item">
-                        <div class="item-left"><i class="fa-regular fa-bell item-icon"></i><span class="item-text">Notifications</span></div>
-                        <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
-                    <li><a href="<?= BASE_URL ?>help.php" class="dropdown-item">
-                        <div class="item-left"><i class="fa-regular fa-circle-question item-icon"></i><span class="item-text">Help &amp; Support</span></div>
+                    <li><a href="<?= BASE_URL ?>register.php" class="dropdown-item">
+                        <div class="item-left"><i class="fa-solid fa-user-plus item-icon"></i><span class="item-text">Register</span></div>
                         <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
                 </ul>
-
-                <div class="dropdown-logout-wrapper">
-                    <a href="<?= BASE_URL ?>login.php" class="logout-link"><i class="fa-solid fa-arrow-right-to-bracket"></i><span>Log In</span></a>
-                </div>
             </div>
         </div>
     </div>

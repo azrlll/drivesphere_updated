@@ -35,11 +35,13 @@ $days = max(1, (int)$price['days']);
 $nextResId = (int)$pdo->query("SELECT COALESCE(MAX(id),0)+1 FROM reservations")->fetchColumn();
 $refCodePreview = 'DS-PH-' . date('Y') . '-' . str_pad($nextResId, 3, '0', STR_PAD_LEFT);
 
-// User driver details
-$driverName = trim($me['first_name'] . ' ' . ($me['last_name'] === '-' ? '' : $me['last_name']));
-if ($driverName === '') $driverName = 'Eduardo Jose Reyes';
-$driverPhone = $me['phone'] ?: '+63 917 554 9021';
-$driverLicense = $me['license_number'] ?: 'N02-14-048291';
+// User driver details (never inject fake defaults if blank)
+$driverName = trim(($me['first_name'] ?? '') . ' ' . (($me['last_name'] ?? '') === '-' ? '' : ($me['last_name'] ?? '')));
+$driverPhone = trim($me['phone'] ?? '');
+$driverLicense = trim($me['license_number'] ?? '');
+
+$vehicleBranch = get_branch_by_id_or_code($pdo, $v['branch_id'] ?? 1);
+$branchDisplayName = $vehicleBranch ? ($vehicleBranch['name'] . ' (' . $vehicleBranch['city'] . ')') : 'Metro Manila - BGC Central Hub';
 
 // Vehicle local downloaded image
 $vehicleImg = vehicle_image_url($v['image_path'] ?: $v['image_url']);
@@ -122,7 +124,7 @@ $firstWordModel = explode(' ', $v['model'])[0] ?? 'vehicle';
                 </div>
                 <div class="req-hub-row">
                     <i class="fa-solid fa-location-dot"></i>
-                    <span>Metro Manila Hub (BGC High Street Pickup / Drop-off Station)</span>
+                    <span><?= e($branchDisplayName) ?> (Pickup &amp; Return Location)</span>
                 </div>
             </div>
 
@@ -210,8 +212,8 @@ $firstWordModel = explode(' ', $v['model'])[0] ?? 'vehicle';
                 <input type="hidden" name="vehicle_id" value="<?= (int)$v['id'] ?>">
                 <input type="hidden" name="pickup_date" value="<?= e($pickupIn) ?>">
                 <input type="hidden" name="return_date" value="<?= e($returnIn) ?>">
-                <input type="hidden" name="pickup_location" value="Metro Manila Hub (BGC High Street Pickup / Drop-off Station)">
-                <input type="hidden" name="return_location" value="Metro Manila Hub (BGC High Street Pickup / Drop-off Station)">
+                <input type="hidden" name="pickup_location" value="<?= e($vehicleBranch['name'] ?? 'Metro Manila - BGC Central Hub') ?>">
+                <input type="hidden" name="return_location" value="<?= e($vehicleBranch['name'] ?? 'Metro Manila - BGC Central Hub') ?>">
 
                 <!-- Reservation Agreement Box -->
                 <div class="req-sec-tag">RESERVATION AGREEMENT</div>

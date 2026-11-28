@@ -16,8 +16,7 @@ $sort = $_GET['sort'] ?? 'popular';
 $maxPrice = isset($_GET['max_price']) ? (float)$_GET['max_price'] : (isset($_GET['budget']) ? (float)$_GET['budget'] : 8500.0);
 if ($maxPrice <= 0) { $maxPrice = 8500.0; }
 
-$pickupLocation = $_GET['pickup_location'] ?? 'bgc';
-$returnLocation = $_GET['return_location'] ?? 'same';
+$pickupLocation = $_GET['pickup_location'] ?? 'all';
 $withDriver = !empty($_GET['with_driver']);
 $airportFast = !empty($_GET['airport_fast']);
 $viewMode = ($_GET['view'] ?? 'list') === 'grid' ? 'grid' : 'list';
@@ -25,8 +24,9 @@ $viewMode = ($_GET['view'] ?? 'list') === 'grid' ? 'grid' : 'list';
 $days = rental_days($pickupSql, $returnSql);
 
 $categories = $pdo->query("SELECT * FROM categories ORDER BY id")->fetchAll();
+$allBranches = get_all_branches($pdo);
 
-// Vehicle query
+// Vehicle query (only posted vehicles; join branches for real location)
 $orderBy = "v.daily_rate DESC";
 if ($sort === 'price_asc') {
     $orderBy = "v.daily_rate ASC";
@@ -34,21 +34,33 @@ if ($sort === 'price_asc') {
     $orderBy = "v.daily_rate DESC";
 }
 
-$vehicles = $pdo->query("SELECT v.*, c.name AS category_name, c.slug AS category_slug
-                         FROM vehicles v JOIN categories c ON v.category_id = c.id ORDER BY $orderBy")->fetchAll();
+$vehicles = $pdo->query("SELECT v.*, c.name AS category_name, c.slug AS category_slug, b.code AS branch_code, b.name AS branch_name, b.city AS branch_city
+                         FROM vehicles v 
+                         JOIN categories c ON v.category_id = c.id 
+                         LEFT JOIN branches b ON v.branch_id = b.id
+                         WHERE v.is_posted = 1
+                         ORDER BY $orderBy")->fetchAll();
 
 foreach ($vehicles as &$v) {
     $v['free'] = vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
 }
 unset($v);
 
-// Filter by search query, category, availability, and budget range
-$shown = array_filter($vehicles, function ($v) use ($q, $cat, $onlyAvailable, $maxPrice) {
+// Real review statistics from database
+$revRows = $pdo->query("SELECT vehicle_model, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model")->fetchAll(PDO::FETCH_ASSOC);
+$revStats = [];
+foreach ($revRows as $rr) {
+    $revStats[strtolower($rr['vehicle_model'])] = $rr;
+}
+
+// Filter by search query, category, location, availability, and budget range
+$shown = array_filter($vehicles, function ($v) use ($q, $cat, $pickupLocation, $onlyAvailable, $maxPrice) {
     if ($cat !== 'all' && $v['category_slug'] !== $cat) return false;
+    if ($pickupLocation !== 'all' && $pickupLocation !== '' && strtolower($v['branch_code'] ?? '') !== strtolower($pickupLocation) && (string)($v['branch_id'] ?? '') !== (string)$pickupLocation) return false;
     if ($onlyAvailable && !$v['free']) return false;
     if ($maxPrice < 8500 && (float)$v['daily_rate'] > $maxPrice) return false;
     if ($q !== '') {
-        $haystack = strtolower(($v['brand'] ?: $v['make']) . ' ' . $v['model'] . ' ' . $v['category'] . ' ' . $v['plate_number'] . ' ' . $v['description']);
+        $haystack = strtolower(($v['brand'] ?: $v['make']) . ' ' . $v['model'] . ' ' . $v['category'] . ' ' . $v['plate_number'] . ' ' . $v['description'] . ' ' . ($v['branch_name'] ?? '') . ' ' . ($v['branch_city'] ?? ''));
         if (!str_contains($haystack, strtolower($q))) return false;
     }
     return true;
@@ -76,7 +88,6 @@ $endItem = min($offset + $perPage, $totalMatching);
 
 $baseParams = [
     'pickup_location' => $pickupLocation,
-    'return_location' => $returnLocation,
     'pickup_date'     => $pickupInput,
     'return_date'     => $returnInput,
 ];
@@ -124,22 +135,14 @@ $query = $baseQuery;
                     <?php if ($sort !== 'popular'): ?>
                         <input type="hidden" name="sort" value="<?= e($sort) ?>">
                     <?php endif; ?>
-                    <div class="search-grid-top">
+                    <div class="search-grid-top" style="grid-template-columns: repeat(4, 1fr);">
                         <div class="form-group">
-                            <label><i class="fa-solid fa-location-dot"></i> PICK-UP HUB</label>
+                            <label><i class="fa-solid fa-location-dot"></i> PICK-UP &amp; RETURN HUB</label>
                             <select name="pickup_location" id="pickupLocationSelect">
-                                <option value="bgc" <?= $pickupLocation === 'bgc' ? 'selected' : '' ?>>BGC Taguig Fleet Hub</option>
-                                <option value="mnl" <?= $pickupLocation === 'mnl' ? 'selected' : '' ?>>Manila NAIA Terminal 3 (MNL)</option>
-                                <option value="ceb" <?= $pickupLocation === 'ceb' ? 'selected' : '' ?>>Cebu Mactan Int'l Airport (CEB)</option>
-                                <option value="crk" <?= $pickupLocation === 'crk' ? 'selected' : '' ?>>Clark Int'l Airport (CRK)</option>
-                            </select>
-                        </div>
-                        <div class="form-group">
-                            <label><i class="fa-solid fa-arrow-rotate-left"></i> RETURN STATION</label>
-                            <select name="return_location" id="returnLocationSelect">
-                                <option value="same" <?= $returnLocation === 'same' ? 'selected' : '' ?>>Return to Same Location</option>
-                                <option value="bgc" <?= $returnLocation === 'bgc' ? 'selected' : '' ?>>BGC Taguig Fleet Hub</option>
-                                <option value="mnl" <?= $returnLocation === 'mnl' ? 'selected' : '' ?>>Manila NAIA Terminal 3 (MNL)</option>
+                                <option value="all" <?= $pickupLocation === 'all' ? 'selected' : '' ?>>All Philippine Hub Locations</option>
+                                <?php foreach ($allBranches as $hb): ?>
+                                    <option value="<?= e($hb['code']) ?>" <?= strtolower($pickupLocation) === strtolower($hb['code']) ? 'selected' : '' ?>><?= e($hb['name']) ?> (<?= e($hb['city']) ?>)</option>
+                                <?php endforeach; ?>
                             </select>
                         </div>
                         <div class="form-group">
@@ -160,6 +163,7 @@ $query = $baseQuery;
                             </select>
                         </div>
                     </div>
+                    <p style="margin: 8px 0 0; font-size: 11.5px; color: #94a3b8;"><i class="fa-solid fa-circle-info" style="color:#38bdf8;"></i> Vehicles are returned to the same pick-up hub location.</p>
                     <div class="search-grid-bottom">
                         <div class="budget-slider-box">
                             <label>Daily Budget Range: <span id="budgetLabel">Up to ₱<?= number_format($maxPrice) ?> / day</span></label>
@@ -240,9 +244,10 @@ $query = $baseQuery;
             <?php foreach ($pagedVehicles as $v): 
                 $cardImg = vehicle_image_url($v['image_path'] ?: $v['image_url']);
                 $division = strtoupper($v['brand'] ?: $v['make']) . ' PHILIPPINES';
-                $rating = '4.9' . ($v['id'] % 10);
-                $reviews = (30 + ($v['id'] * 3)) . ' rentals';
                 $title = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
+                $revInfo = $revStats[strtolower($title)] ?? $revStats[strtolower($v['model'])] ?? null;
+                $rating = $revInfo ? $revInfo['avg_r'] : null;
+                $reviews = $revInfo ? ((int)$revInfo['cnt'] . ' review' . ((int)$revInfo['cnt'] > 1 ? 's' : '')) : 'No reviews yet';
                 $desc = $v['description'];
                 $specTrans = $v['transmission'];
                 $specFuel = $v['fuel_type'];
@@ -252,7 +257,10 @@ $query = $baseQuery;
                 $dailyRate = (float)$v['daily_rate'];
                 $weeklyRate = $v['weekly_rate'] ? (float)$v['weekly_rate'] : round($dailyRate * 6.2);
                 $savePct = 10;
-                $badgeBot = $v['tag_label'] ?: 'Available for Self-Drive or Chauffeur';
+                $isMaint = ($v['status'] === 'maintenance');
+                $isAvail = !$isMaint && $v['free'];
+                $badgeBot = $v['tag_label'] ?: 'Self-Drive Ready';
+                $branchDisp = $v['branch_name'] ? ($v['branch_city'] . ' Hub') : 'Metro Manila Hub';
                 $targetPath = 'customer/vehicle.php?id=' . (int)$v['id'] . ($query !== '' ? '&' . $query : '');
                 $vehicleLink = is_customer() ? BASE_URL . $targetPath : BASE_URL . 'login.php?redirect=' . urlencode($targetPath);
             ?>
@@ -264,8 +272,14 @@ $query = $baseQuery;
                     </div>
                     <div class="card-info-col">
                         <div class="brand-rating">
-                            <span class="brand"><?= e($division) ?></span>
-                            <span class="star-rating"><i class="fa-solid fa-star"></i> <?= e($rating) ?> <span>(<?= e($reviews) ?>)</span></span>
+                            <span class="brand"><?= e($division) ?> &bull; <i class="fa-solid fa-location-dot" style="color:#0284c7;"></i> <?= e($branchDisp) ?></span>
+                            <span class="star-rating">
+                                <?php if ($rating): ?>
+                                    <i class="fa-solid fa-star"></i> <?= e($rating) ?> <span>(<?= e($reviews) ?>)</span>
+                                <?php else: ?>
+                                    <i class="fa-regular fa-star" style="color:#94a3b8;"></i> <span style="color:#64748b;">(<?= e($reviews) ?>)</span>
+                                <?php endif; ?>
+                            </span>
                         </div>
                         <h3><a href="<?= e($vehicleLink) ?>" style="color:inherit; text-decoration:none;"><?= e($title) ?></a></h3>
                         <p class="vehicle-desc"><?= e($desc) ?></p>
@@ -293,7 +307,13 @@ $query = $baseQuery;
                             <div class="delivery-perk"><i class="fa-solid fa-car"></i> <?= e($badgeBot) ?></div>
                         </div>
                         <div class="action-area">
-                            <a href="<?= e($vehicleLink) ?>" class="btn btn-primary full-width">Rent Now <i class="fa-solid fa-arrow-right"></i></a>
+                            <?php if ($isMaint): ?>
+                                <span class="btn full-width" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;cursor:not-allowed;text-align:center;font-weight:700;"><i class="fa-solid fa-wrench"></i> Under Maintenance</span>
+                            <?php elseif (!$isAvail): ?>
+                                <span class="btn full-width" style="background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;cursor:not-allowed;text-align:center;font-weight:700;"><i class="fa-regular fa-calendar-xmark"></i> Unavailable</span>
+                            <?php else: ?>
+                                <a href="<?= e($vehicleLink) ?>" class="btn btn-primary full-width">Rent Now <i class="fa-solid fa-arrow-right"></i></a>
+                            <?php endif; ?>
                             <a href="<?= e($vehicleLink) ?>" class="btn btn-card-details full-width"><i class="fa-regular fa-eye"></i> View Details</a>
                         </div>
                     </div>

@@ -22,8 +22,16 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $name   = trim($_POST['full_name'] ?? '');
     $email  = trim($_POST['email'] ?? '');
     $phone  = trim($_POST['phone'] ?? '');
-    $phoneVerified = !empty($_POST['phone_verified']) ? 1 : 0;
+    $licenseNumber = strtoupper(trim($_POST['license_number'] ?? ''));
+    $phoneVerified = ($phone !== '' && !empty($_POST['phone_verified'])) ? 1 : 0;
     $emailVerified = !empty($_POST['email_verified']) ? 1 : 0;
+
+    // Validate phone if provided (reject arbitrary text; require 10-15 digits with valid characters)
+    $phoneDigits = preg_replace('/\D/', '', $phone);
+    $isPhoneValid = ($phone === '') || (preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone) && strlen($phoneDigits) >= 10 && strlen($phoneDigits) <= 15);
+
+    // Validate license identification if provided
+    $isLicenseValid = ($licenseNumber === '') || preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licenseNumber);
 
     // Duplicate email validation excluding current user
     $dup = $pdo->prepare("SELECT id FROM users WHERE email = ? AND id <> ?");
@@ -36,6 +44,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
             exit;
         }
         flash_set('error', 'Please provide a valid full name and email address.');
+    } elseif (!$isPhoneValid) {
+        $errMsg = 'Please enter a valid phone number (e.g., +63 917 123 4567 or 09171234567) or leave it blank.';
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'error' => $errMsg]);
+            exit;
+        }
+        flash_set('error', $errMsg);
+    } elseif (!$isLicenseValid) {
+        $errMsg = 'Please enter a valid driver\'s license number (5–30 alphanumeric characters or hyphens, e.g., N02-14-048291).';
+        if ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['success' => false, 'error' => $errMsg]);
+            exit;
+        }
+        flash_set('error', $errMsg);
     } elseif ($dup->fetch()) {
         if ($isAjax) {
             header('Content-Type: application/json');
@@ -78,12 +102,14 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
 
         // Update MySQL record
+        $phoneToSave = $phone !== '' ? $phone : null;
+        $licenseToSave = $licenseNumber !== '' ? $licenseNumber : null;
         try {
-            $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, avatar=?, phone_verified=?, email_verified=? WHERE id=?");
-            $up->execute([$firstName, $lastName, $email, $phone, $avatarPath, $phoneVerified, $emailVerified, $me['id']]);
+            $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, license_number=?, avatar=?, phone_verified=?, email_verified=? WHERE id=?");
+            $up->execute([$firstName, $lastName, $email, $phoneToSave, $licenseToSave, $avatarPath, $phoneVerified, $emailVerified, $me['id']]);
         } catch (PDOException $ex) {
-            $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, avatar=? WHERE id=?");
-            $up->execute([$firstName, $lastName, $email, $phone, $avatarPath, $me['id']]);
+            $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, license_number=?, avatar=? WHERE id=?");
+            $up->execute([$firstName, $lastName, $email, $phoneToSave, $licenseToSave, $avatarPath, $me['id']]);
         }
 
         $_SESSION['user_name'] = $firstName . ($lastName !== '-' ? ' ' . $lastName : '');
@@ -116,12 +142,13 @@ $pageTitle = 'Account Settings';
 $nav = '';
 require_once __DIR__ . '/../includes/customer_header.php';
 
-// User display values from database
+// User display values from database (never inject fake default phone/license)
 $userFullName = trim(($me['first_name'] ?? '') . ' ' . (($me['last_name'] ?? '') === '-' ? '' : ($me['last_name'] ?? '')));
-$userPhone = $me['phone'] ?? '+63 917 123 4567';
-$userEmail = $me['email'] ?? 'carlos@drivesphere.ph';
-$phoneVerified = !isset($me['phone_verified']) || (int)$me['phone_verified'] === 1;
-$emailVerified = !isset($me['email_verified']) || (int)$me['email_verified'] === 1;
+$userPhone = trim($me['phone'] ?? '');
+$userLicense = trim($me['license_number'] ?? '');
+$userEmail = trim($me['email'] ?? '');
+$phoneVerified = ($userPhone !== '') && (!isset($me['phone_verified']) || (int)$me['phone_verified'] === 1);
+$emailVerified = ($userEmail !== '') && (!isset($me['email_verified']) || (int)$me['email_verified'] === 1);
 
 // Avatar state: empty by default unless user has chosen and saved an image
 $hasAvatar = !empty($me['avatar']) && file_exists(__DIR__ . '/../' . $me['avatar']);
@@ -173,13 +200,36 @@ $avatarMeta = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file chosen 
             </div>
             <div class="settings-input-group">
                 <div class="settings-input-box">
-                    <input type="text" name="phone" id="inputPhone" value="<?= e($userPhone) ?>" required autocomplete="tel" placeholder="+63 9XX XXX XXXX">
+                    <input type="tel" name="phone" id="inputPhone" value="<?= e($userPhone) ?>" autocomplete="tel" placeholder="Enter mobile number (e.g. +63 917 123 4567)">
                     <i class="fa-solid fa-mobile-screen"></i>
                 </div>
                 <button type="button" class="<?= $phoneVerified ? 'badge-verified' : 'badge-action-unverified' ?>" id="btnVerifyPhone" title="Click to verify or view status">
                     <i class="fa-solid <?= $phoneVerified ? 'fa-circle-check' : 'fa-shield-halved' ?>" id="phoneVerifyIcon"></i> 
-                    <span id="phoneVerifyText"><?= $phoneVerified ? 'Verified' : 'Verify Now' ?></span>
+                    <span id="phoneVerifyText"><?= $phoneVerified ? 'Verified' : ($userPhone !== '' ? 'Verify Now' : 'Not Provided') ?></span>
                 </button>
+            </div>
+        </div>
+
+        <!-- Row 2b: License Identification -->
+        <div class="settings-row">
+            <div class="settings-row-label">
+                <h4>License Identification</h4>
+                <p>Philippine LTO or valid driver's license</p>
+            </div>
+            <div class="settings-input-group">
+                <div class="settings-input-box">
+                    <input type="text" name="license_number" id="inputLicense" value="<?= e($userLicense) ?>" maxlength="30" placeholder="Enter license number (e.g. N02-14-048291)">
+                    <i class="fa-regular fa-id-card"></i>
+                </div>
+                <?php if ($userLicense !== ''): ?>
+                    <span class="badge-verified-green" style="pointer-events:none;">
+                        <i class="fa-solid fa-circle-check"></i> Saved
+                    </span>
+                <?php else: ?>
+                    <span class="badge-action-unverified" style="pointer-events:none;">
+                        <i class="fa-regular fa-id-badge"></i> Not Provided
+                    </span>
+                <?php endif; ?>
             </div>
         </div>
 

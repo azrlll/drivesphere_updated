@@ -2,6 +2,11 @@
 $pageTitle = 'Vehicle'; $nav = 'manage';
 require_once __DIR__ . '/../includes/admin_header.php';
 $id = (int)($_GET['id'] ?? 0);
+$back = trim($_POST['back'] ?? $_GET['back'] ?? 'admin/manage.php');
+if (!str_starts_with($back, 'admin/') || str_contains($back, '..')) {
+    $back = 'admin/manage.php';
+}
+$backUrlFull = BASE_URL . $back;
 $v = [
     'category_id' => 1,
     'branch_id' => 1,
@@ -87,7 +92,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $ins->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $imageUrl, $description, $odometer]);
             }
             flash_set('success', 'Vehicle saved successfully.'); 
-            redirect('admin/manage.php');
+            redirect($back);
         }
     }
     $v = array_merge($v, $_POST);
@@ -97,8 +102,9 @@ $cats = $pdo->query("SELECT id, name, slug FROM categories ORDER BY id")->fetchA
 $allBranches = $pdo->query("SELECT id, name, city FROM branches ORDER BY id ASC")->fetchAll();
 $categoryOptions = ['Sedan', 'Hatchback', 'SUV', 'MPV', 'Van', 'Pickup'];
 ?>
-<div class="crumb"><a href="<?= $A ?>manage.php">&larr; Back to Manage Vehicles</a></div>
+<div class="crumb"><a href="<?= e($backUrlFull) ?>">&larr; Back to Manage Vehicles</a></div>
 <form method="post" enctype="multipart/form-data" class="card" style="max-width:820px"><?= csrf_field() ?>
+  <input type="hidden" name="back" value="<?= e($back) ?>">
   <h1 class="t"><?= $id ? 'Edit Vehicle' : 'Add Vehicle' ?></h1>
 
   <?php if (!empty($v['image_path'])): ?>
@@ -166,6 +172,6 @@ $categoryOptions = ['Sedan', 'Hatchback', 'SUV', 'MPV', 'Van', 'Pickup'];
   </div>
 
   <div class="field"><label>Short Description</label><textarea name="description" rows="3"><?= e($v['description']) ?></textarea></div>
-  <button class="btn-d">Save Vehicle</button> <a class="btn-o" href="<?= $A ?>manage.php">Cancel</a>
+  <button class="btn-d">Save Vehicle</button> <a class="btn-o" href="<?= e($backUrlFull) ?>">Cancel</a>
 </form>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>

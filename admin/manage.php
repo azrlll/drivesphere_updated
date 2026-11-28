@@ -96,6 +96,17 @@ try {
 
 $start = $totalVehicles > 0 ? ($offset + 1) : 0;
 $end = min($offset + $perPage, $totalVehicles);
+
+$manageBackQuery = http_build_query(array_filter([
+    'status'     => $statusFilter !== 'all' ? $statusFilter : null,
+    'cat'        => $catFilter !== 'all' ? $catFilter : null,
+    'branch'     => $branchFilter > 0 ? $branchFilter : null,
+    'q'          => $q !== '' ? $q : null,
+    'vehicle_id' => $vehicleId > 0 ? $vehicleId : null,
+    'per_page'   => $perPage !== 6 ? $perPage : null,
+    'page'       => $page > 1 ? $page : null,
+], fn($val) => $val !== null));
+$manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manageBackQuery : '');
 ?>
 
 <!-- 1. Header Section -->
@@ -275,7 +286,7 @@ $end = min($offset + $perPage, $totalVehicles);
 
         <!-- Actions Footer: Edit Info | Clock History | Post/Unpost -->
         <div class="manage-card-actions">
-          <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>" class="btn-card-edit" title="Edit Vehicle Specs &amp; Photos">
+          <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>&back=<?= urlencode($manageBackParam) ?>" class="btn-card-edit" title="Edit Vehicle Specs &amp; Photos">
             <i class="fa-solid fa-pencil"></i> Edit Info
           </a>
 

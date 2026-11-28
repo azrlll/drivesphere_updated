@@ -51,11 +51,22 @@ $categoryMeta = [
     ]
 ];
 
-// Query all 30 vehicles from MySQL
-$dbVehicles = $pdo->query("SELECT v.*, c.slug AS category_slug, c.name AS category_name 
+// Query all posted vehicles from MySQL with branch & review stats
+$dbVehicles = $pdo->query("SELECT v.*, c.slug AS category_slug, c.name AS category_name, b.code AS branch_code, b.city AS branch_city, b.name AS branch_name
                         FROM vehicles v 
                         JOIN categories c ON v.category_id = c.id 
+                        LEFT JOIN branches b ON v.branch_id = b.id
+                        WHERE v.is_posted = 1
                         ORDER BY v.daily_rate ASC")->fetchAll(PDO::FETCH_ASSOC);
+
+$revRowsDash = $pdo->query("SELECT vehicle_model, vehicle_id, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model, vehicle_id")->fetchAll(PDO::FETCH_ASSOC);
+$revStatsDash = [];
+foreach ($revRowsDash as $rr) {
+    if (!empty($rr['vehicle_id'])) {
+        $revStatsDash['id_' . (int)$rr['vehicle_id']] = $rr;
+    }
+    $revStatsDash[strtolower($rr['vehicle_model'])] = $rr;
+}
 
 $categories = [];
 foreach ($categoryMeta as $slug => $meta) {
@@ -73,13 +84,20 @@ foreach ($dbVehicles as $v) {
     }
 
     $image = vehicle_image_url($v['image_path'] ?: $v['image_url']);
+    $fullName = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
+    $rInfo = $revStatsDash['id_' . (int)$v['id']] ?? $revStatsDash[strtolower($fullName)] ?? $revStatsDash[strtolower($v['model'])] ?? null;
     $categories[$slug]['vehicles'][] = [
         'id' => (int)$v['id'],
-        'name' => ($v['brand'] ?: $v['make']) . ' ' . $v['model'],
+        'branch_id' => (int)($v['branch_id'] ?? 0),
+        'branch_code' => $v['branch_code'] ?? '',
+        'branch_city' => $v['branch_city'] ?: 'Metro Manila',
+        'name' => $fullName,
         'class' => 'Class: ' . $v['category'] . ' • ' . $v['year'],
         'image' => $image,
         'status' => $v['status'],
         'badge' => $v['tag_label'] ?: $v['category'],
+        'rating' => $rInfo ? $rInfo['avg_r'] : null,
+        'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,
         'specs' => [
             ['icon' => 'fa-solid fa-dharmachakra', 'title' => $v['transmission'], 'sub' => 'Transmission'],
             ['icon' => 'fa-solid fa-user-group', 'title' => $v['seating_capacity'] . ' Seats', 'sub' => 'Capacity'],
@@ -95,11 +113,14 @@ $filterTrans = $_GET['transmission'] ?? 'all';
 $filterMinPrice = (int)($_GET['min_price'] ?? 0);
 $filterMaxPrice = (int)($_GET['max_price'] ?? 0);
 $filterBrand = $_GET['brand'] ?? 'all';
+$filterBranch = isset($_GET['branch']) && $_GET['branch'] !== 'all' && $_GET['branch'] !== '' ? (int)$_GET['branch'] : 0;
+$filterHub = trim($_GET['hub'] ?? $_GET['location'] ?? '');
 
 $activeFilters = 0;
 if ($filterType !== 'all') $activeFilters++;
 if ($filterTrans !== 'all') $activeFilters++;
 if ($filterBrand !== 'all') $activeFilters++;
+if ($filterBranch > 0 || ($filterHub !== '' && $filterHub !== 'all')) $activeFilters++;
 if ($filterMinPrice > 0 || $filterMaxPrice > 0) $activeFilters++;
 
 // If search query or filters are active, filter vehicles across categories
@@ -109,13 +130,20 @@ foreach ($categories as $catKey => &$catData) {
         continue;
     }
 
-    $catData['vehicles'] = array_filter($catData['vehicles'], function($v) use ($q, $filterTrans, $filterBrand, $filterMinPrice, $filterMaxPrice) {
+    $catData['vehicles'] = array_filter($catData['vehicles'], function($v) use ($q, $filterTrans, $filterBrand, $filterBranch, $filterHub, $filterMinPrice, $filterMaxPrice) {
         if ($q !== '') {
             $qLower = strtolower($q);
             $matchesQ = strpos(strtolower($v['name']), $qLower) !== false 
                 || strpos(strtolower($v['class']), $qLower) !== false
-                || strpos(strtolower($v['badge']), $qLower) !== false;
+                || strpos(strtolower($v['badge']), $qLower) !== false
+                || strpos(strtolower($v['branch_city']), $qLower) !== false;
             if (!$matchesQ) return false;
+        }
+
+        if ($filterBranch > 0 && $v['branch_id'] !== $filterBranch) {
+            return false;
+        } elseif ($filterHub !== '' && $filterHub !== 'all' && strcasecmp($v['branch_code'], $filterHub) !== 0) {
+            return false;
         }
 
         if ($filterBrand !== 'all') {
@@ -274,7 +302,11 @@ unset($catData);
                         <img src="<?= e($v['image']) ?>" alt="<?= e($v['name']) ?>" class="v-card-img" loading="lazy">
                         
                         <!-- Top-Right Status Badge -->
-                        <?php if ($isAvailable): ?>
+                        <?php if ($v['status'] === 'maintenance'): ?>
+                            <span class="v-status-badge" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;">
+                                <span class="status-dot" style="background:#dc2626;"></span> Maintenance
+                            </span>
+                        <?php elseif ($isAvailable): ?>
                             <span class="v-status-badge available">
                                 <span class="status-dot"></span> Available
                             </span>
@@ -290,12 +322,17 @@ unset($catData);
 
                     <!-- Card Body -->
                     <div class="v-card-content">
-                        <div class="v-card-header">
+                        <div class="v-card-header" style="display:flex;justify-content:space-between;align-items:flex-start;gap:6px;">
                             <h4 class="v-card-title">
                                 <a href="<?= $C ?>vehicle.php?id=<?= (int)$v['id'] ?>"><?= e($v['name']) ?></a>
                             </h4>
+                            <?php if (!empty($v['rating'])): ?>
+                                <span style="font-size:11.5px;font-weight:700;color:#f59e0b;white-space:nowrap;" title="Customer rating">
+                                    <i class="fa-solid fa-star"></i> <?= e($v['rating']) ?> <small style="color:#64748b;font-weight:500;">(<?= (int)$v['review_count'] ?>)</small>
+                                </span>
+                            <?php endif; ?>
                         </div>
-                        <div class="v-class-line"><?= e($v['class']) ?></div>
+                        <div class="v-class-line"><?= e($v['class']) ?> &bull; <i class="fa-solid fa-location-dot" style="color:#0284c7;"></i> <?= e($v['branch_city']) ?></div>
 
                         <!-- 3-Column Specifications Row -->
                         <div class="v-specs-row">

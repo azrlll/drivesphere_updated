@@ -263,10 +263,10 @@ function vehicle_image_url($pathOrUrl) {
 // A vehicle is free when it is not in maintenance and no approved
 // (reserved / en_route) rental overlaps the requested dates.
 function vehicle_is_available($pdo, $vehicleId, $pickup, $return, $ignoreReservationId = 0) {
-    $v = $pdo->prepare("SELECT status FROM vehicles WHERE id = ?");
+    $v = $pdo->prepare("SELECT status, is_posted FROM vehicles WHERE id = ?");
     $v->execute([$vehicleId]);
     $row = $v->fetch();
-    if (!$row || $row['status'] === 'maintenance') {
+    if (!$row || $row['status'] === 'maintenance' || empty($row['is_posted'])) {
         return false;
     }
     $q = $pdo->prepare("SELECT COUNT(*) FROM reservations

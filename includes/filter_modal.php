@@ -21,17 +21,16 @@
     $activeMinPrice = !empty($_GET['min_price']) ? (int)$_GET['min_price'] : 1500;
     $activeMaxPrice = !empty($_GET['max_price']) ? (int)$_GET['max_price'] : 6000;
     $activeBrand = $_GET['brand'] ?? 'all';
+    $activeBranch = isset($_GET['branch']) && $_GET['branch'] !== 'all' && $_GET['branch'] !== '' ? (int)$_GET['branch'] : 0;
     $activeHub = $_GET['hub'] ?? $_GET['location'] ?? '';
     $activeQ = $_GET['q'] ?? '';
+    $filterBranches = function_exists('get_all_branches') && isset($pdo) ? get_all_branches($pdo) : [];
 
     // Calculate percentage fill for initial track styling
     $minFillPct = max(0, min(100, (($activeMinPrice - 1000) / 9000) * 100));
     $widthFillPct = max(0, min(100, (($activeMaxPrice - $activeMinPrice) / 9000) * 100));
     ?>
     <form method="get" action="<?= $filterAction ?>" id="filterModalForm">
-      <?php if (!empty($activeHub)): ?>
-        <input type="hidden" name="hub" value="<?= htmlspecialchars($activeHub, ENT_QUOTES, 'UTF-8') ?>">
-      <?php endif; ?>
       <?php if (!empty($activeQ)): ?>
         <input type="hidden" name="q" value="<?= htmlspecialchars($activeQ, ENT_QUOTES, 'UTF-8') ?>">
       <?php endif; ?>
@@ -146,6 +145,22 @@
               <option value="Ford" <?= $activeBrand === 'Ford' ? 'selected' : '' ?>>Ford</option>
               <option value="Mazda" <?= $activeBrand === 'Mazda' ? 'selected' : '' ?>>Mazda</option>
               <option value="Hyundai" <?= $activeBrand === 'Hyundai' ? 'selected' : '' ?>>Hyundai</option>
+            </select>
+            <i class="fa-solid fa-chevron-down select-chevron"></i>
+          </div>
+        </div>
+
+        <!-- 5. Location / Hub -->
+        <div>
+          <label class="filter-group-lbl">Location</label>
+          <div class="brand-select-box">
+            <select name="branch" id="filterBranch">
+              <option value="all" <?= $activeBranch === 0 ? 'selected' : '' ?>>All Hub Locations</option>
+              <?php foreach ($filterBranches as $fb): ?>
+                <option value="<?= (int)$fb['id'] ?>" <?= ($activeBranch === (int)$fb['id'] || ($activeBranch === 0 && strcasecmp($activeHub, $fb['code']) === 0)) ? 'selected' : '' ?>>
+                  <?= htmlspecialchars($fb['name'] . ' (' . $fb['city'] . ')', ENT_QUOTES, 'UTF-8') ?>
+                </option>
+              <?php endforeach; ?>
             </select>
             <i class="fa-solid fa-chevron-down select-chevron"></i>
           </div>
@@ -404,6 +419,8 @@
                         if (transInput) transInput.value = 'all';
                     }
                     if (brandSelect) brandSelect.value = 'all';
+                    var branchSelect = document.getElementById('filterBranch');
+                    if (branchSelect) branchSelect.value = 'all';
 
                     minSlider.value = 1500;
                     maxSlider.value = 6000;

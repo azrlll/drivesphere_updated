@@ -30,10 +30,10 @@ if (!$vehicle) {
     exit;
 }
 
-if ($vehicle['status'] === 'maintenance') {
+if ($vehicle['status'] === 'maintenance' || empty($vehicle['is_posted'])) {
     echo json_encode([
         'available' => false,
-        'message' => 'This vehicle is currently undergoing scheduled maintenance and is unavailable for booking.',
+        'message' => 'This vehicle is currently undergoing scheduled maintenance or is unlisted and is unavailable for booking.',
         'status' => 'maintenance'
     ]);
     exit;

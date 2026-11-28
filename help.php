@@ -184,19 +184,20 @@ require_once __DIR__ . '/includes/functions.php';
                         <div class="accordion-header" role="button" tabindex="0" aria-expanded="false" aria-controls="faq-ans-06">
                             <div class="acc-title">
                                 <span class="q-num">06</span>
-                                <h3>Do you offer professional chauffeur or dedicated driver services with rentals?</h3>
+                                <h3>What are Chauffeur Services, and are they available for booking?</h3>
                             </div>
                             <button class="toggle-icon" type="button" tabindex="-1" aria-hidden="true" aria-label="Toggle answer"><i class="fa-solid fa-plus"></i></button>
                         </div>
                         <div class="accordion-body" id="faq-ans-06">
                             <div class="acc-content-split">
                                 <div class="acc-text">
-                                    <p>Yes. DriveSphere provides licensed, professional, English-speaking chauffeurs for executive sedans, premium SUVs, and passenger vans. Chauffeur services include airport transfers, corporate day rates (up to 10 hours), and out-of-town journeys across Luzon, Visayas, and Mindanao. You can select the Chauffeur option during online reservation or contact our 24/7 VIP desk.</p>
+                                    <p><strong>Chauffeur Services</strong> refer to rentals that include a dedicated, licensed professional driver who operates the vehicle for airport transfers, executive itineraries, or point-to-point trips.</p>
+                                    <p style="margin-top: 8px;"><strong>Current Availability:</strong> DriveSphere currently operates exclusively as a <strong>Self-Drive</strong> rental platform and <strong>does not offer online Chauffeur Services</strong> at this time. All reservations require the primary renter to hold a valid Philippine LTO or recognized foreign driver's license and operate the vehicle themselves.</p>
                                 </div>
                                 <div class="acc-side-box">
-                                    <i class="fa-solid fa-user-tie"></i>
+                                    <i class="fa-solid fa-circle-info"></i>
                                     <div>
-                                        <strong>Chauffeur Inclusions:</strong> Professional driver, fuel, toll, and passenger insurance.
+                                        <strong>Self-Drive Only:</strong> Chauffeur booking is currently unavailable. Renters must present a valid driver's license at pickup.
                                     </div>
                                 </div>
                             </div>

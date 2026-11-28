@@ -108,9 +108,28 @@ $deposit = $pricing['deposit'];
 $total = $pricing['total'];
 
 // Initial server-side availability & policy check
+$isMaintenance = ($v['status'] === 'maintenance' || empty($v['is_posted']));
 $schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBranch['id'] ?? 1);
 $isScheduleValid = $schedCheck['valid'];
-$isInitiallyAvailable = $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
+$isInitiallyAvailable = !$isMaintenance && $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
+
+// Fetch real vehicle reviews from database
+$vFullNameForRev = trim(($v['brand'] ?: $v['make']) . ' ' . $v['model']);
+$revSt = $pdo->prepare("SELECT * FROM reviews WHERE vehicle_id = ? OR LOWER(vehicle_model) = LOWER(?) OR LOWER(vehicle_model) = LOWER(?) ORDER BY review_date DESC, id DESC");
+$revSt->execute([$v['id'], $vFullNameForRev, $v['model']]);
+$vehicleReviews = $revSt->fetchAll(PDO::FETCH_ASSOC);
+$revCount = count($vehicleReviews);
+$revAvg = $revCount > 0 ? round(array_sum(array_column($vehicleReviews, 'rating')) / $revCount, 1) : 0;
+
+// Check if logged-in customer is eligible to review (completed rental with no review yet)
+$eligRevSt = $pdo->prepare("
+    SELECT r.id FROM reservations r
+    WHERE r.user_id = ? AND r.vehicle_id = ? AND r.status = 'completed'
+      AND NOT EXISTS (SELECT 1 FROM reviews rv WHERE rv.reservation_id = r.id)
+    LIMIT 1
+");
+$eligRevSt->execute([customer_user_id(), $v['id']]);
+$canWriteReview = (bool)$eligRevSt->fetchColumn();
 
 // Image resolution - local downloaded vehicle photo
 $vehiclePhoto = vehicle_image_url($v['image_path'] ?: $v['image_url']);
@@ -123,11 +142,10 @@ $descP1 = !empty($v['description'])
 
 $descP2 = 'Equipped with full safety sensors, adaptive drive controls, and advanced connectivity. Whether navigating metropolitan Manila corridors or winding ascent routes up to Baguio and Tagaytay, this self-drive vehicle delivers absolute confidence and spacious comfort.';
 
-// User / Driver details from logged-in session
+// User / Driver details from logged-in session (never inject fake defaults)
 $driverName = trim(($me['first_name'] ?? '') . ' ' . (($me['last_name'] ?? '') === '-' ? '' : ($me['last_name'] ?? '')));
-if ($driverName === '') $driverName = 'Eduardo Jose Reyes';
-$driverPhone = !empty($me['phone']) ? $me['phone'] : '+63 917 554 9021';
-$driverLicense = !empty($me['license_number']) ? $me['license_number'] : 'N02-14-048291';
+$driverPhone = trim($me['phone'] ?? '');
+$driverLicense = trim($me['license_number'] ?? '');
 
 $backUrl = (!empty($_SERVER['HTTP_REFERER']) && str_contains($_SERVER['HTTP_REFERER'], 'browse')) ? $C . 'browse.php' : $C . 'dashboard.php';
 $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dashboard';
@@ -157,9 +175,15 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                 </div>
                 <div class="v-title-row">
                     <h1 class="v-main-title"><?= e($vehicleFullName) ?></h1>
-                    <span class="v-status-pill <?= $isInitiallyAvailable ? '' : 'reserved' ?>" id="vehicleLeftStatusPill">
-                        <span class="dot"></span> <?= $isInitiallyAvailable ? 'Available' : 'Reserved' ?>
-                    </span>
+                    <?php if ($isMaintenance): ?>
+                        <span class="v-status-pill reserved" id="vehicleLeftStatusPill" style="background:#fee2e2;color:#b91c1c;border-color:#fca5a5;">
+                            <span class="dot" style="background:#dc2626;"></span> Under Maintenance
+                        </span>
+                    <?php else: ?>
+                        <span class="v-status-pill <?= $isInitiallyAvailable ? '' : 'reserved' ?>" id="vehicleLeftStatusPill">
+                            <span class="dot"></span> <?= $isInitiallyAvailable ? 'Available' : 'Reserved' ?>
+                        </span>
+                    <?php endif; ?>
                 </div>
             </div>
 
@@ -314,6 +338,80 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     </div>
                 </div>
             </div>
+
+            <!-- Section: Customer Reviews (Shopee-style E-Commerce Layout) -->
+            <div id="vehicleReviews" style="margin-top: 32px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding-bottom:16px; border-bottom:1px solid #f1f5f9;">
+                    <div>
+                        <h2 class="v-section-title" style="margin:0 0 4px;">Customer Reviews</h2>
+                        <div style="font-size:13px; color:#64748b;">Verified feedback from DriveSphere renters</div>
+                    </div>
+                    <div style="display:flex; align-items:center; gap:10px; background:#fffbeb; border:1px solid #fde68a; padding:8px 14px; border-radius:10px;">
+                        <span style="font-size:20px; font-weight:800; color:#b45309;"><?= $revCount > 0 ? e($revAvg) : '—' ?></span>
+                        <div>
+                            <div style="color:#f59e0b; font-size:12px;">
+                                <?php for ($s = 1; $s <= 5; $s++): ?>
+                                    <i class="fa-<?= ($revCount > 0 && $s <= round($revAvg)) ? 'solid' : 'regular' ?> fa-star"></i>
+                                <?php endfor; ?>
+                            </div>
+                            <div style="font-size:11px; color:#92400e; font-weight:600;"><?= $revCount ?> Review<?= $revCount === 1 ? '' : 's' ?></div>
+                        </div>
+                    </div>
+                </div>
+
+                <?php if ($canWriteReview): ?>
+                    <form method="post" action="<?= BASE_URL ?>actions/review_action.php" style="margin-top:16px; background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:16px;">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="vehicle_id" value="<?= (int)$v['id'] ?>">
+                        <div style="font-weight:700; font-size:13.5px; color:#0f172a; margin-bottom:10px;">
+                            <i class="fa-regular fa-pen-to-square" style="color:#0284c7;"></i> Rate Your Completed Rental
+                        </div>
+                        <div style="display:flex; gap:12px; align-items:center; margin-bottom:10px; flex-wrap:wrap;">
+                            <label style="font-size:12px; font-weight:600; color:#475569;">Rating:</label>
+                            <select name="rating" required style="padding:6px 10px; border:1px solid #cbd5e1; border-radius:6px; font-size:13px; font-weight:600;">
+                                <option value="5">5 Stars — Excellent</option>
+                                <option value="4">4 Stars — Very Good</option>
+                                <option value="3">3 Stars — Good</option>
+                                <option value="2">2 Stars — Fair</option>
+                                <option value="1">1 Star — Poor</option>
+                            </select>
+                        </div>
+                        <textarea name="review_text" required minlength="5" maxlength="1000" rows="3" placeholder="Share how the vehicle performed, cleanliness, and pickup experience..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; font-family:inherit; resize:vertical;"></textarea>
+                        <div style="margin-top:10px; text-align:right;">
+                            <button type="submit" class="btn-d" style="padding:8px 16px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">Submit Review</button>
+                        </div>
+                    </form>
+                <?php endif; ?>
+
+                <div style="margin-top:16px; display:flex; flex-direction:column; gap:14px;">
+                    <?php if ($vehicleReviews): ?>
+                        <?php foreach ($vehicleReviews as $rv): ?>
+                            <div style="padding:14px; border:1px solid #f1f5f9; border-radius:10px; background:#fafafa;">
+                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
+                                    <div>
+                                        <div style="font-weight:700; font-size:13.5px; color:#0f172a;"><?= e($rv['reviewer_name']) ?></div>
+                                        <div style="font-size:11px; color:#64748b;"><?= e($rv['reviewer_title']) ?> &bull; <?= e($rv['location_tag']) ?></div>
+                                    </div>
+                                    <div style="text-align:right;">
+                                        <div style="color:#f59e0b; font-size:12px;">
+                                            <?php for ($s = 1; $s <= 5; $s++): ?>
+                                                <i class="fa-<?= $s <= round((float)$rv['rating']) ? 'solid' : 'regular' ?> fa-star"></i>
+                                            <?php endfor; ?>
+                                        </div>
+                                        <div style="font-size:11px; color:#94a3b8;"><?= date('M j, Y', strtotime($rv['review_date'])) ?></div>
+                                    </div>
+                                </div>
+                                <p style="margin:6px 0 0; font-size:13px; line-height:1.55; color:#334155;"><?= e($rv['review_text']) ?></p>
+                            </div>
+                        <?php endforeach; ?>
+                    <?php else: ?>
+                        <div style="text-align:center; padding:24px 12px; color:#64748b; font-size:13px;">
+                            <i class="fa-regular fa-comment-dots" style="font-size:24px; color:#cbd5e1; display:block; margin-bottom:6px;"></i>
+                            No customer reviews yet for this vehicle. Complete a rental to be the first to leave feedback!
+                        </div>
+                    <?php endif; ?>
+                </div>
+            </div>
         </div>
 
         <!-- ================= RIGHT COLUMN: MERGED PRICE OVERVIEW & RESERVATION ================= -->
@@ -333,7 +431,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <div class="merged-v-top-row">
                         <span class="merged-card-label">VEHICLE NAME</span>
                         <span class="merged-avail-badge <?= $isInitiallyAvailable ? 'available' : 'unavailable' ?>" id="topAvailBadge">
-                            <span class="dot"></span> <span id="topAvailText"><?= $isInitiallyAvailable ? 'Available' : 'Reserved' ?></span>
+                            <span class="dot"></span> <span id="topAvailText"><?= $isMaintenance ? 'Under Maintenance' : ($isInitiallyAvailable ? 'Available' : 'Reserved') ?></span>
                         </span>
                     </div>
                     <div class="merged-v-bottom-row">
@@ -439,17 +537,19 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     </div>
                 </div>
 
-                <!-- Live Availability Feedback Box -->
+                    <!-- Live Availability Feedback Box -->
                 <div id="availStatusBox" class="avail-status-box <?= $isInitiallyAvailable ? 'available' : 'unavailable' ?>" style="margin-top: 18px;">
                     <div class="avail-status-icon">
-                        <i class="fa-solid <?= $isInitiallyAvailable ? 'fa-circle-check' : 'fa-circle-xmark' ?>" id="availStatusIcon"></i>
+                        <i class="fa-solid <?= $isInitiallyAvailable ? 'fa-circle-check' : ($isMaintenance ? 'fa-wrench' : 'fa-circle-xmark') ?>" id="availStatusIcon"></i>
                     </div>
                     <div class="avail-status-content">
-                        <strong id="availStatusTitle"><?= $isInitiallyAvailable ? 'Available for Selected Dates' : ($isScheduleValid ? 'Unavailable for Selected Dates' : 'Scheduling Policy Notice') ?></strong>
+                        <strong id="availStatusTitle"><?= $isMaintenance ? 'Vehicle Under Maintenance' : ($isInitiallyAvailable ? 'Available for Selected Dates' : ($isScheduleValid ? 'Unavailable for Selected Dates' : 'Scheduling Policy Notice')) ?></strong>
                         <p id="availStatusDesc">
-                            <?= $isInitiallyAvailable 
-                                ? 'Vehicle is verified in fleet stock and open for booking from ' . date('M d, Y g:i A', $pickupTime) . ' to ' . date('M d, Y g:i A', $returnTime) . '.'
-                                : ($isScheduleValid ? 'Vehicle is currently reserved for part of these dates. Please choose different dates.' : e($schedCheck['error'])) ?>
+                            <?= $isMaintenance
+                                ? 'This vehicle is currently undergoing scheduled maintenance and cannot be reserved at this time.'
+                                : ($isInitiallyAvailable 
+                                    ? 'Vehicle is verified in fleet stock and open for booking from ' . date('M d, Y g:i A', $pickupTime) . ' to ' . date('M d, Y g:i A', $returnTime) . '.'
+                                    : ($isScheduleValid ? 'Vehicle is currently reserved for part of these dates. Please choose different dates.' : e($schedCheck['error']))) ?>
                         </p>
                     </div>
                 </div>
@@ -627,7 +727,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                             <div style="margin-bottom: 6px;" id="digitalPayAccount">Account: <strong>0917-554-9021</strong> (DriveSphere Fleet Inc.)</div>
                             <div class="req-input-box" style="margin-top: 4px;">
                                 <i class="fa-solid fa-receipt"></i>
-                                <input type="text" name="payment_reference" id="paymentReferenceInput" maxlength="50" placeholder="Enter Reference / Transaction No. (Optional for demonstration)">
+                                <input type="text" name="payment_reference" id="paymentReferenceInput" maxlength="30" pattern="[A-Za-z0-9\-]{6,30}" title="6–30 alphanumeric characters with at least 4 digits" placeholder="Enter valid Reference / Transaction No. (min 6 chars)">
                             </div>
                         </div>
                     </div>
@@ -654,12 +754,20 @@ function togglePaymentRef(val) {
     const box = document.getElementById('digitalPaymentInfoBox');
     const title = document.getElementById('digitalPayTitle');
     const acc = document.getElementById('digitalPayAccount');
+    const refInput = document.getElementById('paymentReferenceInput');
     if (!box) return;
 
     if (val === 'Cash on Pickup') {
         box.style.display = 'none';
+        if (refInput) {
+            refInput.required = false;
+            refInput.value = '';
+        }
     } else {
         box.style.display = 'block';
+        if (refInput) {
+            refInput.required = true;
+        }
         if (val === 'GCash') {
             title.textContent = 'GCash E-Wallet Payment:';
             acc.innerHTML = 'Account: <strong>0917-554-9021</strong> (DriveSphere Inc.)';

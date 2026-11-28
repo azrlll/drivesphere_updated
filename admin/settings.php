@@ -8,11 +8,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     csrf_check('admin/settings.php');
     $action = $_POST['action'] ?? '';
     if ($action === 'merchant') {
-        $name = trim($_POST['merchant_name'] ?? '');
-        if ($name === '') flash_set('error', 'Merchant name is required.');
-        else {
+        $name    = trim($_POST['merchant_name'] ?? '');
+        $contact = trim($_POST['contact_name'] ?? '');
+        $phone   = trim($_POST['phone'] ?? '');
+        $email   = trim($_POST['email'] ?? '');
+        $address = trim($_POST['address'] ?? '');
+
+        $phoneDigits = preg_replace('/\D/', '', $phone);
+        $isPhoneValid = ($phone !== '') && preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone) && strlen($phoneDigits) >= 10 && strlen($phoneDigits) <= 15;
+
+        if ($name === '' || $contact === '' || $phone === '' || $email === '' || $address === '') {
+            flash_set('error', 'All Legal Entity & Contact Details fields (Merchant name, Contact person, Business phone, Business email, and Address) are required and cannot be blank.');
+        } elseif (!$isPhoneValid) {
+            flash_set('error', 'Please enter a valid business phone number (10–15 digits, e.g., +63 2 8888 3748 or +63 917 123 4567).');
+        } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            flash_set('error', 'Please enter a valid business email address.');
+        } else {
             $pdo->prepare("UPDATE merchant_profile SET merchant_name=?, contact_name=?, phone=?, email=?, address=? WHERE id=1")
-                ->execute([$name, trim($_POST['contact_name']), trim($_POST['phone']), trim($_POST['email']), trim($_POST['address'])]);
+                ->execute([$name, $contact, $phone, $email, $address]);
             flash_set('success', 'Merchant profile saved.');
         }
     } elseif ($action === 'account') {
@@ -112,10 +125,10 @@ $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
   <button class="btn-d">Save Scheduling Policy</button>
 </form>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="merchant"><h3>Legal entity &amp; contact details</h3>
-  <div class="field"><label>Merchant name</label><input name="merchant_name" required value="<?= e($m['merchant_name']) ?>"></div>
-  <div class="row2"><div class="field"><label>Contact person</label><input name="contact_name" value="<?= e($m['contact_name'] ?? '') ?>"></div><div class="field"><label>Business phone</label><input name="phone" value="<?= e($m['phone'] ?? '') ?>"></div></div>
-  <div class="field"><label>Business email</label><input type="email" name="email" value="<?= e($m['email'] ?? '') ?>"></div>
-  <div class="field"><label>Address</label><input name="address" value="<?= e($m['address'] ?? '') ?>"></div>
+  <div class="field"><label>Merchant name <span style="color:#dc2626">*</span></label><input name="merchant_name" required value="<?= e($m['merchant_name']) ?>"></div>
+  <div class="row2"><div class="field"><label>Contact person <span style="color:#dc2626">*</span></label><input name="contact_name" required value="<?= e($m['contact_name'] ?? '') ?>"></div><div class="field"><label>Business phone <span style="color:#dc2626">*</span></label><input type="tel" name="phone" required pattern="^\+?[0-9\s\-\(\)]{7,20}$" title="10–15 digits, e.g. +63 2 8888 3748" value="<?= e($m['phone'] ?? '') ?>"></div></div>
+  <div class="field"><label>Business email <span style="color:#dc2626">*</span></label><input type="email" name="email" required value="<?= e($m['email'] ?? '') ?>"></div>
+  <div class="field"><label>Address <span style="color:#dc2626">*</span></label><input name="address" required value="<?= e($m['address'] ?? '') ?>"></div>
   <button class="btn-d">Save merchant profile</button></form>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="account"><h3>My administrator account</h3>
   <div class="row2"><div class="field"><label>Full name</label><input name="full_name" required value="<?= e(trim($me['first_name'] . ' ' . ($me['last_name'] === '-' ? '' : $me['last_name']))) ?>"></div><div class="field"><label>Email</label><input type="email" name="email" required value="<?= e($me['email']) ?>"></div></div>

@@ -193,20 +193,34 @@ if ($filterMaxPrice > 0) $pageParams['max_price'] = $filterMaxPrice;
 if ($userOrigin !== 'makati') $pageParams['origin'] = $userOrigin;
 $pageBase = http_build_query($pageParams);
 
+$revRowsBrowse = $pdo->query("SELECT vehicle_model, vehicle_id, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model, vehicle_id")->fetchAll(PDO::FETCH_ASSOC);
+$revStatsBrowse = [];
+foreach ($revRowsBrowse as $rr) {
+    if (!empty($rr['vehicle_id'])) {
+        $revStatsBrowse['id_' . (int)$rr['vehicle_id']] = $rr;
+    }
+    $revStatsBrowse[strtolower($rr['vehicle_model'])] = $rr;
+}
+
 $featuredVehicles = [];
 foreach ($dbFeatured as $row) {
     $bId = (int)($row['branch_id'] ?: 1);
     $est = $travelEstimates[$userOrigin][$bId] ?? ['time' => '15–30 mins', 'dist' => '7 km'];
+    $vFullName = ($row['brand'] ?: $row['make']) . ' ' . $row['model'];
+    $rInfo = $revStatsBrowse['id_' . (int)$row['id']] ?? $revStatsBrowse[strtolower($vFullName)] ?? $revStatsBrowse[strtolower($row['model'])] ?? null;
 
     $featuredVehicles[] = [
         'id' => (int)$row['id'],
-        'name' => ($row['brand'] ?: $row['make']) . ' ' . $row['model'],
+        'name' => $vFullName,
+        'status' => $row['status'] ?? 'available',
         'desc' => $row['description'],
         'branch_id' => $bId,
         'branch_name' => $row['branch_name'] ?: 'Metro Manila - BGC Central Hub',
         'branch_city' => $row['branch_city'] ?: 'Taguig',
         'travel_time' => $est['time'],
         'distance' => $est['dist'],
+        'rating' => $rInfo ? $rInfo['avg_r'] : null,
+        'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,
         'image' => vehicle_image_url($row['image_path'] ?: $row['image_url']),
         'specs' => [
             ['icon' => 'fa-solid fa-dharmachakra', 'title' => $row['transmission'], 'sub' => 'Drivetrain'],
@@ -237,7 +251,7 @@ foreach ($dbFeatured as $row) {
         </select>
     </div>
 
-    <button type="button" class="filter-chip-btn" id="filterToggleBtn" onclick="openFilterModal()" title="Detailed Filter Criteria">
+    <button type="button" class="filter-chip-btn" id="filterToggleBtn" title="Detailed Filter Criteria">
         <i class="fa-solid fa-sliders"></i>
         <span>Filter</span>
         <span class="filter-badge"><?= (int)$activeFilters ?></span>
@@ -252,7 +266,7 @@ foreach ($dbFeatured as $row) {
 <div class="dash-fleet-header" style="margin-top:20px;">
     <div>
         <span class="avail-inv-tag"><span class="inv-dot"></span> AVAILABLE INVENTORY</span>
-        <h1 class="dash-fleet-title">Featured Rental Fleet</h1>
+        <h1 class="dash-fleet-title">Featured Rental Cars</h1>
         <p class="dash-fleet-sub">Choose from our most requested well-maintained models, meticulously detailed and road-ready.</p>
     </div>
     <div style="display: flex; align-items: center; gap: 14px;">
@@ -260,7 +274,7 @@ foreach ($dbFeatured as $row) {
             <i class="fa-solid fa-street-view" style="color:#0284c7;"></i>
             <span>Your Location:</span>
             <strong style="color:#0f172a; text-transform:capitalize;"><?= str_replace('_', ' ', e($userOrigin)) ?></strong>
-            <button type="button" onclick="openFilterModal()" style="background:none; border:none; color:#0284c7; text-decoration:underline; font-size:11px; cursor:pointer;">Change</button>
+            <button type="button" id="filterToggleBtn2" style="background:none; border:none; color:#0284c7; text-decoration:underline; font-size:11px; cursor:pointer;">Change</button>
         </div>
         <a href="<?= $C ?>dashboard.php" class="view-catalog-link">
             View Full Catalog <i class="fa-solid fa-arrow-right"></i>
@@ -299,11 +313,21 @@ foreach ($dbFeatured as $row) {
 
             <!-- Card Body -->
             <div class="featured-card-body">
-                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:2px;">
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:2px;">
                     <h3 class="featured-card-title"><?= e($v['name']) ?></h3>
+                    <?php if (!empty($v['rating'])): ?>
+                        <span style="font-size:12px; font-weight:700; color:#f59e0b; white-space:nowrap;">
+                            <i class="fa-solid fa-star"></i> <?= e($v['rating']) ?> <small style="color:#64748b; font-weight:500;">(<?= (int)$v['review_count'] ?>)</small>
+                        </span>
+                    <?php else: ?>
+                        <span style="font-size:11px; color:#94a3b8; white-space:nowrap;"><i class="fa-regular fa-star"></i> No reviews</span>
+                    <?php endif; ?>
                 </div>
-                <div style="font-size:11px; color:#0284c7; font-weight:600; margin-bottom:6px;">
-                    <i class="fa-solid fa-building"></i> <?= e($v['branch_name']) ?>
+                <div style="font-size:11px; color:#0284c7; font-weight:600; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
+                    <span><i class="fa-solid fa-building"></i> <?= e($v['branch_name']) ?></span>
+                    <?php if ($v['status'] === 'maintenance'): ?>
+                        <span style="background:#fee2e2;color:#b91c1c;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:700;">Maintenance</span>
+                    <?php endif; ?>
                 </div>
                 <p class="featured-card-desc"><?= e($v['desc']) ?></p>
 
@@ -328,9 +352,15 @@ foreach ($dbFeatured as $row) {
                         </div>
                     </div>
 
-                    <a href="<?= $C ?>vehicle.php?id=<?= (int)$v['id'] ?>" class="btn-rent-now">
-                        Rent Now <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                    </a>
+                    <?php if ($v['status'] === 'maintenance'): ?>
+                        <a href="<?= $C ?>vehicle.php?id=<?= (int)$v['id'] ?>" class="btn-rent-now" style="background:#94a3b8;cursor:not-allowed;">
+                            Under Maintenance
+                        </a>
+                    <?php else: ?>
+                        <a href="<?= $C ?>vehicle.php?id=<?= (int)$v['id'] ?>" class="btn-rent-now">
+                            Rent Now <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        </a>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
@@ -379,125 +409,5 @@ foreach ($dbFeatured as $row) {
         </div>
     </div>
 <?php endif; ?>
-
-<!-- Filter Modal (Phase 4: Location, Category, Transmission, Seats, Price, Origin) -->
-<div id="customerFilterModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.6); z-index:9999; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(3px);">
-    <div style="background:#ffffff; width:100%; max-width:540px; border-radius:14px; box-shadow:0 20px 40px rgba(0,0,0,0.25); overflow:hidden;">
-        <div style="padding:16px 22px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
-            <h3 style="margin:0; font-size:17px; font-weight:800; color:#0f172a; display:flex; align-items:center; gap:8px;">
-                <i class="fa-solid fa-sliders" style="color:#0284c7;"></i> Filter Vehicles &amp; Location
-            </h3>
-            <button type="button" onclick="closeFilterModal()" style="background:transparent; border:none; font-size:20px; color:#64748b; cursor:pointer;">&times;</button>
-        </div>
-
-        <form method="get" action="browse.php" style="padding:20px 22px;">
-            <?php if ($q !== ''): ?>
-                <input type="hidden" name="q" value="<?= e($q) ?>">
-            <?php endif; ?>
-
-            <div style="margin-bottom:14px;">
-                <label style="display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase;">
-                    Pickup Branch Hub
-                </label>
-                <select name="branch" style="width:100%; padding:9px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; outline:none;">
-                    <option value="all" <?= $filterBranch === 0 ? 'selected' : '' ?>>All Hubs (Overall Fleet)</option>
-                    <?php foreach ($allBranches as $b): ?>
-                        <option value="<?= $b['id'] ?>" <?= $filterBranch == $b['id'] ? 'selected' : '' ?>>
-                            <?= e($b['name']) ?> (<?= e($b['city']) ?>)
-                        </option>
-                    <?php endforeach; ?>
-                </select>
-            </div>
-
-            <div style="margin-bottom:14px;">
-                <label style="display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase;">
-                    Your Current Location / Origin (For Distance &amp; Travel Time Estimates)
-                </label>
-                <select name="origin" style="width:100%; padding:9px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; outline:none;">
-                    <option value="makati" <?= $userOrigin === 'makati' ? 'selected' : '' ?>>Makati CBD &amp; Nearby</option>
-                    <option value="bgc" <?= $userOrigin === 'bgc' ? 'selected' : '' ?>>Bonifacio Global City (BGC) &amp; Taguig</option>
-                    <option value="pasay" <?= $userOrigin === 'pasay' ? 'selected' : '' ?>>Pasay / NAIA Airport Vicinity</option>
-                    <option value="quezon_city" <?= $userOrigin === 'quezon_city' ? 'selected' : '' ?>>Quezon City &amp; Northern Metro</option>
-                    <option value="pampanga" <?= $userOrigin === 'pampanga' ? 'selected' : '' ?>>Pampanga / Clark Freeport</option>
-                    <option value="cebu" <?= $userOrigin === 'cebu' ? 'selected' : '' ?>>Cebu City / Mactan</option>
-                    <option value="davao" <?= $userOrigin === 'davao' ? 'selected' : '' ?>>Davao City / Lanang</option>
-                </select>
-            </div>
-
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:14px;">
-                <div>
-                    <label style="display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase;">
-                        Vehicle Class
-                    </label>
-                    <select name="type" style="width:100%; padding:9px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; outline:none;">
-                        <option value="all">All Classes</option>
-                        <option value="sedan" <?= $filterType === 'sedan' ? 'selected' : '' ?>>Sedans</option>
-                        <option value="suv" <?= $filterType === 'suv' ? 'selected' : '' ?>>SUVs &amp; Crossovers</option>
-                        <option value="van" <?= $filterType === 'van' ? 'selected' : '' ?>>Vans &amp; Shuttles</option>
-                        <option value="mpv" <?= $filterType === 'mpv' ? 'selected' : '' ?>>MPVs</option>
-                        <option value="hatchback" <?= $filterType === 'hatchback' ? 'selected' : '' ?>>Hatchbacks</option>
-                        <option value="pickup" <?= $filterType === 'pickup' ? 'selected' : '' ?>>Pickups</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label style="display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase;">
-                        Transmission
-                    </label>
-                    <select name="transmission" style="width:100%; padding:9px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; outline:none;">
-                        <option value="all">All Drivetrains</option>
-                        <option value="automatic" <?= $filterTrans === 'automatic' ? 'selected' : '' ?>>Automatic</option>
-                        <option value="manual" <?= $filterTrans === 'manual' ? 'selected' : '' ?>>Manual</option>
-                    </select>
-                </div>
-            </div>
-
-            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px; margin-bottom:18px;">
-                <div>
-                    <label style="display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase;">
-                        Seating Capacity
-                    </label>
-                    <select name="seats" style="width:100%; padding:9px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; outline:none;">
-                        <option value="0">Any Capacity</option>
-                        <option value="5" <?= $filterSeats == 5 ? 'selected' : '' ?>>5+ Seats</option>
-                        <option value="7" <?= $filterSeats == 7 ? 'selected' : '' ?>>7+ Seats (Family)</option>
-                        <option value="12" <?= $filterSeats == 12 ? 'selected' : '' ?>>12+ Seats (Van)</option>
-                    </select>
-                </div>
-
-                <div>
-                    <label style="display:block; font-size:11px; font-weight:700; color:#475569; margin-bottom:5px; text-transform:uppercase;">
-                        Max Daily Rate
-                    </label>
-                    <select name="max_price" style="width:100%; padding:9px 12px; font-size:13px; border:1px solid #cbd5e1; border-radius:8px; outline:none;">
-                        <option value="0">No Max Limit</option>
-                        <option value="3000" <?= $filterMaxPrice == 3000 ? 'selected' : '' ?>>Up to ₱3,000 / day</option>
-                        <option value="5000" <?= $filterMaxPrice == 5000 ? 'selected' : '' ?>>Up to ₱5,000 / day</option>
-                        <option value="8000" <?= $filterMaxPrice == 8000 ? 'selected' : '' ?>>Up to ₱8,000 / day</option>
-                    </select>
-                </div>
-            </div>
-
-            <div style="display:flex; justify-content:space-between; align-items:center;">
-                <a href="browse.php" style="font-size:12px; color:#64748b; text-decoration:underline;">Reset All Filters</a>
-                <div style="display:flex; gap:8px;">
-                    <button type="button" onclick="closeFilterModal()" class="btn btn-secondary" style="padding:8px 14px; border-radius:6px; background:#f1f5f9; color:#475569; border:none; cursor:pointer;">Cancel</button>
-                    <button type="submit" class="btn btn-primary" style="padding:8px 18px; border-radius:6px; background:#0284c7; color:#ffffff; border:none; font-weight:700; cursor:pointer;">Apply Filters</button>
-                </div>
-            </div>
-        </form>
-    </div>
-</div>
-
-<script>
-function openFilterModal() {
-    const m = document.getElementById('customerFilterModal');
-    if (m) m.style.display = 'flex';
-}
-function closeFilterModal() {
-    const m = document.getElementById('customerFilterModal');
-    if (m) m.style.display = 'none';
-}
-</script>
 
 <?php require __DIR__ . '/../includes/customer_footer.php'; ?>
