@@ -66,25 +66,9 @@ $targetUrl = BASE_URL . ltrim($redirectTarget, '/');
                 YOU ARE LOGGED<br>IN!
             </h1>
 
-            <p class="auth-card-sub" style="font-size: 13px; line-height: 1.5; margin-bottom: 20px;">
+            <p class="auth-card-sub" style="font-size: 13px; line-height: 1.5; margin-bottom: 24px;">
                 Administrator credentials validated. Your dispatch session has been granted full enterprise clearance to fleet telemetry, driver schedules, and vehicle assets.
             </p>
-
-            <!-- Enterprise Session Info Box -->
-            <div class="admin-info-box" style="display: flex; align-items: center; gap: 14px;">
-                <div style="width: 44px; height: 44px; border-radius: 8px; background: #0f172a; color: #ffffff; font-weight: 700; font-size: 14px; display: flex; align-items: center; justify-content: center; flex-shrink: 0;">
-                    FA
-                </div>
-                <div style="flex: 1; text-align: left;">
-                    <div style="display: flex; align-items: center; gap: 6px;">
-                        <strong style="color: #0f172a; font-size: 13px;">Fleet Dispatcher &mdash; Central Command</strong>
-                        <i class="fa-solid fa-circle-check" style="color: #60a5fa; font-size: 12px;"></i>
-                    </div>
-                    <div style="color: #64748b; font-size: 11px; margin-top: 2px;">
-                        Super Admin / Master Tier
-                    </div>
-                </div>
-            </div>
 
             <a href="<?= e($targetUrl) ?>" class="auth-btn-dark" id="btnAdminConfirmLogin" style="margin-bottom: 16px;">
                 CONFIRM &rarr;
