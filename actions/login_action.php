@@ -23,7 +23,13 @@ $user = $stmt->fetch();
 $redirectTarget = get_safe_redirect('redirect', 'customer/dashboard.php');
 if ($user && password_verify($password, $user['password'])) {
     login_user($user);
-    if (($user['role'] ?? '') === 'admin') {
+    $role = (($user['role'] ?? '') === 'admin') ? 'admin' : 'customer';
+    if (!isset($_POST['remember_me']) || !empty($_POST['remember_me'])) {
+        issue_persistent_token($pdo, (int)$user['id'], $role, 30);
+    } else {
+        clear_persistent_token($pdo, $role);
+    }
+    if ($role === 'admin') {
         flash_set('info', 'Welcome, Administrator.');
         $adminTarget = get_safe_redirect('redirect', 'admin/dashboard.php');
         redirect($adminTarget);

@@ -113,6 +113,18 @@ CREATE TABLE IF NOT EXISTS `merchant_profile` (
   `address` VARCHAR(200) DEFAULT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS `auth_tokens` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `role` ENUM('customer','admin') NOT NULL DEFAULT 'customer',
+  `selector` VARCHAR(32) NOT NULL UNIQUE,
+  `hashed_validator` VARCHAR(64) NOT NULL,
+  `expires_at` DATETIME NOT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_auth_user_role` (`user_id`, `role`),
+  INDEX `idx_auth_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 -- ---------- 3. Upgrades to existing tables ----------
 ALTER TABLE `users`
   ADD COLUMN IF NOT EXISTS `license_number` VARCHAR(50) DEFAULT NULL;

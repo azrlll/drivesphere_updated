@@ -29,7 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($user && password_verify($password, $user['password'])) {
         login_user($user);
-        if (($user['role'] ?? '') === 'admin') {
+        $role = (($user['role'] ?? '') === 'admin') ? 'admin' : 'customer';
+        if (!empty($_POST['remember_me'])) {
+            issue_persistent_token($pdo, (int)$user['id'], $role, 30);
+        } else {
+            clear_persistent_token($pdo, $role);
+        }
+        if ($role === 'admin') {
             $confirmUrl = 'admin/login_confirm.php' . ($redirectTarget !== 'admin/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '');
             redirect($confirmUrl);
         } else {
@@ -113,7 +119,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                 </div>
 
-                <div class="auth-field-group" style="margin-bottom: 24px;">
+                <div class="auth-field-group" style="margin-bottom: 16px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                         <label class="auth-label" style="margin-bottom: 0;">PASSWORD <span class="auth-req">*</span></label>
                         <a href="<?= BASE_URL ?>help.php" style="font-size: 11px; font-weight: 600; color: #0284c7; text-decoration: none;">Forgot Credentials?</a>
@@ -124,6 +130,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <i class="fa-regular fa-eye auth-eye-icon" id="toggleAdminPwIcon" title="Toggle password visibility"></i>
                     </div>
                 </div>
+
+                <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; color:#475569; font-weight:500; margin-bottom:20px; cursor:pointer;">
+                    <input type="checkbox" name="remember_me" value="1" checked style="width:15px; height:15px; accent-color:#0284c7;">
+                    <span>Keep me signed in for 30 days</span>
+                </label>
 
                 <button type="submit" class="auth-btn-dark">
                     LOG IN &rarr;

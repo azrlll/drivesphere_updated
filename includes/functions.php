@@ -76,21 +76,175 @@ function csrf_check($redirectFallback = null) {
     }
 }
 
+/* ---------- persistent remember-me tokens ---------- */
+function is_https_request() {
+    return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
+        || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
+}
+
+function remember_cookie_name($role) {
+    return $role === 'admin' ? 'ds_remember_admin' : 'ds_remember_customer';
+}
+
+function set_remember_cookie($cookieName, $value, $expires) {
+    if (headers_sent()) return;
+    setcookie($cookieName, $value, [
+        'expires'  => $expires,
+        'path'     => '/',
+        'secure'   => is_https_request(),
+        'httponly' => true,
+        'samesite' => 'Lax',
+    ]);
+}
+
+function ensure_auth_tokens_schema($pdo) {
+    static $checked = false;
+    if ($checked) return true;
+    $checked = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `auth_tokens` (
+              `id` INT AUTO_INCREMENT PRIMARY KEY,
+              `user_id` INT NOT NULL,
+              `role` ENUM('customer','admin') NOT NULL DEFAULT 'customer',
+              `selector` VARCHAR(32) NOT NULL UNIQUE,
+              `hashed_validator` VARCHAR(64) NOT NULL,
+              `expires_at` DATETIME NOT NULL,
+              `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+              INDEX `idx_auth_user_role` (`user_id`, `role`),
+              INDEX `idx_auth_expires` (`expires_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        return true;
+    } catch (PDOException $e) {
+        error_log('DriveSphere Auth Tokens Schema Error: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function issue_persistent_token($pdo, $userId, $role, $days = 30) {
+    $role = ($role === 'admin') ? 'admin' : 'customer';
+    if (!ensure_auth_tokens_schema($pdo)) return false;
+    try {
+        $pdo->exec("DELETE FROM auth_tokens WHERE expires_at <= NOW()");
+        $selector = bin2hex(random_bytes(16));
+        $validator = bin2hex(random_bytes(32));
+        $hashed = hash('sha256', $validator);
+        $expiresAt = date('Y-m-d H:i:s', time() + ($days * 86400));
+
+        $st = $pdo->prepare("INSERT INTO auth_tokens (user_id, role, selector, hashed_validator, expires_at) VALUES (?, ?, ?, ?, ?)");
+        $st->execute([(int)$userId, $role, $selector, $hashed, $expiresAt]);
+
+        set_remember_cookie(remember_cookie_name($role), $selector . ':' . $validator, time() + ($days * 86400));
+        return true;
+    } catch (Exception $e) {
+        error_log('DriveSphere Issue Persistent Token Error: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function clear_persistent_token($pdo, $role) {
+    $role = ($role === 'admin') ? 'admin' : 'customer';
+    $cookieName = remember_cookie_name($role);
+    $raw = $_COOKIE[$cookieName] ?? '';
+    if ($raw !== '' && str_contains($raw, ':')) {
+        [$selector] = explode(':', $raw, 2);
+        if (preg_match('/^[a-f0-9]{32}$/', $selector) && ensure_auth_tokens_schema($pdo)) {
+            try {
+                $pdo->prepare("DELETE FROM auth_tokens WHERE selector = ? AND role = ?")->execute([$selector, $role]);
+            } catch (PDOException $e) {
+                error_log('DriveSphere Clear Persistent Token Error: ' . $e->getMessage());
+            }
+        }
+    }
+    unset($_COOKIE[$cookieName]);
+    set_remember_cookie($cookieName, '', time() - 42000);
+}
+
+function restore_persistent_login($role) {
+    static $attempted = [];
+    $role = ($role === 'admin') ? 'admin' : 'customer';
+    if (!empty($attempted[$role])) return false;
+    $attempted[$role] = true;
+
+    $cookieName = remember_cookie_name($role);
+    $raw = $_COOKIE[$cookieName] ?? '';
+    if ($raw === '') {
+        return false;
+    }
+    if (!str_contains($raw, ':')) {
+        unset($_COOKIE[$cookieName]);
+        set_remember_cookie($cookieName, '', time() - 42000);
+        return false;
+    }
+    [$selector, $validator] = explode(':', $raw, 2);
+    if (!preg_match('/^[a-f0-9]{32}$/', $selector) || !preg_match('/^[a-f0-9]{64}$/', $validator)) {
+        unset($_COOKIE[$cookieName]);
+        set_remember_cookie($cookieName, '', time() - 42000);
+        return false;
+    }
+
+    try {
+        $pdo = getDBConnection();
+        if (!ensure_auth_tokens_schema($pdo)) return false;
+
+        $st = $pdo->prepare("
+            SELECT t.id AS token_id, t.user_id, t.hashed_validator, u.*
+            FROM auth_tokens t
+            JOIN users u ON t.user_id = u.id
+            WHERE t.selector = ? AND t.role = ? AND u.role = ? AND t.expires_at > NOW()
+            LIMIT 1
+        ");
+        $st->execute([$selector, $role, $role]);
+        $row = $st->fetch(PDO::FETCH_ASSOC);
+
+        if (!$row || !hash_equals($row['hashed_validator'], hash('sha256', $validator))) {
+            $pdo->prepare("DELETE FROM auth_tokens WHERE selector = ?")->execute([$selector]);
+            unset($_COOKIE[$cookieName]);
+            set_remember_cookie($cookieName, '', time() - 42000);
+            return false;
+        }
+
+        // Valid persistent token: restore session & rotate token
+        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+            session_regenerate_id(true);
+        }
+        if ($role === 'admin') {
+            login_admin($row);
+        } else {
+            login_customer($row);
+        }
+        $pdo->prepare("DELETE FROM auth_tokens WHERE id = ?")->execute([(int)$row['token_id']]);
+        issue_persistent_token($pdo, (int)$row['user_id'], $role, 30);
+        return true;
+    } catch (Exception $e) {
+        error_log('DriveSphere Restore Persistent Login Error: ' . $e->getMessage());
+        return false;
+    }
+}
+
 /* ---------- roles ---------- */
 function is_admin() {
     if (($_SESSION['user_role'] ?? '') === 'customer') {
         return false;
     }
-    return (!empty($_SESSION['admin_user_id']) && ($_SESSION['admin_user_role'] ?? '') === 'admin')
-        || (!empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'admin');
+    if ((!empty($_SESSION['admin_user_id']) && ($_SESSION['admin_user_role'] ?? '') === 'admin')
+        || (!empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'admin')) {
+        return true;
+    }
+    return restore_persistent_login('admin');
 }
 
 function is_customer() {
     if (($_SESSION['user_role'] ?? '') === 'admin') {
         return false;
     }
-    return (!empty($_SESSION['customer_user_id']) && ($_SESSION['customer_user_role'] ?? '') === 'customer')
-        || (!empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'customer');
+    if ((!empty($_SESSION['customer_user_id']) && ($_SESSION['customer_user_role'] ?? '') === 'customer')
+        || (!empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'customer')) {
+        return true;
+    }
+    return restore_persistent_login('customer');
 }
 
 function is_logged_in() {
@@ -208,6 +362,7 @@ function login_customer($user) {
 }
 
 function logout_admin() {
+    try { clear_persistent_token(getDBConnection(), 'admin'); } catch (Exception $e) {}
     unset($_SESSION['admin_user_id'], $_SESSION['admin_user_name'], $_SESSION['admin_user_email'], $_SESSION['admin_user_role']);
     if (($_SESSION['user_role'] ?? '') === 'admin') {
         unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email'], $_SESSION['user_role']);
@@ -218,6 +373,7 @@ function logout_admin() {
 }
 
 function logout_customer() {
+    try { clear_persistent_token(getDBConnection(), 'customer'); } catch (Exception $e) {}
     unset($_SESSION['customer_user_id'], $_SESSION['customer_user_name'], $_SESSION['customer_user_email'], $_SESSION['customer_user_role']);
     if (($_SESSION['user_role'] ?? '') === 'customer') {
         unset($_SESSION['user_id'], $_SESSION['user_name'], $_SESSION['user_email'], $_SESSION['user_role']);
@@ -229,12 +385,19 @@ function logout_customer() {
 
 // Remove all session data and the session cookie.
 function logout_user() {
+    try {
+        $pdo = getDBConnection();
+        clear_persistent_token($pdo, 'customer');
+        clear_persistent_token($pdo, 'admin');
+    } catch (Exception $e) {}
     $_SESSION = [];
     if (ini_get('session.use_cookies')) {
         $p = session_get_cookie_params();
         setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
     }
-    session_destroy();
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
 }
 
 /* ---------- pricing ---------- */

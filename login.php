@@ -29,6 +29,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($user && password_verify($password, $user['password'])) {
         login_user($user);
+        $role = (($user['role'] ?? '') === 'admin') ? 'admin' : 'customer';
+        $rememberMe = !empty($_POST['remember_me']);
+        if ($rememberMe) {
+            issue_persistent_token($pdo, (int) $user['id'], $role);
+        } else {
+            clear_persistent_token($pdo, $role);
+        }
         if (($user['role'] ?? '') === 'admin') {
             flash_set('info', 'Welcome, Administrator.');
             $adminTarget = get_safe_redirect('redirect', 'admin/dashboard.php');
@@ -127,6 +134,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                         <input type="password" name="password" id="passwordInput" class="auth-input" placeholder="Enter your password" value="password123" required autocomplete="current-password">
                         <i class="fa-regular fa-eye auth-eye-icon" id="togglePwIcon" title="Toggle password visibility"></i>
                     </div>
+                </div>
+
+                <div class="auth-remember-row" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;font-size:13px;color:#475569;">
+                    <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:500;">
+                        <input type="checkbox" name="remember_me" value="1" checked style="width:15px;height:15px;accent-color:#0f172a;cursor:pointer;">
+                        <span>Keep me signed in for 30 days</span>
+                    </label>
                 </div>
 
                 <button type="submit" class="auth-btn-dark">

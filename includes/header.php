@@ -61,12 +61,21 @@ if ($currentPage === 'book.php') {
 
                 <div class="menu-section-label">ACCOUNT ACCESS</div>
                 <ul class="dropdown-menu-list">
-                    <li><a href="<?= BASE_URL ?>login.php" class="dropdown-item">
-                        <div class="item-left"><i class="fa-solid fa-arrow-right-to-bracket item-icon"></i><span class="item-text">Log In</span></div>
-                        <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
-                    <li><a href="<?= BASE_URL ?>register.php" class="dropdown-item">
-                        <div class="item-left"><i class="fa-solid fa-user-plus item-icon"></i><span class="item-text">Register</span></div>
-                        <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
+                    <?php if (is_customer()): ?>
+                        <li><a href="<?= BASE_URL ?>customer/dashboard.php" class="dropdown-item">
+                            <div class="item-left"><i class="fa-solid fa-gauge-high item-icon"></i><span class="item-text">My Dashboard</span></div>
+                            <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
+                        <li><a href="<?= BASE_URL ?>actions/logout.php" class="dropdown-item">
+                            <div class="item-left"><i class="fa-solid fa-right-from-bracket item-icon"></i><span class="item-text">Log Out</span></div>
+                            <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
+                    <?php else: ?>
+                        <li><a href="<?= BASE_URL ?>login.php" class="dropdown-item">
+                            <div class="item-left"><i class="fa-solid fa-arrow-right-to-bracket item-icon"></i><span class="item-text">Log In</span></div>
+                            <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
+                        <li><a href="<?= BASE_URL ?>register.php" class="dropdown-item">
+                            <div class="item-left"><i class="fa-solid fa-user-plus item-icon"></i><span class="item-text">Register</span></div>
+                            <i class="fa-solid fa-chevron-right item-arrow"></i></a></li>
+                    <?php endif; ?>
                 </ul>
             </div>
         </div>
