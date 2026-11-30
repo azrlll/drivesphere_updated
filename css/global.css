@@ -3678,7 +3678,30 @@
 
 @media (max-width: 640px) {
     .auth-header {
-        padding: 14px 20px;
+        padding: 14px 16px;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+    .auth-brand {
+        gap: 10px;
+    }
+    .auth-nav-right {
+        width: 100%;
+        justify-content: space-between;
+        gap: 10px;
+        padding-top: 10px;
+        border-top: 1px solid #f1f5f9;
+    }
+    .auth-nav-link {
+        font-size: 12.5px;
+        white-space: nowrap;
+    }
+    .auth-nav-divider {
+        display: none;
+    }
+    .auth-main-container {
+        padding: 24px 16px;
     }
     .auth-card {
         padding: 28px 20px;
@@ -4080,7 +4103,7 @@
     .auth-portal-pill {
         padding: 6px 12px;
         font-size: 11px;
-        white-space: normal;
+        white-space: nowrap;
     }
     .hero-container {
         grid-template-columns: 1fr !important;
