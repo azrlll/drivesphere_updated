@@ -391,3 +391,86 @@ function status_badge($status) {
             'completed' => 'b-green', 'rejected' => 'b-red', 'cancelled' => 'b-grey'][$status] ?? 'b-grey';
     return '<span class="badge ' . $cls . '">' . e(status_label($status)) . '</span>';
 }
+
+/* ---------- reviews (schema-safe for local & production MySQL) ---------- */
+function ensure_reviews_schema($pdo) {
+    static $checked = false;
+    if ($checked) return true;
+    $checked = true;
+    try {
+        $cols = $pdo->query("SHOW COLUMNS FROM reviews")->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('vehicle_id', $cols, true)) {
+            $pdo->exec("ALTER TABLE reviews ADD COLUMN vehicle_id INT DEFAULT NULL");
+        }
+        if (!in_array('user_id', $cols, true)) {
+            $pdo->exec("ALTER TABLE reviews ADD COLUMN user_id INT DEFAULT NULL");
+        }
+        if (!in_array('reservation_id', $cols, true)) {
+            $pdo->exec("ALTER TABLE reviews ADD COLUMN reservation_id INT DEFAULT NULL");
+        }
+        return true;
+    } catch (PDOException $e) {
+        error_log('DriveSphere Reviews Schema Check: ' . $e->getMessage());
+        return false;
+    }
+}
+
+function get_vehicle_review_stats($pdo) {
+    $stats = [];
+    try {
+        ensure_reviews_schema($pdo);
+        $rows = $pdo->query("SELECT vehicle_model, vehicle_id, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model, vehicle_id")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $rr) {
+            if (!empty($rr['vehicle_id'])) {
+                $stats['id_' . (int)$rr['vehicle_id']] = $rr;
+            }
+            $stats[strtolower($rr['vehicle_model'])] = $rr;
+        }
+    } catch (PDOException $e) {
+        try {
+            $rows = $pdo->query("SELECT vehicle_model, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model")->fetchAll(PDO::FETCH_ASSOC);
+            foreach ($rows as $rr) {
+                $stats[strtolower($rr['vehicle_model'])] = $rr;
+            }
+        } catch (PDOException $e2) {
+            error_log('DriveSphere Review Stats Error: ' . $e2->getMessage());
+        }
+    }
+    return $stats;
+}
+
+function get_vehicle_reviews($pdo, $vehicleId, $fullName, $model) {
+    try {
+        ensure_reviews_schema($pdo);
+        $st = $pdo->prepare("SELECT * FROM reviews WHERE vehicle_id = ? OR LOWER(vehicle_model) = LOWER(?) OR LOWER(vehicle_model) = LOWER(?) ORDER BY review_date DESC, id DESC");
+        $st->execute([$vehicleId, $fullName, $model]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (PDOException $e) {
+        try {
+            $st = $pdo->prepare("SELECT * FROM reviews WHERE LOWER(vehicle_model) = LOWER(?) OR LOWER(vehicle_model) = LOWER(?) ORDER BY review_date DESC, id DESC");
+            $st->execute([$fullName, $model]);
+            return $st->fetchAll(PDO::FETCH_ASSOC);
+        } catch (PDOException $e2) {
+            error_log('DriveSphere Vehicle Reviews Error: ' . $e2->getMessage());
+            return [];
+        }
+    }
+}
+
+function customer_can_review_vehicle($pdo, $userId, $vehicleId) {
+    if ($userId <= 0 || $vehicleId <= 0) return false;
+    try {
+        ensure_reviews_schema($pdo);
+        $st = $pdo->prepare("
+            SELECT r.id FROM reservations r
+            WHERE r.user_id = ? AND r.vehicle_id = ? AND r.status = 'completed'
+              AND NOT EXISTS (SELECT 1 FROM reviews rv WHERE rv.reservation_id = r.id)
+            LIMIT 1
+        ");
+        $st->execute([$userId, $vehicleId]);
+        return (bool)$st->fetchColumn();
+    } catch (PDOException $e) {
+        error_log('DriveSphere Review Eligibility Error: ' . $e->getMessage());
+        return false;
+    }
+}

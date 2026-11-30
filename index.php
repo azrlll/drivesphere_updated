@@ -173,9 +173,7 @@ $pdo = getDBConnection();
                                WHERE v.status = 'available' AND v.is_posted = 1 
                                ORDER BY v.id ASC LIMIT 6");
     $homeFeatured = $featuredSt->fetchAll(PDO::FETCH_ASSOC);
-    $revStmtHome = $pdo->query("SELECT vehicle_model, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model")->fetchAll(PDO::FETCH_ASSOC);
-    $revMapHome = [];
-    foreach ($revStmtHome as $rm) { $revMapHome[strtolower($rm['vehicle_model'])] = $rm; }
+    $revMapHome = get_vehicle_review_stats($pdo);
     foreach ($homeFeatured as $fv): 
         $fImg = vehicle_image_url($fv['image_path'] ?: $fv['image_url']);
         $fTitle = ($fv['brand'] ?: $fv['make']) . ' ' . $fv['model'];

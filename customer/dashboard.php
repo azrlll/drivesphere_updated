@@ -59,14 +59,7 @@ $dbVehicles = $pdo->query("SELECT v.*, c.slug AS category_slug, c.name AS catego
                         WHERE v.is_posted = 1
                         ORDER BY v.daily_rate ASC")->fetchAll(PDO::FETCH_ASSOC);
 
-$revRowsDash = $pdo->query("SELECT vehicle_model, vehicle_id, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model, vehicle_id")->fetchAll(PDO::FETCH_ASSOC);
-$revStatsDash = [];
-foreach ($revRowsDash as $rr) {
-    if (!empty($rr['vehicle_id'])) {
-        $revStatsDash['id_' . (int)$rr['vehicle_id']] = $rr;
-    }
-    $revStatsDash[strtolower($rr['vehicle_model'])] = $rr;
-}
+$revStatsDash = get_vehicle_review_stats($pdo);
 
 $categories = [];
 foreach ($categoryMeta as $slug => $meta) {

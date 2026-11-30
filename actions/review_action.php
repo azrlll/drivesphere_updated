@@ -10,6 +10,7 @@ $backUrl = $vehicleId > 0 ? ('customer/vehicle.php?id=' . $vehicleId . '#vehicle
 csrf_check($backUrl);
 
 $pdo = getDBConnection();
+ensure_reviews_schema($pdo);
 $userId = customer_user_id();
 $rating = (int)($_POST['rating'] ?? 0);
 $comment = trim($_POST['review_text'] ?? '');

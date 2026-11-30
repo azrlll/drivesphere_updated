@@ -113,23 +113,14 @@ $schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBr
 $isScheduleValid = $schedCheck['valid'];
 $isInitiallyAvailable = !$isMaintenance && $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
 
-// Fetch real vehicle reviews from database
+// Fetch real vehicle reviews from database (schema-safe)
 $vFullNameForRev = trim(($v['brand'] ?: $v['make']) . ' ' . $v['model']);
-$revSt = $pdo->prepare("SELECT * FROM reviews WHERE vehicle_id = ? OR LOWER(vehicle_model) = LOWER(?) OR LOWER(vehicle_model) = LOWER(?) ORDER BY review_date DESC, id DESC");
-$revSt->execute([$v['id'], $vFullNameForRev, $v['model']]);
-$vehicleReviews = $revSt->fetchAll(PDO::FETCH_ASSOC);
+$vehicleReviews = get_vehicle_reviews($pdo, $v['id'], $vFullNameForRev, $v['model']);
 $revCount = count($vehicleReviews);
 $revAvg = $revCount > 0 ? round(array_sum(array_column($vehicleReviews, 'rating')) / $revCount, 1) : 0;
 
 // Check if logged-in customer is eligible to review (completed rental with no review yet)
-$eligRevSt = $pdo->prepare("
-    SELECT r.id FROM reservations r
-    WHERE r.user_id = ? AND r.vehicle_id = ? AND r.status = 'completed'
-      AND NOT EXISTS (SELECT 1 FROM reviews rv WHERE rv.reservation_id = r.id)
-    LIMIT 1
-");
-$eligRevSt->execute([customer_user_id(), $v['id']]);
-$canWriteReview = (bool)$eligRevSt->fetchColumn();
+$canWriteReview = customer_can_review_vehicle($pdo, customer_user_id(), $v['id']);
 
 // Image resolution - local downloaded vehicle photo
 $vehiclePhoto = vehicle_image_url($v['image_path'] ?: $v['image_url']);

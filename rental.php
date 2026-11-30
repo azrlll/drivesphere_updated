@@ -47,11 +47,7 @@ foreach ($vehicles as &$v) {
 unset($v);
 
 // Real review statistics from database
-$revRows = $pdo->query("SELECT vehicle_model, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model")->fetchAll(PDO::FETCH_ASSOC);
-$revStats = [];
-foreach ($revRows as $rr) {
-    $revStats[strtolower($rr['vehicle_model'])] = $rr;
-}
+$revStats = get_vehicle_review_stats($pdo);
 
 // Filter by search query, category, location, availability, and budget range
 $shown = array_filter($vehicles, function ($v) use ($q, $cat, $pickupLocation, $onlyAvailable, $maxPrice) {

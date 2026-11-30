@@ -193,14 +193,7 @@ if ($filterMaxPrice > 0) $pageParams['max_price'] = $filterMaxPrice;
 if ($userOrigin !== 'makati') $pageParams['origin'] = $userOrigin;
 $pageBase = http_build_query($pageParams);
 
-$revRowsBrowse = $pdo->query("SELECT vehicle_model, vehicle_id, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model, vehicle_id")->fetchAll(PDO::FETCH_ASSOC);
-$revStatsBrowse = [];
-foreach ($revRowsBrowse as $rr) {
-    if (!empty($rr['vehicle_id'])) {
-        $revStatsBrowse['id_' . (int)$rr['vehicle_id']] = $rr;
-    }
-    $revStatsBrowse[strtolower($rr['vehicle_model'])] = $rr;
-}
+$revStatsBrowse = get_vehicle_review_stats($pdo);
 
 $featuredVehicles = [];
 foreach ($dbFeatured as $row) {
