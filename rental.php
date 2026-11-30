@@ -135,7 +135,7 @@ $query = $baseQuery;
                     <?php if ($sort !== 'popular'): ?>
                         <input type="hidden" name="sort" value="<?= e($sort) ?>">
                     <?php endif; ?>
-                    <div class="search-grid-top" style="grid-template-columns: repeat(4, 1fr);">
+                    <div class="search-grid-top cols-4">
                         <div class="form-group">
                             <label><i class="fa-solid fa-location-dot"></i> PICK-UP &amp; RETURN HUB</label>
                             <select name="pickup_location" id="pickupLocationSelect">

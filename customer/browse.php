@@ -374,7 +374,7 @@ foreach ($dbFeatured as $row) {
             Showing <strong><?= $start ?>–<?= $end ?></strong> of <strong><?= $totalMatching ?></strong> available vehicles
         </div>
 
-        <div style="display:flex; gap:6px; align-items:center;">
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
             <?php if ($page > 1): ?>
                 <a href="?<?= $pageBase ? $pageBase . '&' : '' ?>page=<?= $page - 1 ?>" style="padding:6px 12px; background:#f1f5f9; border:1px solid #cbd5e1; border-radius:6px; color:#0f172a; text-decoration:none; font-weight:600; font-size:12px;">
                     &laquo; Prev

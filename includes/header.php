@@ -28,13 +28,16 @@ if ($currentPage === 'book.php') {
         <span class="logo-text">DriveSphere</span>
     </a>
 
-    <nav class="main-nav">
+    <nav class="main-nav" id="publicMainNav">
         <?php foreach ($navLinks as $file => $label): ?>
             <a href="<?= BASE_URL . $file ?>" class="<?= $activePage === $file ? 'active' : '' ?>"><?= $label ?></a>
         <?php endforeach; ?>
     </nav>
 
     <div class="header-actions">
+        <button class="public-burger" id="publicBurger" type="button" aria-label="Toggle Menu" aria-expanded="false">
+            <i class="fa-solid fa-bars"></i>
+        </button>
         <!-- Account Avatar Capsule & Dropdown Modal (matches Public_Dropdown.png and Figma Mockup) -->
         <div class="account-wrapper">
             <button id="accountTrigger" class="user-avatar-capsule" type="button" aria-expanded="false" aria-label="User Account Menu">

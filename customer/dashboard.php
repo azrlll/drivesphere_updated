@@ -240,7 +240,7 @@ unset($catData);
                 </div>
 
                 <div class="fleet-hud-stats">
-                    <span>30/30 ACTIVE</span> &bull; METRO MANILA RADAR
+                    <span><?= count($dbVehicles) ?> ACTIVE</span> &bull; METRO MANILA RADAR
                 </div>
 
                 <div class="live-fleet-badge">

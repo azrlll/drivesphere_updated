@@ -521,7 +521,18 @@ document.addEventListener('DOMContentLoaded', function() {
         method: 'POST',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
         body: fd
-      }).then(r => r.json()).catch(() => {});
+      }).then(r => r.json()).then(res => {
+        if (res && res.ok) {
+          const unreadLeft = document.querySelectorAll('.adm-attn-card-box[data-read="0"]').length;
+          const lbl = document.getElementById('pillUnreadLabel');
+          if (lbl) lbl.textContent = `Unread (${unreadLeft})`;
+          const navDot = document.querySelector('#accMenu .dot');
+          if (navDot) {
+            navDot.textContent = unreadLeft;
+            navDot.style.display = unreadLeft > 0 ? '' : 'none';
+          }
+        }
+      }).catch(() => {});
     });
   });
 

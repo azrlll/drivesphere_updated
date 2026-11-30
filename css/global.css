@@ -3949,3 +3949,350 @@
         padding: 24px 20px;
     }
 }
+
+/* ==========================================================================
+   GLOBAL RESPONSIVE & MOBILE NAVIGATION AUDIT FIXES
+   ========================================================================== */
+.public-burger {
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 38px;
+    height: 38px;
+    border: 1px solid #cbd5e1;
+    background: #ffffff;
+    color: #0f172a;
+    border-radius: 8px;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.search-grid-top.cols-4 {
+    grid-template-columns: repeat(4, 1fr);
+}
+
+@media (max-width: 1024px) {
+    .search-grid-top.cols-4 {
+        grid-template-columns: repeat(2, 1fr);
+    }
+    .filter-bar,
+    .filter-controls-right {
+        flex-wrap: wrap;
+        gap: 10px;
+        max-width: 100%;
+    }
+    .fleet-grid {
+        grid-template-columns: repeat(2, 1fr);
+    }
+}
+
+@media (max-width: 900px) {
+    .vehicle-card-horizontal {
+        flex-direction: column;
+    }
+    .vehicle-card-horizontal .card-img-col,
+    .vehicle-card-horizontal .card-info-col,
+    .vehicle-card-horizontal .card-price-col {
+        width: 100%;
+        max-width: 100%;
+        border-right: none;
+    }
+    .vehicle-card-horizontal .card-img-col {
+        min-height: 200px;
+    }
+    .about-stats-grid,
+    .help-stats-grid,
+    .contact-grid,
+    .action-grid,
+    .footer-top {
+        grid-template-columns: 1fr !important;
+    }
+    .policy-intro-banner {
+        flex-direction: column;
+    }
+    .pi-image {
+        width: 100% !important;
+        max-width: 100% !important;
+        height: 200px;
+    }
+    .pi-text,
+    .contact-info-col,
+    .a-stat-card,
+    .h-stat-card {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+}
+
+@media (max-width: 768px) {
+    .public-burger {
+        display: inline-flex;
+    }
+    .header-container {
+        position: relative;
+        gap: 10px;
+    }
+    .main-nav {
+        display: none;
+        position: absolute;
+        top: 100%;
+        left: 0;
+        right: 0;
+        background: #ffffff;
+        flex-direction: column;
+        align-items: stretch;
+        gap: 4px;
+        padding: 12px 20px 16px;
+        border-bottom: 1px solid #e2e8f0;
+        box-shadow: 0 12px 24px rgba(15, 23, 42, 0.1);
+        z-index: 999;
+    }
+    .main-nav.is-open {
+        display: flex;
+    }
+    .main-nav a {
+        padding: 10px 12px;
+        border-radius: 8px;
+    }
+    .fleet-grid {
+        grid-template-columns: 1fr;
+    }
+    .dc-header {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+}
+
+@media (max-width: 640px) {
+    .search-grid-top.cols-4 {
+        grid-template-columns: 1fr;
+    }
+    .auth-nav-inner {
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: 12px 14px;
+    }
+    .auth-nav-right {
+        max-width: 100%;
+        flex-wrap: wrap;
+    }
+    .auth-portal-pill {
+        padding: 6px 12px;
+        font-size: 11px;
+        white-space: normal;
+    }
+    .hero-container {
+        grid-template-columns: 1fr !important;
+        gap: 28px;
+    }
+    .hero-content,
+    .hero-widget {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+    .hero-widget {
+        padding: 20px 16px;
+    }
+    .reservation-form .form-group,
+    .reservation-form .input-with-icon,
+    .reservation-form select,
+    .reservation-form input,
+    .search-grid-top .form-group,
+    .search-grid-top select,
+    .search-grid-top input {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+    .reservation-form .form-row {
+        grid-template-columns: 1fr;
+    }
+    .search-widget-horizontal {
+        padding: 16px;
+        max-width: 100%;
+    }
+    .pagination-bar,
+    .page-numbers {
+        flex-wrap: wrap;
+        gap: 8px;
+        max-width: 100%;
+    }
+    .sort-dropdown,
+    .sort-select {
+        max-width: 100%;
+        min-width: 0;
+    }
+    .admin-auth-header {
+        flex-wrap: wrap;
+        gap: 10px;
+    }
+    .admin-header-right {
+        max-width: 100%;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .admin-command-text {
+        display: none;
+    }
+}
+
+@media (max-width: 900px) {
+    .filter-bar-container,
+    .filter-pills {
+        flex-wrap: wrap !important;
+        gap: 8px;
+        max-width: 100%;
+    }
+    .filter-controls-right {
+        width: 100%;
+        justify-content: space-between;
+    }
+    .stats-grid,
+    .hero-stats-grid,
+    .telemetry-grid,
+    .telemetry-features,
+    .bullet-grid-2col,
+    .fleet-pillars-grid,
+    .pillars-grid,
+    .eco-grid,
+    .support-grid,
+    .mission-split,
+    .core-values-grid,
+    .timeline-grid,
+    .policies-layout,
+    .layout-grid,
+    .policy-grid-2x2,
+    .policies-grid {
+        grid-template-columns: 1fr !important;
+    }
+    .stat-card,
+    .t-feature-card,
+    .pillar-card,
+    .mission-right,
+    .value-box,
+    .policies-content,
+    .policy-article,
+    .p-grid-item {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+    }
+    .policy-header,
+    .article-header,
+    .p-item-header,
+    .sub-badge {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .layout-grid,
+    .split-row,
+    .split-row.reverse,
+    .timeline-row {
+        flex-direction: column !important;
+        gap: 24px;
+    }
+    .split-col {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding-left: 0 !important;
+        padding-right: 0 !important;
+        min-width: 0;
+    }
+    .active-models-box {
+        flex-wrap: wrap !important;
+        gap: 10px;
+        max-width: 100%;
+    }
+    .policies-main,
+    .toc-sidebar,
+    .layout-grid > *,
+    .policies-layout > *,
+    .policy-article,
+    .policy-article .badge,
+    .status-badge-small,
+    .sub-badge,
+    .eco-card,
+    .support-card,
+    .timeline-row,
+    .mission-card-white,
+    .about-hero-text,
+    .about-hero-text h1,
+    .about-hero-text p {
+        min-width: 0;
+        max-width: 100%;
+        white-space: normal;
+        overflow-wrap: break-word;
+    }
+    .mission-card-white,
+    .policy-article {
+        padding: 22px 16px;
+    }
+    .pi-text {
+        padding: 18px 16px !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .admin-auth-header {
+        padding: 10px 12px;
+    }
+    .admin-header-brand-wrap,
+    .admin-header-right,
+    .admin-auth-footer,
+    .admin-auth-footer > div {
+        max-width: 100%;
+        min-width: 0;
+        flex-wrap: wrap;
+        gap: 6px;
+    }
+    .admin-auth-main,
+    .auth-main-container {
+        padding: 16px 10px;
+    }
+    .admin-auth-card {
+        padding: 20px 12px;
+        max-width: 100%;
+    }
+    .admin-auth-card * {
+        min-width: 0;
+        max-width: 100%;
+    }
+    .admin-stats-row {
+        grid-template-columns: 1fr !important;
+    }
+    .about-hero-text h1 {
+        font-size: 26px;
+        line-height: 1.2;
+    }
+    .features-container {
+        grid-template-columns: 1fr !important;
+    }
+    .feature-item,
+    .feature-text {
+        min-width: 0;
+        max-width: 100%;
+        width: 100%;
+    }
+    .filter-controls-right {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .sort-dropdown,
+    .sort-select {
+        width: 100%;
+        max-width: 100%;
+    }
+    .model-row,
+    .model-box,
+    .cat-model-card {
+        flex-wrap: wrap !important;
+        gap: 8px;
+        max-width: 100%;
+    }
+    .model-price {
+        text-align: left;
+        max-width: 100%;
+    }
+}

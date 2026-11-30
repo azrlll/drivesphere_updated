@@ -8382,3 +8382,188 @@ body.rcpt-exporting-pdf .rcpt-main-card {
   box-shadow: none;
   opacity: 0.7;
 }
+
+/* =====================================================================
+   PORTAL RESPONSIVE AUDIT FIXES (LAPTOP, TABLET & MOBILE)
+   ===================================================================== */
+.adm-inventory-kpi-bar {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+@media (max-width: 1120px) {
+  .adm-inventory-kpi-bar {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .adm-top-grid {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .adm-vehicle-card {
+    min-width: 0;
+  }
+}
+
+@media (max-width: 900px) {
+  .v-main-split,
+  .req-split-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .v-left-col,
+  .v-right-col,
+  .v-merged-col,
+  .req-overview-card,
+  .req-reservation-card {
+    min-width: 0;
+    max-width: 100%;
+    width: 100%;
+  }
+  .adm-top-grid,
+  .adm-inventory-kpi-bar {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .about-stats-grid,
+  .help-stats-grid,
+  .contact-grid,
+  .action-grid,
+  .mission-split,
+  .core-values-grid,
+  .pillars-grid,
+  .policies-layout,
+  .layout-grid,
+  .policy-grid-2x2,
+  .policies-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .policy-intro-banner {
+    flex-direction: column;
+  }
+  .pi-image {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: 200px;
+  }
+  .pi-text,
+  .contact-info-col,
+  .a-stat-card,
+  .h-stat-card,
+  .mission-right,
+  .value-box,
+  .pillar-card,
+  .policies-content,
+  .policy-article,
+  .p-grid-item,
+  .adm-panel-card,
+  .adm-attn-content,
+  .adm-attn-subject-row,
+  .adm-attn-details {
+    width: 100%;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .adm-card-header,
+  .adm-attn-subject-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .policy-header,
+  .article-header,
+  .p-item-header,
+  .sub-badge {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .layout-grid,
+  .split-row,
+  .split-row.reverse,
+  .timeline-row {
+    flex-direction: column !important;
+    gap: 24px;
+  }
+  .split-col {
+    width: 100% !important;
+    max-width: 100% !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
+    min-width: 0;
+  }
+  .policies-main,
+  .toc-sidebar,
+  .layout-grid > *,
+  .policies-layout > *,
+  .policy-article,
+  .policy-article .badge,
+  .status-badge-small,
+  .sub-badge,
+  .eco-card,
+  .support-card,
+  .timeline-row,
+  .mission-card-white,
+  .about-hero-text,
+  .about-hero-text h1,
+  .about-hero-text p {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+  .mission-card-white,
+  .policy-article {
+    padding: 22px 16px;
+  }
+  .pi-text {
+    padding: 18px 16px !important;
+  }
+}
+
+@media (max-width: 768px) {
+  .browse-search-bar {
+    flex-wrap: wrap !important;
+    gap: 10px;
+  }
+  .browse-search-bar .search-input-wrap {
+    flex: 1 1 100%;
+    width: 100%;
+    min-width: 0;
+  }
+  .dash-fleet-header,
+  .dash-fleet-header > div,
+  .rcpt-header,
+  .notif-header,
+  .req-header-row,
+  .req-res-head,
+  .dc-header {
+    flex-wrap: wrap;
+    gap: 10px;
+    max-width: 100%;
+  }
+  .rcpt-summary-grid {
+    grid-template-columns: 1fr 1fr !important;
+  }
+  .rcpt-pills-wrap {
+    flex-wrap: wrap;
+  }
+  #branchSelectFilter,
+  .adm-section-header select {
+    max-width: 100%;
+    width: 100%;
+  }
+}
+
+@media (max-width: 520px) {
+  .adm-top-grid,
+  .adm-inventory-kpi-bar {
+    grid-template-columns: 1fr;
+  }
+  .rcpt-summary-grid,
+  .merged-dates-grid,
+  .req-dates-grid {
+    grid-template-columns: 1fr !important;
+  }
+  .req-overview-card,
+  .req-reservation-card,
+  .rcpt-main-card {
+    padding: 18px 14px;
+  }
+}

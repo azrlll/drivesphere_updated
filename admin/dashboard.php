@@ -102,11 +102,11 @@ $currentMonthLabel = date('F Y');
     </div>
 
     <!-- Branch Filter Selector (Phase 5) -->
-    <div style="display:flex; align-items:center; gap:8px;">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:100%;">
       <label for="branchSelectFilter" style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.02em;">
         <i class="fa-solid fa-location-dot" style="color:#0284c7; margin-right:4px;"></i> Hub Location:
       </label>
-      <select id="branchSelectFilter" onchange="window.location.href='dashboard.php?branch=' + this.value" style="padding:7px 12px; font-size:13px; font-weight:600; color:#0f172a; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; outline:none; cursor:pointer;">
+      <select id="branchSelectFilter" onchange="window.location.href='dashboard.php?branch=' + this.value" style="padding:7px 12px; font-size:13px; font-weight:600; color:#0f172a; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; outline:none; cursor:pointer; max-width:100%;">
         <option value="all" <?= $branchFilter === 0 ? 'selected' : '' ?>>All Hubs / Overall Fleet (53 Units)</option>
         <?php foreach ($allBranches as $b): ?>
           <option value="<?= $b['id'] ?>" <?= $branchFilter == $b['id'] ? 'selected' : '' ?>>
@@ -118,7 +118,7 @@ $currentMonthLabel = date('F Y');
   </div>
 
   <!-- Phase 5: Admin Vehicle Inventory Monitoring Key Statistics -->
-  <div class="adm-inventory-kpi-bar" style="display:grid; grid-template-columns:repeat(6, 1fr); gap:12px; margin-bottom:24px;">
+  <div class="adm-inventory-kpi-bar">
     <!-- Card 1: Total Vehicles -->
     <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">

@@ -10,6 +10,22 @@ document.addEventListener('DOMContentLoaded', () => {
     1. GLOBAL SCROLL ANIMATIONS & HEADER EFFECTS
     ========================================================================== */
     const header = document.querySelector('.main-header');
+    const publicBurger = document.getElementById('publicBurger');
+    const publicNav = document.getElementById('publicMainNav');
+
+    if (publicBurger && publicNav) {
+        publicBurger.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const isOpen = publicNav.classList.toggle('is-open');
+            publicBurger.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+        });
+        document.addEventListener('click', (e) => {
+            if (!publicNav.contains(e.target) && !publicBurger.contains(e.target)) {
+                publicNav.classList.remove('is-open');
+                publicBurger.setAttribute('aria-expanded', 'false');
+            }
+        });
+    }
     
     // Add scroll-shadow class to header when scrolled past threshold
     if (header) {

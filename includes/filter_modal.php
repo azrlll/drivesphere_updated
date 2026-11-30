@@ -179,7 +179,7 @@
 
       <div class="filter-modal-foot">
         <div>
-          <span class="status-dot-green"></span> Filtering across 42 Fleet Hubs
+          <span class="status-dot-green"></span> Filtering across <?= count($filterBranches) ?> Fleet Hubs
         </div>
         <div>
           DriveSphere v2.4
