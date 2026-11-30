@@ -85,10 +85,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <span class="admin-command-title">ENTERPRISE FLEET COMMAND</span>
                 <span class="admin-command-sub">Admin Portal Gateway</span>
             </div>
-            <a href="<?= BASE_URL ?>help.php" class="admin-help-btn">
-                <i class="fa-regular fa-circle-question" style="color: #64748b;"></i>
-                <span>Help Center</span>
-            </a>
             <a href="<?= BASE_URL ?>index.php" class="admin-user-avatar-btn" title="Switch Portal Gateway">
                 <i class="fa-solid fa-user"></i>
             </a>
@@ -98,8 +94,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <!-- Main Administrator Login Card -->
     <main class="auth-main-container">
         <div class="admin-auth-card admin-auth-card-login">
-            <span class="admin-auth-pill-badge">FLEET COMMAND GATEWAY</span>
-
             <h1 class="auth-card-title">Administrator Login</h1>
             <p class="auth-card-sub">Enter your enterprise credentials to access DriveSphere Fleet Dispatch, Telematics Console, and Operational Controls.</p>
 
