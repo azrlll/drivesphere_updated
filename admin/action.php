@@ -86,12 +86,47 @@ switch ($op) {
 
     case 'vehicle_status':
         $status = $_POST['status'] ?? '';
+        $isAjax = isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest';
         if (in_array($status, ['available', 'maintenance'], true)) {
             $busy = $pdo->prepare("SELECT COUNT(*) FROM reservations WHERE vehicle_id=? AND status='en_route'");
             $busy->execute([$id]);
-            if ($busy->fetchColumn() > 0) { flash_set('error', 'This vehicle is currently rented out (En Route).'); break; }
-            $pdo->prepare("UPDATE vehicles SET status=? WHERE id=?")->execute([$status, $id]);
+            if ($busy->fetchColumn() > 0) {
+                if ($isAjax) {
+                    header('Content-Type: application/json');
+                    echo json_encode(['ok' => false, 'error' => 'This vehicle is currently rented out (En Route).']);
+                    exit;
+                }
+                flash_set('error', 'This vehicle is currently rented out (En Route).');
+                break;
+            }
+            $condStatus = $status === 'maintenance' ? 'Under Maintenance' : 'Good Condition';
+            $condType   = $status === 'maintenance' ? 'info' : 'good';
+            try {
+                $pdo->prepare("UPDATE vehicles SET status=?, condition_status=?, condition_type=? WHERE id=?")
+                    ->execute([$status, $condStatus, $condType, $id]);
+            } catch (PDOException $ex) {
+                $pdo->prepare("UPDATE vehicles SET status=? WHERE id=?")->execute([$status, $id]);
+            }
+            if ($isAjax) {
+                $maintCount = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE status='maintenance'")->fetchColumn();
+                header('Content-Type: application/json');
+                echo json_encode([
+                    'ok' => true,
+                    'status' => $status,
+                    'condition_status' => $condStatus,
+                    'condition_type' => $condType,
+                    'maint_count' => $maintCount,
+                    'message' => $status === 'maintenance'
+                        ? 'Vehicle placed under maintenance.'
+                        : 'Maintenance ended; vehicle is now available.'
+                ]);
+                exit;
+            }
             flash_set('success', 'Vehicle marked as ' . $status . '.');
+        } elseif ($isAjax) {
+            header('Content-Type: application/json');
+            echo json_encode(['ok' => false, 'error' => 'Invalid vehicle status.']);
+            exit;
         }
         break;
 

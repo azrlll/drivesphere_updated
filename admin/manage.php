@@ -128,7 +128,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
     <a href="manage.php?status=all&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'all' ? 'active' : '' ?>">All (<?= $countAll ?>)</a>
     <a href="manage.php?status=posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'posted' ? 'active' : '' ?>">Posted (<?= $countPosted ?>)</a>
     <a href="manage.php?status=not_posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'not_posted' ? 'active' : '' ?>">Not Posted (<?= $countNotPosted ?>)</a>
-    <a href="manage.php?status=maintenance&per_page=<?= $perPage ?>" class="manage-tab-btn tab-danger <?= $statusFilter === 'maintenance' ? 'active' : '' ?>"><span class="red-dot"></span> Under Maintenance (<?= $countMaint ?>)</a>
+    <a href="manage.php?status=maintenance&per_page=<?= $perPage ?>" class="manage-tab-btn tab-danger <?= $statusFilter === 'maintenance' ? 'active' : '' ?>"><span class="red-dot"></span> Under Maintenance (<span id="maintTabCount"><?= $countMaint ?></span>)</a>
   </div>
 
   <!-- Category Quick Filter Dropdown -->
@@ -274,14 +274,27 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
           </div>
         </div>
 
-        <!-- Condition Status Pill -->
-        <div class="v-cond-pill cond-<?= e($condType) ?>" id="vcond-<?= $v['id'] ?>">
-          <?php if ($condType === 'info'): ?>
+        <!-- Condition Status Pill & Manual Maintenance Toggle -->
+        <?php $isMaint = (($v['status'] ?? '') === 'maintenance'); ?>
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div class="v-cond-pill cond-<?= e($isMaint ? 'info' : $condType) ?>" id="vcond-<?= $v['id'] ?>" style="margin:0;">
+            <?php if ($isMaint || $condType === 'info'): ?>
+              <i class="fa-solid fa-wrench" style="font-size:10px;"></i>
+            <?php else: ?>
+              <span class="cond-dot"></span>
+            <?php endif; ?>
+            <span><?= e($isMaint ? 'Under Maintenance' : $condStatus) ?></span>
+          </div>
+          <button type="button"
+                  class="btn-card-maint <?= $isMaint ? 'is-maint' : '' ?>"
+                  id="vmaint-btn-<?= $v['id'] ?>"
+                  data-id="<?= (int)$v['id'] ?>"
+                  data-status="<?= e($v['status']) ?>"
+                  title="<?= $isMaint ? 'End maintenance and make vehicle available' : 'Manually turn on maintenance mode' ?>"
+                  style="display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:999px;font-size:11px;font-weight:700;cursor:pointer;border:1px solid <?= $isMaint ? '#dc2626' : '#cbd5e1' ?>;background:<?= $isMaint ? '#fee2e2' : '#f8fafc' ?>;color:<?= $isMaint ? '#b91c1c' : '#475569' ?>;">
             <i class="fa-solid fa-wrench" style="font-size:10px;"></i>
-          <?php else: ?>
-            <span class="cond-dot"></span>
-          <?php endif; ?>
-          <span><?= e($condStatus) ?></span>
+            <span><?= $isMaint ? 'End Maintenance' : 'Maintenance' ?></span>
+          </button>
         </div>
 
         <!-- Actions Footer: Edit Info | Clock History | Post/Unpost -->
@@ -592,6 +605,65 @@ document.addEventListener('DOMContentLoaded', function() {
                 targetBtn.disabled = false;
                 targetBtn.innerHTML = origHtml;
                 showManageToast('Error updating vehicle.', false);
+            });
+        }
+
+        const maintBtn = e.target.closest('.btn-card-maint');
+        if (maintBtn) {
+            e.preventDefault();
+            const vId = maintBtn.getAttribute('data-id');
+            const curStatus = maintBtn.getAttribute('data-status') || 'available';
+            const nextStatus = curStatus === 'maintenance' ? 'available' : 'maintenance';
+            const origHtml = maintBtn.innerHTML;
+
+            maintBtn.disabled = true;
+            maintBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin" style="font-size:10px;"></i> Updating...';
+
+            const fd = new FormData();
+            fd.append('op', 'vehicle_status');
+            fd.append('id', vId);
+            fd.append('status', nextStatus);
+            fd.append('csrf', '<?= csrf_token() ?>');
+
+            fetch('<?= $A ?>action.php', {
+                method: 'POST',
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                body: fd
+            })
+            .then(res => res.json())
+            .then(data => {
+                maintBtn.disabled = false;
+                if (data && data.ok) {
+                    const isNowMaint = data.status === 'maintenance';
+                    maintBtn.setAttribute('data-status', data.status);
+                    maintBtn.classList.toggle('is-maint', isNowMaint);
+                    maintBtn.style.borderColor = isNowMaint ? '#dc2626' : '#cbd5e1';
+                    maintBtn.style.background = isNowMaint ? '#fee2e2' : '#f8fafc';
+                    maintBtn.style.color = isNowMaint ? '#b91c1c' : '#475569';
+                    maintBtn.title = isNowMaint ? 'End maintenance and make vehicle available' : 'Manually turn on maintenance mode';
+                    maintBtn.innerHTML = '<i class="fa-solid fa-wrench" style="font-size:10px;"></i> <span>' + (isNowMaint ? 'End Maintenance' : 'Maintenance') + '</span>';
+
+                    const condPill = document.getElementById('vcond-' + vId);
+                    if (condPill) {
+                        condPill.className = 'v-cond-pill cond-' + (isNowMaint ? 'info' : 'good');
+                        condPill.innerHTML = isNowMaint
+                            ? '<i class="fa-solid fa-wrench" style="font-size:10px;"></i> <span>Under Maintenance</span>'
+                            : '<span class="cond-dot"></span> <span>Good Condition</span>';
+                    }
+                    const maintCountEl = document.getElementById('maintTabCount');
+                    if (maintCountEl && typeof data.maint_count !== 'undefined') {
+                        maintCountEl.textContent = data.maint_count;
+                    }
+                    showManageToast('✓ ' + (data.message || 'Maintenance status updated.'));
+                } else {
+                    maintBtn.innerHTML = origHtml;
+                    showManageToast((data && data.error) ? data.error : 'Failed to update maintenance status.', false);
+                }
+            })
+            .catch(() => {
+                maintBtn.disabled = false;
+                maintBtn.innerHTML = origHtml;
+                showManageToast('Network error updating maintenance status.', false);
             });
         }
     });
