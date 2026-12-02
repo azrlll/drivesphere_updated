@@ -62,5 +62,89 @@
 </footer>
 
 <script src="<?= BASE_URL ?>js/portal.js?v=<?= filemtime(__DIR__ . '/../js/portal.js') ?>"></script>
+<script>
+(function() {
+  // Always reload if restored from browser back/forward cache
+  window.addEventListener('pageshow', function(e) {
+    if (e.persisted) window.location.reload();
+  });
+
+  var liveUrl = <?= json_encode(BASE_URL . 'admin/live_state.php') ?>;
+  var baselineHash = null;
+  var pendingReload = false;
+  var formDirty = false;
+  var isFormPage = /\/admin\/(vehicle_form|settings|damage|record_return)\.php/i.test(window.location.pathname);
+
+  document.addEventListener('input', function(e) {
+    if (e.target && e.target.closest && e.target.closest('form[method="post"], form[method="POST"]')) {
+      formDirty = true;
+    }
+  });
+  document.addEventListener('submit', function() {
+    formDirty = false;
+  });
+
+  function hasOpenModalOrFocus() {
+    var ae = document.activeElement;
+    if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return true;
+    if (formDirty && isFormPage) return true;
+    var modals = document.querySelectorAll('#notifDetailsModal, #historyModalBackdrop, #rejectModal, .modal-backdrop.show');
+    for (var i = 0; i < modals.length; i++) {
+      var st = window.getComputedStyle(modals[i]);
+      if (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0') return true;
+    }
+    return false;
+  }
+
+  function updateUnreadBadge(unread) {
+    var navDot = document.querySelector('#accMenu .dot');
+    if (navDot && typeof unread === 'number') {
+      navDot.textContent = unread;
+      navDot.style.display = unread > 0 ? '' : 'none';
+    }
+  }
+
+  function checkLiveState(syncOnly) {
+    if (document.visibilityState === 'hidden' && !syncOnly) return;
+    fetch(liveUrl + '?_=' + Date.now(), { cache: 'no-store', credentials: 'same-origin' })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        if (!data || !data.ok || !data.hash) return;
+        updateUnreadBadge(data.unread);
+        if (baselineHash === null || syncOnly) {
+          baselineHash = data.hash;
+          return;
+        }
+        if (data.hash !== baselineHash) {
+          if (hasOpenModalOrFocus()) {
+            pendingReload = true;
+          } else {
+            window.location.reload();
+          }
+        }
+      })
+      .catch(function() {});
+  }
+
+  window.dsRefreshLiveHash = function() {
+    checkLiveState(true);
+  };
+
+  checkLiveState(true);
+  setInterval(function() {
+    if (pendingReload && !hasOpenModalOrFocus()) {
+      window.location.reload();
+      return;
+    }
+    checkLiveState(false);
+  }, 5000);
+
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      checkLiveState(false);
+    }
+  });
+})();
+</script>
 </body>
 </html>

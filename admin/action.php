@@ -70,10 +70,14 @@ switch ($op) {
             $newVal = $veh['is_posted'] ? 0 : 1;
             $pdo->prepare("UPDATE vehicles SET is_posted=? WHERE id=?")->execute([$newVal, $id]);
             if (isset($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest') {
+                $postedCount = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE is_posted=1")->fetchColumn();
+                $notPostedCount = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE is_posted=0")->fetchColumn();
                 header('Content-Type: application/json');
                 echo json_encode([
                     'ok' => true, 
                     'is_posted' => $newVal,
+                    'posted_count' => $postedCount,
+                    'not_posted_count' => $notPostedCount,
                     'label' => $newVal ? 'Posted' : 'Not Posted',
                     'btn_text' => $newVal ? 'Unpost' : 'Post Now',
                     'message' => 'Vehicle ' . ($newVal ? 'published to live catalog.' : 'unposted from catalog.')

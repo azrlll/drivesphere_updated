@@ -528,27 +528,8 @@ document.addEventListener('DOMContentLoaded', function() {
           alert((res && res.error) ? res.error : 'Failed to update notification status. Please try again.');
           return;
         }
-        const nextChecked = !isCurrentlyChecked;
-        document.querySelectorAll(`[data-id="${id}"]`).forEach(el => {
-          if (el.classList.contains('adm-attn-card-box')) {
-            el.setAttribute('data-read', nextChecked ? '1' : '0');
-            el.classList.toggle('is-read-muted', nextChecked);
-          }
-          if (el.classList.contains('adm-feed-card-box')) {
-            el.setAttribute('data-read', nextChecked ? '1' : '0');
-          }
-          const check = el.querySelector('.btn-toggle-read');
-          if (check) check.classList.toggle('is-checked', nextChecked);
-        });
-        const unreadLeft = document.querySelectorAll('.adm-attn-card-box[data-read="0"]').length;
-        const lbl = document.getElementById('pillUnreadLabel');
-        if (lbl) lbl.textContent = `Unread (${unreadLeft})`;
-        const navDot = document.querySelector('#accMenu .dot');
-        if (navDot) {
-          navDot.textContent = unreadLeft;
-          navDot.style.display = unreadLeft > 0 ? '' : 'none';
-        }
-        applyFilters();
+        // Automatically reload so Needs Attention, Activity Feed, and counters stay 100% synced
+        window.location.reload();
       }).catch(() => {
         btn.disabled = false;
         alert('Network error: could not update notification status.');

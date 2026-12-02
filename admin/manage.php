@@ -126,8 +126,8 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
   <!-- Status Tabs -->
   <div class="manage-status-tabs">
     <a href="manage.php?status=all&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'all' ? 'active' : '' ?>">All (<?= $countAll ?>)</a>
-    <a href="manage.php?status=posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'posted' ? 'active' : '' ?>">Posted (<?= $countPosted ?>)</a>
-    <a href="manage.php?status=not_posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'not_posted' ? 'active' : '' ?>">Not Posted (<?= $countNotPosted ?>)</a>
+    <a href="manage.php?status=posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'posted' ? 'active' : '' ?>">Posted (<span id="postedTabCount"><?= $countPosted ?></span>)</a>
+    <a href="manage.php?status=not_posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'not_posted' ? 'active' : '' ?>">Not Posted (<span id="notPostedTabCount"><?= $countNotPosted ?></span>)</a>
     <a href="manage.php?status=maintenance&per_page=<?= $perPage ?>" class="manage-tab-btn tab-danger <?= $statusFilter === 'maintenance' ? 'active' : '' ?>"><span class="red-dot"></span> Under Maintenance (<span id="maintTabCount"><?= $countMaint ?></span>)</a>
   </div>
 
@@ -596,6 +596,16 @@ document.addEventListener('DOMContentLoaded', function() {
                         if (btnWrap) btnWrap.innerHTML = '<button type="button" class="btn-card-postnow" data-id="' + vId + '" title="Publish vehicle to customer rental catalog"><i class="fa-solid fa-upload"></i> Post Now</button>';
                         showManageToast('Vehicle unpublished from customer catalog.');
                     }
+                    const postedEl = document.getElementById('postedTabCount');
+                    const notPostedEl = document.getElementById('notPostedTabCount');
+                    if (postedEl && typeof data.posted_count !== 'undefined') postedEl.textContent = data.posted_count;
+                    if (notPostedEl && typeof data.not_posted_count !== 'undefined') notPostedEl.textContent = data.not_posted_count;
+                    const curStatusFilter = <?= json_encode($statusFilter) ?>;
+                    if (curStatusFilter === 'posted' || curStatusFilter === 'not_posted') {
+                        window.location.reload();
+                        return;
+                    }
+                    if (typeof window.dsRefreshLiveHash === 'function') window.dsRefreshLiveHash();
                 } else {
                     targetBtn.innerHTML = origHtml;
                     showManageToast('Failed to update status.', false);
@@ -654,6 +664,12 @@ document.addEventListener('DOMContentLoaded', function() {
                     if (maintCountEl && typeof data.maint_count !== 'undefined') {
                         maintCountEl.textContent = data.maint_count;
                     }
+                    const curStatusFilter = <?= json_encode($statusFilter) ?>;
+                    if (curStatusFilter === 'maintenance' && !isNowMaint) {
+                        window.location.reload();
+                        return;
+                    }
+                    if (typeof window.dsRefreshLiveHash === 'function') window.dsRefreshLiveHash();
                     showManageToast('✓ ' + (data.message || 'Maintenance status updated.'));
                 } else {
                     maintBtn.innerHTML = origHtml;
