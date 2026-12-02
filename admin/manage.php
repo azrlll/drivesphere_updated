@@ -172,7 +172,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
   </div>
 
   <!-- + Add Vehicle Button -->
-  <a href="<?= $A ?>vehicle_form.php" class="btn-add-vehicle" style="color: #ffffff !important;" title="Add a new vehicle to fleet">
+  <a href="<?= $A ?>vehicle_form.php?back=<?= urlencode($manageBackParam) ?>" class="btn-add-vehicle" style="color: #ffffff !important;" title="Add a new vehicle to fleet">
     <i class="fa-solid fa-plus" style="color: #ffffff !important;"></i> Add Vehicle
   </a>
 </div>
@@ -214,7 +214,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
     $pmsIsBay = str_starts_with($nextPms, 'Finish');
     $pmsIsDue = (stripos($nextPms, 'Past Due') !== false || stripos($condStatus, 'Due') !== false);
   ?>
-    <div class="manage-v-card" id="vcard-<?= $v['id'] ?>" data-search-text="<?= strtolower(e($fullName . ' ' . $plate . ' ' . $tagClass . ' ' . $v['category'])) ?>">
+    <div class="manage-v-card" id="vcard-<?= $v['id'] ?>" style="scroll-margin-top: 84px;" data-search-text="<?= strtolower(e($fullName . ' ' . $plate . ' ' . $tagClass . ' ' . $v['category'])) ?>">
       <!-- Media Header with Real Badges -->
       <div class="manage-card-media">
         <img src="<?= e(vehicle_image_url($v['image_path'] ?: $v['image_url'])) ?>" alt="<?= e($fullName) ?>" class="manage-card-img" loading="lazy">
@@ -243,7 +243,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
       <!-- Card Body -->
       <div class="manage-card-body">
         <div class="manage-v-head-row">
-          <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>" class="manage-v-title" title="Edit <?= e($fullName) ?> Details">
+          <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>&back=<?= urlencode($manageBackParam . '#vcard-' . (int)$v['id']) ?>" class="manage-v-title" title="Edit <?= e($fullName) ?> Details">
             <?= e($fullName) ?>
           </a>
           <div class="manage-v-rate">
@@ -286,7 +286,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
 
         <!-- Actions Footer: Edit Info | Clock History | Post/Unpost -->
         <div class="manage-card-actions">
-          <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>&back=<?= urlencode($manageBackParam) ?>" class="btn-card-edit" title="Edit Vehicle Specs &amp; Photos">
+          <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>&back=<?= urlencode($manageBackParam . '#vcard-' . (int)$v['id']) ?>" class="btn-card-edit" title="Edit Vehicle Specs &amp; Photos">
             <i class="fa-solid fa-pencil"></i> Edit Info
           </a>
 
@@ -621,7 +621,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (modalPms) modalPms.textContent = pms;
             if (modalCond) modalCond.textContent = cond;
             if (modalMaintLink) modalMaintLink.href = 'maintenance.php?id=' + id;
-            if (modalEditLink) modalEditLink.href = 'vehicle_form.php?id=' + id;
+            if (modalEditLink) modalEditLink.href = 'vehicle_form.php?id=' + id + '&back=' + encodeURIComponent(<?= json_encode($manageBackParam) ?> + '#vcard-' + id);
 
             if (historyModal) historyModal.style.display = 'flex';
         }
