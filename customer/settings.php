@@ -23,12 +23,15 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $email  = trim($_POST['email'] ?? '');
     $phone  = trim($_POST['phone'] ?? '');
     $licenseNumber = strtoupper(trim($_POST['license_number'] ?? ''));
-    $phoneVerified = ($phone !== '' && !empty($_POST['phone_verified'])) ? 1 : 0;
     $emailVerified = !empty($_POST['email_verified']) ? 1 : 0;
 
-    // Validate phone if provided (reject arbitrary text; require 10-15 digits with valid characters)
-    $phoneDigits = preg_replace('/\D/', '', $phone);
-    $isPhoneValid = ($phone === '') || (preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone) && strlen($phoneDigits) >= 10 && strlen($phoneDigits) <= 15);
+    // Strict Philippine mobile format validation (+639XXXXXXXXX or 09XXXXXXXXX -> canonical +639XXXXXXXXX)
+    $normalizedPhone = ($phone === '') ? null : normalize_ph_mobile($phone);
+    $isPhoneValid = ($phone === '') || ($normalizedPhone !== null);
+
+    // NEVER trust client-supplied phone_verified: only preserve DB verified status if phone is unchanged
+    $currentNormPhone = normalize_ph_mobile($me['phone'] ?? '');
+    $phoneVerified = ($normalizedPhone !== null && $currentNormPhone !== null && $normalizedPhone === $currentNormPhone && ((int)($me['phone_verified'] ?? 0) === 1)) ? 1 : 0;
 
     // Validate license identification if provided
     $isLicenseValid = ($licenseNumber === '') || preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licenseNumber);
@@ -45,7 +48,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
         flash_set('error', 'Please provide a valid full name and email address.');
     } elseif (!$isPhoneValid) {
-        $errMsg = 'Please enter a valid phone number (e.g., +63 917 123 4567 or 09171234567) or leave it blank.';
+        $errMsg = 'Please enter a valid Philippine mobile number in +639XXXXXXXXX format (e.g., +639171234567) or leave it blank.';
         if ($isAjax) {
             header('Content-Type: application/json');
             echo json_encode(['success' => false, 'error' => $errMsg]);
@@ -102,7 +105,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
         }
 
         // Update MySQL record
-        $phoneToSave = $phone !== '' ? $phone : null;
+        $phoneToSave = $normalizedPhone;
         $licenseToSave = $licenseNumber !== '' ? $licenseNumber : null;
         try {
             $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, license_number=?, avatar=?, phone_verified=?, email_verified=? WHERE id=?");
@@ -126,6 +129,8 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
                 'success' => true,
                 'message' => 'Settings updated successfully.',
                 'user_name' => $_SESSION['user_name'],
+                'phone' => $phoneToSave ?? '',
+                'phone_verified' => $phoneVerified === 1,
                 'avatar' => $avatarPath,
                 'avatar_url' => $avatarPath ? (BASE_URL . $avatarPath . '?v=' . time()) : ''
             ]);
@@ -147,7 +152,7 @@ $userFullName = trim(($me['first_name'] ?? '') . ' ' . (($me['last_name'] ?? '')
 $userPhone = trim($me['phone'] ?? '');
 $userLicense = trim($me['license_number'] ?? '');
 $userEmail = trim($me['email'] ?? '');
-$phoneVerified = ($userPhone !== '') && (!isset($me['phone_verified']) || (int)$me['phone_verified'] === 1);
+$phoneVerified = ($userPhone !== '') && ((int)($me['phone_verified'] ?? 0) === 1);
 $emailVerified = ($userEmail !== '') && (!isset($me['email_verified']) || (int)$me['email_verified'] === 1);
 
 // Avatar state: empty by default unless user has chosen and saved an image
@@ -200,7 +205,7 @@ $avatarMeta = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file chosen 
             </div>
             <div class="settings-input-group">
                 <div class="settings-input-box">
-                    <input type="tel" name="phone" id="inputPhone" value="<?= e($userPhone) ?>" autocomplete="tel" placeholder="Enter mobile number (e.g. +63 917 123 4567)">
+                    <input type="tel" name="phone" id="inputPhone" value="<?= e($userPhone) ?>" maxlength="16" autocomplete="tel" placeholder="+639171234567" title="Philippine mobile number in +639XXXXXXXXX format (10 digits after +63)">
                     <i class="fa-solid fa-mobile-screen"></i>
                 </div>
                 <button type="button" class="<?= $phoneVerified ? 'badge-verified' : 'badge-action-unverified' ?>" id="btnVerifyPhone" title="Click to verify or view status">
@@ -322,16 +327,19 @@ $avatarMeta = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file chosen 
             Your credentials are authenticated and verified.
         </div>
 
-        <!-- OTP Code Input Row (shown when re-verifying or unverified) -->
+        <!-- OTP Code Input Row (shown when verifying via server-side 6-digit OTP) -->
         <div id="otpInputRow" style="margin-bottom:20px;display:none;">
-            <label style="display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;letter-spacing:0.5px;">ENTER 4-DIGIT CODE</label>
-            <div style="display:flex;gap:10px;">
-                <input type="text" id="otpCodeInput" maxlength="6" placeholder="2026" style="flex:1;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:15px;letter-spacing:3px;font-weight:700;text-align:center;">
-                <button type="button" id="btnQuickVerify" style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:0 14px;font-size:12px;font-weight:600;color:#0f172a;cursor:pointer;">
-                    <i class="fa-solid fa-bolt" style="color:#0284c7;"></i> Auto-Fill
+            <label id="otpInputLabel" style="display:block;font-size:11px;font-weight:700;color:#64748b;margin-bottom:6px;letter-spacing:0.5px;">ENTER 6-DIGIT VERIFICATION CODE</label>
+            <div style="display:flex;gap:10px;align-items:center;">
+                <input type="text" id="otpCodeInput" inputmode="numeric" maxlength="6" autocomplete="one-time-code" placeholder="000000" style="flex:1;padding:10px 14px;border:1px solid #cbd5e1;border-radius:8px;font-size:16px;letter-spacing:4px;font-weight:700;text-align:center;">
+                <button type="button" id="btnResendOtp" style="background:#f1f5f9;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;font-size:12px;font-weight:600;color:#0f172a;cursor:pointer;white-space:nowrap;">
+                    Resend Code
                 </button>
             </div>
-            <span style="display:block;font-size:11px;color:#94a3b8;margin-top:6px;">Demo Hint: Enter <strong>2026</strong> or press Auto-Fill.</span>
+            <div id="otpInfoMsg" style="font-size:11.5px;color:#475569;margin-top:8px;line-height:1.45;">
+                Check your <a href="<?= $C ?>notifications.php" target="_blank" style="color:#0284c7;font-weight:600;text-decoration:underline;">Notifications inbox</a> for the 6-digit code (expires in 5 minutes).
+            </div>
+            <div id="otpErrorMsg" style="display:none;font-size:12px;color:#b91c1c;background:#fef2f2;border:1px solid #fecaca;border-radius:6px;padding:8px 10px;margin-top:8px;font-weight:600;"></div>
         </div>
 
         <div style="display:flex;justify-content:flex-end;gap:10px;">
@@ -524,6 +532,21 @@ document.addEventListener('DOMContentLoaded', function () {
                 btnSaveChanges.innerHTML = origHtml;
                 if (data.success) {
                     showToast('✓ ' + (data.message || 'Changes saved successfully!'));
+                    if (typeof data.phone === 'string' && inputPhone) {
+                        inputPhone.value = data.phone;
+                    }
+                    if (typeof data.phone_verified === 'boolean' && phoneVerifiedInput) {
+                        phoneVerifiedInput.value = data.phone_verified ? '1' : '0';
+                        if (data.phone_verified) {
+                            btnVerifyPhone.className = 'badge-verified';
+                            phoneVerifyText.textContent = 'Verified';
+                            phoneVerifyIcon.className = 'fa-solid fa-circle-check';
+                        } else {
+                            btnVerifyPhone.className = 'badge-action-unverified';
+                            phoneVerifyText.textContent = (data.phone && data.phone !== '') ? 'Verify Now' : 'Not Provided';
+                            phoneVerifyIcon.className = 'fa-solid fa-shield-halved';
+                        }
+                    }
                     if (data.avatar_url) {
                         updateNavAvatars(data.avatar_url);
                         if (btnPhotoText) btnPhotoText.textContent = 'Change Photo';
@@ -546,7 +569,6 @@ document.addEventListener('DOMContentLoaded', function () {
     // 3. Phone & Email Verification Interactive Modal System
     // -------------------------------------------------------------
     const modalBackdrop = document.getElementById('verifyModalBackdrop');
-    const modalBox = document.getElementById('verifyModalBox');
     const modalTitle = document.getElementById('modalTitle');
     const modalTarget = document.getElementById('modalTarget');
     const modalBodyText = document.getElementById('modalBodyText');
@@ -554,8 +576,11 @@ document.addEventListener('DOMContentLoaded', function () {
     const modalCancelBtn = document.getElementById('modalCancelBtn');
     const modalActionBtn = document.getElementById('modalActionBtn');
     const otpInputRow = document.getElementById('otpInputRow');
+    const otpInputLabel = document.getElementById('otpInputLabel');
     const otpCodeInput = document.getElementById('otpCodeInput');
-    const btnQuickVerify = document.getElementById('btnQuickVerify');
+    const btnResendOtp = document.getElementById('btnResendOtp');
+    const otpInfoMsg = document.getElementById('otpInfoMsg');
+    const otpErrorMsg = document.getElementById('otpErrorMsg');
 
     const inputPhone = document.getElementById('inputPhone');
     const inputEmail = document.getElementById('inputEmail');
@@ -567,60 +592,157 @@ document.addEventListener('DOMContentLoaded', function () {
     const emailVerifyText = document.getElementById('emailVerifyText');
     const phoneVerifyIcon = document.getElementById('phoneVerifyIcon');
     const emailVerifyIcon = document.getElementById('emailVerifyIcon');
+    const csrfInput = settingsForm ? settingsForm.querySelector('input[name="csrf"]') : null;
 
+    const OTP_ENDPOINT = '<?= BASE_URL ?>actions/phone_otp_action.php';
     let currentModalType = null; // 'phone' or 'email'
+    let phoneOtpStep = 'idle';   // 'verified', 'send', 'enter_otp'
+    let resendTimer = null;
 
-    function openModal(type) {
+    function normalizePhMobileClient(raw) {
+        const cleaned = (raw || '').trim();
+        if (!/^\+?[0-9\s\-]{10,17}$/.test(cleaned)) return null;
+        const digits = cleaned.replace(/\D/g, '');
+        if (/^0(9\d{9})$/.test(digits)) return '+63' + digits.slice(1);
+        if (/^63(9\d{9})$/.test(digits)) return '+63' + digits.slice(2);
+        return null;
+    }
+
+    function showOtpError(msg) {
+        if (!otpErrorMsg) return;
+        if (msg) {
+            otpErrorMsg.textContent = msg;
+            otpErrorMsg.style.display = 'block';
+        } else {
+            otpErrorMsg.textContent = '';
+            otpErrorMsg.style.display = 'none';
+        }
+    }
+
+    function startResendCooldown(seconds) {
+        if (!btnResendOtp) return;
+        if (resendTimer) clearInterval(resendTimer);
+        let left = Math.max(0, parseInt(seconds, 10) || 0);
+        if (left <= 0) {
+            btnResendOtp.disabled = false;
+            btnResendOtp.textContent = 'Resend Code';
+            return;
+        }
+        btnResendOtp.disabled = true;
+        btnResendOtp.textContent = 'Resend (' + left + 's)';
+        resendTimer = setInterval(() => {
+            left--;
+            if (left <= 0) {
+                clearInterval(resendTimer);
+                resendTimer = null;
+                btnResendOtp.disabled = false;
+                btnResendOtp.textContent = 'Resend Code';
+            } else {
+                btnResendOtp.textContent = 'Resend (' + left + 's)';
+            }
+        }, 1000);
+    }
+
+    async function callPhoneOtpApi(otpAction, extraFields) {
+        const fd = new FormData();
+        fd.append('csrf', csrfInput ? csrfInput.value : '');
+        fd.append('otp_action', otpAction);
+        Object.keys(extraFields || {}).forEach(k => fd.append(k, extraFields[k]));
+        const resp = await fetch(OTP_ENDPOINT, { method: 'POST', body: fd });
+        let data = {};
+        try { data = await resp.json(); } catch (_) { data = { success: false, error: 'Invalid server response.' }; }
+        return data;
+    }
+
+    function setPhoneModalToEnterOtp(normPhone, message, cooldownSecs) {
+        phoneOtpStep = 'enter_otp';
+        modalTarget.textContent = normPhone;
+        modalBodyText.textContent = message || ('Enter the 6-digit verification code sent for ' + normPhone + '.');
+        otpInputRow.style.display = 'block';
+        if (otpInputLabel) otpInputLabel.textContent = 'ENTER 6-DIGIT VERIFICATION CODE';
+        if (otpInfoMsg) otpInfoMsg.style.display = 'block';
+        if (btnResendOtp) btnResendOtp.style.display = 'inline-block';
+        otpCodeInput.value = '';
+        otpCodeInput.placeholder = '000000';
+        modalActionBtn.textContent = 'Verify OTP Code';
+        modalActionBtn.style.background = '#059669';
+        startResendCooldown(cooldownSecs || 0);
+        setTimeout(() => otpCodeInput.focus(), 150);
+    }
+
+    async function openModal(type) {
         currentModalType = type;
-        modalBackdrop.style.display = 'flex';
-        void modalBackdrop.offsetWidth;
-        modalBackdrop.classList.add('show');
+        showOtpError('');
 
         if (type === 'phone') {
-            const num = inputPhone.value.trim() || 'Mobile Number';
+            const raw = inputPhone.value.trim();
+            const norm = normalizePhMobileClient(raw);
+            if (!norm) {
+                showToast('Enter a valid Philippine mobile number in +639XXXXXXXXX format first (e.g., +639171234567).', false);
+                inputPhone.focus();
+                return;
+            }
+            inputPhone.value = norm;
+            modalBackdrop.style.display = 'flex';
+            void modalBackdrop.offsetWidth;
+            modalBackdrop.classList.add('show');
+
             modalTitle.textContent = 'Phone Verification';
-            modalTarget.textContent = num;
-            
+            modalTarget.textContent = norm;
+
             const isVerified = phoneVerifiedInput.value === '1';
             if (isVerified) {
-                modalBodyText.innerHTML = '<strong>' + num + '</strong> is fully verified on your account for SMS instant booking updates, vehicle handover authentication, and emergency 24/7 dispatch.';
+                phoneOtpStep = 'verified';
+                modalBodyText.innerHTML = '<strong>' + norm + '</strong> is verified on your account for SMS reservation notifications and dispatch updates.';
                 otpInputRow.style.display = 'none';
                 modalActionBtn.textContent = 'Re-Verify Phone';
                 modalActionBtn.style.background = '#0284c7';
-            } else {
-                modalBodyText.innerHTML = 'Enter the 4-digit SMS verification code sent to <strong>' + num + '</strong> to activate instant self-drive approvals.';
-                otpInputRow.style.display = 'block';
-                otpCodeInput.value = '';
-                otpCodeInput.placeholder = '2026';
-                modalActionBtn.textContent = 'Confirm OTP Code';
-                modalActionBtn.style.background = '#059669';
-                setTimeout(() => otpCodeInput.focus(), 200);
+                return;
             }
+
+            // Check if a pending unexpired OTP already exists (e.g. user refreshed mid-verification)
+            try {
+                const st = await callPhoneOtpApi('status', {});
+                if (st.success && st.has_pending && st.phone === norm) {
+                    setPhoneModalToEnterOtp(
+                        norm,
+                        'An active 6-digit code was already sent for ' + norm + ' (' + Math.ceil((st.secs_left || 60) / 60) + ' min left). Enter it below:',
+                        st.cooldown || 0
+                    );
+                    return;
+                }
+            } catch (_) {}
+
+            phoneOtpStep = 'send';
+            modalBodyText.innerHTML = 'We will generate a secure 6-digit verification code for <strong>' + norm + '</strong>. You must enter the exact code within 5 minutes to verify this number.';
+            otpInputRow.style.display = 'none';
+            modalActionBtn.textContent = 'Send OTP Code';
+            modalActionBtn.style.background = '#0284c7';
         } else if (type === 'email') {
+            modalBackdrop.style.display = 'flex';
+            void modalBackdrop.offsetWidth;
+            modalBackdrop.classList.add('show');
             const em = inputEmail.value.trim() || 'Email Address';
             modalTitle.textContent = 'Email Verification';
             modalTarget.textContent = em;
 
             const isVerified = emailVerifiedInput.value === '1';
+            otpInputRow.style.display = 'none';
             if (isVerified) {
                 modalBodyText.innerHTML = '<strong>' + em + '</strong> is verified on your DriveSphere account for official digital rental agreements, payment receipts, and security alerts.';
-                otpInputRow.style.display = 'none';
-                modalActionBtn.textContent = 'Re-Verify Email';
+                modalActionBtn.textContent = 'OK';
                 modalActionBtn.style.background = '#059669';
             } else {
-                modalBodyText.innerHTML = 'Enter the 4-digit security code sent to <strong>' + em + '</strong> to verify your primary billing email.';
-                otpInputRow.style.display = 'block';
-                otpCodeInput.value = '';
-                otpCodeInput.placeholder = '8888';
-                modalActionBtn.textContent = 'Confirm Email Code';
-                modalActionBtn.style.background = '#059669';
-                setTimeout(() => otpCodeInput.focus(), 200);
+                modalBodyText.innerHTML = 'Save your updated email address <strong>' + em + '</strong> to update your contact email.';
+                modalActionBtn.textContent = 'Close';
+                modalActionBtn.style.background = '#0284c7';
             }
         }
     }
 
     function closeModal() {
         modalBackdrop.classList.remove('show');
+        showOtpError('');
         setTimeout(() => {
             modalBackdrop.style.display = 'none';
         }, 220);
@@ -640,54 +762,103 @@ document.addEventListener('DOMContentLoaded', function () {
         });
     }
 
-    if (btnQuickVerify) {
-        btnQuickVerify.addEventListener('click', function () {
-            otpCodeInput.value = currentModalType === 'phone' ? '2026' : '8888';
+    if (otpCodeInput) {
+        otpCodeInput.addEventListener('input', function () {
+            this.value = this.value.replace(/\D/g, '').slice(0, 6);
+            showOtpError('');
+        });
+    }
+
+    async function handleSendOtp(isResend) {
+        const norm = normalizePhMobileClient(inputPhone.value.trim());
+        if (!norm) {
+            showOtpError('Please enter a valid Philippine mobile number in +639XXXXXXXXX format.');
+            return;
+        }
+        showOtpError('');
+        modalActionBtn.disabled = true;
+        if (btnResendOtp) btnResendOtp.disabled = true;
+        try {
+            const res = await callPhoneOtpApi(isResend ? 'resend' : 'send', { phone: norm });
+            if (res.success) {
+                setPhoneModalToEnterOtp(res.phone || norm, res.message, res.cooldown || 30);
+                showToast('6-digit OTP code sent! Check your Notifications inbox.');
+            } else {
+                if (phoneOtpStep === 'send') {
+                    otpInputRow.style.display = 'block';
+                    if (otpInfoMsg) otpInfoMsg.style.display = 'none';
+                }
+                showOtpError(res.error || 'Could not send verification code.');
+                if (res.cooldown) startResendCooldown(res.cooldown);
+                else if (btnResendOtp) btnResendOtp.disabled = false;
+            }
+        } catch (_) {
+            showOtpError('Network error while sending verification code. Please try again.');
+            if (btnResendOtp) btnResendOtp.disabled = false;
+        } finally {
+            modalActionBtn.disabled = false;
+        }
+    }
+
+    if (btnResendOtp) {
+        btnResendOtp.addEventListener('click', function () {
+            handleSendOtp(true);
         });
     }
 
     if (modalActionBtn) {
-        modalActionBtn.addEventListener('click', function () {
+        modalActionBtn.addEventListener('click', async function () {
             if (currentModalType === 'phone') {
-                if (modalActionBtn.textContent.includes('Re-Verify')) {
-                    phoneVerifiedInput.value = '0';
-                    modalBodyText.innerHTML = 'An SMS code has been sent to <strong>' + inputPhone.value + '</strong>. Enter code below:';
-                    otpInputRow.style.display = 'block';
-                    otpCodeInput.value = '';
-                    otpCodeInput.placeholder = '2026';
-                    modalActionBtn.textContent = 'Confirm OTP Code';
-                    modalActionBtn.style.background = '#059669';
-                    otpCodeInput.focus();
+                if (phoneOtpStep === 'verified') {
+                    phoneOtpStep = 'send';
+                    await handleSendOtp(false);
                     return;
                 }
-
-                phoneVerifiedInput.value = '1';
-                btnVerifyPhone.className = 'badge-verified';
-                phoneVerifyText.textContent = 'Verified';
-                phoneVerifyIcon.className = 'fa-solid fa-circle-check';
-
-                closeModal();
-                showToast('✓ Phone number (' + inputPhone.value + ') successfully verified!');
+                if (phoneOtpStep === 'send') {
+                    await handleSendOtp(false);
+                    return;
+                }
+                if (phoneOtpStep === 'enter_otp') {
+                    const norm = normalizePhMobileClient(inputPhone.value.trim());
+                    const code = (otpCodeInput.value || '').trim();
+                    if (!norm) {
+                        showOtpError('Invalid phone number format. Use +639XXXXXXXXX.');
+                        return;
+                    }
+                    if (!/^\d{6}$/.test(code)) {
+                        showOtpError('Please enter the exact 6-digit numeric verification code.');
+                        otpCodeInput.focus();
+                        return;
+                    }
+                    showOtpError('');
+                    modalActionBtn.disabled = true;
+                    const prevText = modalActionBtn.textContent;
+                    modalActionBtn.textContent = 'Verifying...';
+                    try {
+                        const res = await callPhoneOtpApi('verify', { phone: norm, otp: code });
+                        if (res.success && res.verified) {
+                            inputPhone.value = res.phone || norm;
+                            phoneVerifiedInput.value = '1';
+                            btnVerifyPhone.className = 'badge-verified';
+                            phoneVerifyText.textContent = 'Verified';
+                            phoneVerifyIcon.className = 'fa-solid fa-circle-check';
+                            closeModal();
+                            showToast('✓ ' + (res.message || ('Phone number (' + norm + ') verified!')));
+                        } else {
+                            showOtpError(res.error || 'Verification failed. Please check your code.');
+                            if (res.expired || res.locked) {
+                                otpCodeInput.value = '';
+                            }
+                        }
+                    } catch (_) {
+                        showOtpError('Network error while verifying code. Please try again.');
+                    } finally {
+                        modalActionBtn.disabled = false;
+                        modalActionBtn.textContent = prevText;
+                    }
+                }
             } else if (currentModalType === 'email') {
-                if (modalActionBtn.textContent.includes('Re-Verify')) {
-                    emailVerifiedInput.value = '0';
-                    modalBodyText.innerHTML = 'A security code has been sent to <strong>' + inputEmail.value + '</strong>. Enter code below:';
-                    otpInputRow.style.display = 'block';
-                    otpCodeInput.value = '';
-                    otpCodeInput.placeholder = '8888';
-                    modalActionBtn.textContent = 'Confirm Email Code';
-                    modalActionBtn.style.background = '#059669';
-                    otpCodeInput.focus();
-                    return;
-                }
-
-                emailVerifiedInput.value = '1';
-                btnVerifyEmail.className = 'badge-verified-green';
-                emailVerifyText.textContent = 'Verified';
-                emailVerifyIcon.className = 'fa-solid fa-circle-check';
-
                 closeModal();
-                showToast('✓ Email address (' + inputEmail.value + ') successfully verified!');
             }
         });
     }
@@ -696,7 +867,7 @@ document.addEventListener('DOMContentLoaded', function () {
         inputPhone.addEventListener('input', function () {
             phoneVerifiedInput.value = '0';
             btnVerifyPhone.className = 'badge-action-unverified';
-            phoneVerifyText.textContent = 'Verify Now';
+            phoneVerifyText.textContent = this.value.trim() !== '' ? 'Verify Now' : 'Not Provided';
             phoneVerifyIcon.className = 'fa-solid fa-shield-halved';
         });
     }

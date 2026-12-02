@@ -49,8 +49,7 @@ $vehicle = $pdo->prepare("SELECT * FROM vehicles WHERE id = ?");
 $vehicle->execute([$vehicleId]);
 $vehicle = $vehicle->fetch();
 
-$phoneDigits = preg_replace('/\D/', '', $phone);
-$isPhoneValid = preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone) && strlen($phoneDigits) >= 10 && strlen($phoneDigits) <= 15;
+$isPhoneValid = is_valid_ph_phone($phone);
 $isLicenseValid = preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licNo);
 $isDigitalPay = in_array($paymentMethod, ['GCash', 'Maya', 'Bank Transfer'], true);
 $cleanPayRef = str_replace('-', '', $paymentRef);

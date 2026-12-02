@@ -43,7 +43,7 @@ $parts = explode(' ', $fullName, 2);
 $first = $parts[0];
 $last  = $parts[1] ?? '-';
 
-$insert = $pdo->prepare("INSERT INTO users (first_name, last_name, email, password, role) VALUES (?, ?, ?, ?, 'customer')");
+$insert = $pdo->prepare("INSERT INTO users (first_name, last_name, email, password, role, phone_verified) VALUES (?, ?, ?, ?, 'customer', 0)");
 $insert->execute([$first, $last, $email, password_hash($password, PASSWORD_DEFAULT)]);
 
 $userId = $pdo->lastInsertId();

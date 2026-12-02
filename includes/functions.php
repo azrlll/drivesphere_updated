@@ -35,6 +35,53 @@ function is_valid_ph_phone($phone) {
     return false;
 }
 
+/**
+ * Validate and normalize a Philippine mobile number to canonical +639XXXXXXXXX format.
+ * Accepts +639XXXXXXXXX, 639XXXXXXXXX, or 09XXXXXXXXX (with optional spaces/hyphens).
+ * Returns canonical '+639XXXXXXXXX' or null if invalid.
+ */
+function normalize_ph_mobile($phone) {
+    $phone = trim((string)$phone);
+    if ($phone === '' || !preg_match('/^\+?[0-9\s\-]{10,17}$/', $phone)) {
+        return null;
+    }
+    $digits = preg_replace('/\D/', '', $phone);
+    if (preg_match('/^0(9\d{9})$/', $digits, $m)) {
+        return '+63' . $m[1];
+    }
+    if (preg_match('/^63(9\d{9})$/', $digits, $m)) {
+        return '+63' . $m[1];
+    }
+    return null;
+}
+
+function ensure_phone_otps_schema($pdo) {
+    static $checked = false;
+    if ($checked) return true;
+    $checked = true;
+    try {
+        $pdo->exec("
+            CREATE TABLE IF NOT EXISTS `phone_otps` (
+              `id` INT AUTO_INCREMENT PRIMARY KEY,
+              `user_id` INT NOT NULL,
+              `phone` VARCHAR(20) NOT NULL,
+              `otp_hash` VARCHAR(64) NOT NULL,
+              `attempts` INT NOT NULL DEFAULT 0,
+              `max_attempts` INT NOT NULL DEFAULT 5,
+              `expires_at` DATETIME NOT NULL,
+              `created_at` DATETIME NOT NULL,
+              `verified_at` DATETIME DEFAULT NULL,
+              INDEX `idx_phone_otps_user` (`user_id`, `created_at`),
+              INDEX `idx_phone_otps_expires` (`expires_at`)
+            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+        ");
+        return true;
+    } catch (PDOException $e) {
+        error_log('DriveSphere Phone OTPs Schema Error: ' . $e->getMessage());
+        return false;
+    }
+}
+
 /* ---------- flash messages ---------- */
 function flash_set($type, $message) {
     $_SESSION['flash'] = ['type' => $type, 'msg' => $message];

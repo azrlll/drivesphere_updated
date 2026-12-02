@@ -15,7 +15,7 @@ CREATE TABLE IF NOT EXISTS `users` (
   `email` VARCHAR(100) NOT NULL UNIQUE,
   `email_verified` TINYINT(1) DEFAULT 1,
   `phone` VARCHAR(20) DEFAULT NULL,
-  `phone_verified` TINYINT(1) DEFAULT 1,
+  `phone_verified` TINYINT(1) DEFAULT 0,
   `avatar` VARCHAR(255) DEFAULT NULL,
   `license_number` VARCHAR(50) DEFAULT NULL,
   `password` VARCHAR(255) NOT NULL,
@@ -123,6 +123,20 @@ CREATE TABLE IF NOT EXISTS `auth_tokens` (
   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
   INDEX `idx_auth_user_role` (`user_id`, `role`),
   INDEX `idx_auth_expires` (`expires_at`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS `phone_otps` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `phone` VARCHAR(20) NOT NULL,
+  `otp_hash` VARCHAR(64) NOT NULL,
+  `attempts` INT NOT NULL DEFAULT 0,
+  `max_attempts` INT NOT NULL DEFAULT 5,
+  `expires_at` DATETIME NOT NULL,
+  `created_at` DATETIME NOT NULL,
+  `verified_at` DATETIME DEFAULT NULL,
+  INDEX `idx_phone_otps_user` (`user_id`, `created_at`),
+  INDEX `idx_phone_otps_expires` (`expires_at`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- ---------- 3. Upgrades to existing tables ----------
