@@ -61,7 +61,7 @@ $pdo = getDBConnection();
                     <i class="fa-solid fa-location-dot"></i>
                     <select name="pickup_location" required>
                         <option value="all" selected>All Philippine Hub Locations</option>
-                        <?php foreach (get_all_branches($pdo) as $hb): ?>
+                        <?php foreach (get_all_branches($pdo, true, true) as $hb): ?>
                             <option value="<?= e($hb['code']) ?>"><?= e($hb['name']) ?> (<?= e($hb['city']) ?>)</option>
                         <?php endforeach; ?>
                     </select>

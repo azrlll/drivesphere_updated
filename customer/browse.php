@@ -3,7 +3,7 @@ $pageTitle = 'Browse Vehicles';
 $nav = 'browse';
 require_once __DIR__ . '/../includes/customer_header.php';
 
-$allBranches = get_all_branches($pdo);
+$allBranches = get_all_branches($pdo, true, true);
 
 $q = trim($_GET['q'] ?? '');
 $filterBranch = isset($_GET['branch']) && $_GET['branch'] !== 'all' && $_GET['branch'] !== '' ? (int)$_GET['branch'] : 0;

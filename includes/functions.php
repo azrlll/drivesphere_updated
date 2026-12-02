@@ -480,9 +480,14 @@ function get_system_setting($pdo, $key, $default = null) {
     return $settingsCache[$key];
 }
 
-function get_all_branches($pdo, $activeOnly = true) {
+function get_all_branches($pdo, $activeOnly = true, $onlyWithAvailableVehicles = false) {
     try {
-        $sql = "SELECT * FROM branches" . ($activeOnly ? " WHERE is_active = 1" : "") . " ORDER BY id ASC";
+        $conds = [];
+        if ($activeOnly) $conds[] = "b.is_active = 1";
+        if ($onlyWithAvailableVehicles) {
+            $conds[] = "EXISTS (SELECT 1 FROM vehicles v WHERE v.branch_id = b.id AND v.is_posted = 1 AND v.status <> 'maintenance')";
+        }
+        $sql = "SELECT b.* FROM branches b" . ($conds ? " WHERE " . implode(" AND ", $conds) : "") . " ORDER BY b.id ASC";
         return $pdo->query($sql)->fetchAll(PDO::FETCH_ASSOC);
     } catch (Exception $e) {
         return [];

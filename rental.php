@@ -24,7 +24,7 @@ $viewMode = ($_GET['view'] ?? 'list') === 'grid' ? 'grid' : 'list';
 $days = rental_days($pickupSql, $returnSql);
 
 $categories = $pdo->query("SELECT * FROM categories ORDER BY id")->fetchAll();
-$allBranches = get_all_branches($pdo);
+$allBranches = get_all_branches($pdo, true, true);
 
 // Vehicle query (only posted vehicles; join branches for real location)
 $orderBy = "v.daily_rate DESC";
