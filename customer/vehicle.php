@@ -18,8 +18,18 @@ if (!$v) {
     }
 }
 
-// Fetch all active Philippine branches from database
-$allBranches = get_all_branches($pdo, true);
+// Fetch active Philippine branches that have available inventory (plus this vehicle's assigned hub)
+$allBranches = get_all_branches($pdo, true, true);
+if (!empty($v['branch_id'])) {
+    $hasOwnBranch = false;
+    foreach ($allBranches as $bCheck) {
+        if ((int)$bCheck['id'] === (int)$v['branch_id']) { $hasOwnBranch = true; break; }
+    }
+    if (!$hasOwnBranch) {
+        $ownB = get_branch_by_id_or_code($pdo, (int)$v['branch_id']);
+        if ($ownB) $allBranches[] = $ownB;
+    }
+}
 $branchesByCode = [];
 $hubLabels = [];
 foreach ($allBranches as $bRow) {
