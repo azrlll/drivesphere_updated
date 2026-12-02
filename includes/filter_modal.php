@@ -24,7 +24,7 @@
     $activeBranch = isset($_GET['branch']) && $_GET['branch'] !== 'all' && $_GET['branch'] !== '' ? (int)$_GET['branch'] : 0;
     $activeHub = $_GET['hub'] ?? $_GET['location'] ?? '';
     $activeQ = $_GET['q'] ?? '';
-    $filterBranches = function_exists('get_all_branches') && isset($pdo) ? get_all_branches($pdo) : [];
+    $filterBranches = function_exists('get_all_branches') && isset($pdo) ? get_all_branches($pdo, true, true) : [];
 
     // Calculate percentage fill for initial track styling
     $minFillPct = max(0, min(100, (($activeMinPrice - 1000) / 9000) * 100));
