@@ -31,12 +31,12 @@ $A = BASE_URL . 'admin/';
     <button class="p-acc-btn p-acc-enterprise-btn" id="accBtn" type="button">
       <span class="av"><i class="fa-solid fa-user" style="font-size:12px;color:#0d1b2e;"></i></span>
       <span class="p-acc-text-wrap">
-        <span class="p-acc-name">Merchant <i class="fa-solid fa-chevron-down" style="font-size:9px;margin-left:2px;opacity:0.8;"></i></span>
-        <span class="p-acc-sub"><?= e($merchant['merchant_name'] ?: 'DriveSphere Mobility') ?></span>
+        <span class="p-acc-name"><?= e(!empty($merchant['merchant_name']) ? $merchant['merchant_name'] : 'Merchant') ?> <i class="fa-solid fa-chevron-down" style="font-size:9px;margin-left:2px;opacity:0.8;"></i></span>
+        <span class="p-acc-sub"><?= e(!empty($merchant['contact_name']) ? $merchant['contact_name'] : 'Merchant') ?></span>
       </span>
     </button>
     <div class="p-menu" id="accMenu">
-      <div class="who"><b>Merchant</b><span><?= e(admin_user_email()) ?> &middot; <?= e($merchant['merchant_name'] ?: 'Administrator') ?></span></div>
+      <div class="who"><b><?= e(!empty($merchant['merchant_name']) ? $merchant['merchant_name'] : 'Merchant') ?></b><span><?= e(!empty($merchant['contact_name']) ? $merchant['contact_name'] : 'Contact Person') ?> &middot; <?= e(!empty($merchant['email']) ? $merchant['email'] : admin_user_email()) ?></span></div>
       <a href="<?= $A ?>settings.php"><span><i class="fa-solid fa-gear"></i> Settings</span></a>
       <a href="<?= $A ?>notifications.php"><span><i class="fa-solid fa-bell"></i> Notifications</span><?php if ($unread): ?><span class="dot"><?= $unread ?></span><?php endif; ?></a>
       <a href="<?= $A ?>help.php"><span><i class="fa-solid fa-circle-question"></i> Help &amp; Support</span></a>
