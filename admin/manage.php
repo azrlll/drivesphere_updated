@@ -49,19 +49,19 @@ if ($vehicleId > 0) {
     $where[] = "v.id = :vid";
     $params['vid'] = $vehicleId;
 } elseif ($q !== '') {
-    $where[] = "(v.model LIKE :q1 OR v.brand LIKE :q2 OR v.make LIKE :q3 OR v.plate_number LIKE :q4 OR v.category LIKE :q5)";
-    $likeQ = '%' . $q . '%';
-    $params['q1'] = $likeQ;
-    $params['q2'] = $likeQ;
-    $params['q3'] = $likeQ;
-    $params['q4'] = $likeQ;
-    $params['q5'] = $likeQ;
+    $qNormalized = str_replace(['×', '✕'], 'x', $q);
+    $terms = preg_split('/\s+/', $qNormalized, -1, PREG_SPLIT_NO_EMPTY);
+    foreach ($terms as $tIdx => $term) {
+        $pKey = 'qt' . $tIdx;
+        $where[] = "LOWER(REPLACE(REPLACE(CONCAT_WS(' ', COALESCE(v.brand,''), COALESCE(v.make,''), COALESCE(v.model,''), COALESCE(v.plate_number,''), COALESCE(v.category,''), COALESCE(c.name,''), COALESCE(b.name,''), COALESCE(b.city,''), COALESCE(v.tag_class,'')), '×', 'x'), '✕', 'x')) LIKE :{$pKey}";
+        $params[$pKey] = '%' . strtolower($term) . '%';
+    }
 }
 
 $whereSql = implode(' AND ', $where);
 
 try {
-    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM vehicles v LEFT JOIN categories c ON v.category_id=c.id WHERE $whereSql");
+    $countStmt = $pdo->prepare("SELECT COUNT(*) FROM vehicles v LEFT JOIN categories c ON v.category_id=c.id LEFT JOIN branches b ON v.branch_id=b.id WHERE $whereSql");
     $countStmt->execute($params);
     $totalVehicles = (int)$countStmt->fetchColumn();
 
@@ -473,32 +473,49 @@ document.addEventListener('DOMContentLoaded', function() {
         }, 3000);
     }
 
-    // 2. Client-side Live Search + Server Enter Search
+    // 2. Full-Catalog Server-Side Search (debounced typing + Enter submit across ALL pages & newly added vehicles)
     const searchInput = document.getElementById('manageSearchInput');
-    const cards = document.querySelectorAll('.manage-v-card');
     if (searchInput) {
+        if (sessionStorage.getItem('manageSearchFocus') === '1') {
+            sessionStorage.removeItem('manageSearchFocus');
+            searchInput.focus();
+            const len = searchInput.value.length;
+            searchInput.setSelectionRange(len, len);
+        }
+
+        let searchDebounce = null;
+        let lastSubmittedQ = searchInput.value.trim();
+
+        function runCatalogSearch(keepFocus) {
+            const qVal = searchInput.value.trim();
+            if (qVal === lastSubmittedQ) return;
+            lastSubmittedQ = qVal;
+            if (keepFocus) sessionStorage.setItem('manageSearchFocus', '1');
+            const url = new URL(window.location.href);
+            if (qVal !== '') {
+                url.searchParams.set('q', qVal);
+            } else {
+                url.searchParams.delete('q');
+            }
+            url.searchParams.set('page', '1');
+            url.searchParams.delete('vehicle_id');
+            url.searchParams.delete('id');
+            window.location.href = url.toString();
+        }
+
         searchInput.addEventListener('input', function() {
-            const q = this.value.toLowerCase().trim();
-            cards.forEach(card => {
-                const text = card.getAttribute('data-search-text') || '';
-                if (!q || text.includes(q)) {
-                    card.style.display = 'flex';
-                } else {
-                    card.style.display = 'none';
-                }
-            });
+            clearTimeout(searchDebounce);
+            searchDebounce = setTimeout(function() {
+                runCatalogSearch(true);
+            }, 400);
         });
 
         searchInput.addEventListener('keydown', function(e) {
             if (e.key === 'Enter') {
                 e.preventDefault();
-                const qVal = this.value.trim();
-                const url = new URL(window.location.href);
-                url.searchParams.set('q', qVal);
-                url.searchParams.set('page', '1');
-                url.searchParams.delete('vehicle_id');
-                url.searchParams.delete('id');
-                window.location.href = url.toString();
+                clearTimeout(searchDebounce);
+                lastSubmittedQ = '__force__';
+                runCatalogSearch(false);
             }
         });
     }
