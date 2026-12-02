@@ -166,7 +166,6 @@ $query = $baseQuery;
                             <input type="range" class="slider" min="1200" max="8500" step="100" value="<?= (int)$maxPrice ?>" id="budgetRange" name="max_price">
                         </div>
                         <div class="checkbox-group">
-                            <label><input type="checkbox" name="with_driver" value="1" <?= $withDriver ? 'checked' : '' ?>> With Driver Option</label>
                             <label><input type="checkbox" name="airport_fast" value="1" <?= $airportFast ? 'checked' : '' ?>> Airport Fast Delivery</label>
                         </div>
                         <button type="submit" class="btn btn-primary btn-search-submit"><i class="fa-solid fa-magnifying-glass"></i> Search Available Cars</button>
