@@ -718,7 +718,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                             <div style="margin-bottom: 6px;" id="digitalPayAccount">Account: <strong>0917-554-9021</strong> (DriveSphere Fleet Inc.)</div>
                             <div class="req-input-box" style="margin-top: 4px;">
                                 <i class="fa-solid fa-receipt"></i>
-                                <input type="text" name="payment_reference" id="paymentReferenceInput" maxlength="30" pattern="[A-Za-z0-9\-]{6,30}" title="6–30 alphanumeric characters with at least 4 digits" placeholder="Enter valid Reference / Transaction No. (min 6 chars)">
+                                <input type="text" name="payment_reference" id="paymentReferenceInput" maxlength="30" pattern="(?=(?:.*\d){4,})[A-Za-z0-9\-]{6,30}" title="6–30 alphanumeric characters with at least 4 digits (no repeated single characters)" placeholder="Enter valid Reference / Transaction No. (min 6 chars, 4+ digits)">
                             </div>
                         </div>
                     </div>
@@ -773,6 +773,18 @@ function togglePaymentRef(val) {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
+    const payRefInput = document.getElementById('paymentReferenceInput');
+    if (payRefInput) {
+        payRefInput.addEventListener('input', function() {
+            const val = payRefInput.value.trim();
+            const clean = val.replace(/-/g, '');
+            if (val !== '' && /^(.)\1+$/.test(clean)) {
+                payRefInput.setCustomValidity('Please enter a real payment reference number (repeated single characters are not allowed).');
+            } else {
+                payRefInput.setCustomValidity('');
+            }
+        });
+    }
     const pickupInput = document.getElementById('pickupDateInput');
     const returnInput = document.getElementById('returnDateInput');
     const pickupTimeInput = document.getElementById('pickupTimeSelect');

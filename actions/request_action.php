@@ -53,7 +53,12 @@ $phoneDigits = preg_replace('/\D/', '', $phone);
 $isPhoneValid = preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone) && strlen($phoneDigits) >= 10 && strlen($phoneDigits) <= 15;
 $isLicenseValid = preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licNo);
 $isDigitalPay = in_array($paymentMethod, ['GCash', 'Maya', 'Bank Transfer'], true);
-$isPayRefValid = !$isDigitalPay || (preg_match('/^[A-Za-z0-9\-]{6,30}$/', $paymentRef) && preg_match('/\d{4,}/', $paymentRef));
+$cleanPayRef = str_replace('-', '', $paymentRef);
+$isPayRefValid = !$isDigitalPay || (
+    preg_match('/^[A-Za-z0-9\-]{6,30}$/', $paymentRef)
+    && preg_match_all('/\d/', $paymentRef) >= 4
+    && !preg_match('/^(.)\1+$/', $cleanPayRef)
+);
 
 $error = '';
 if (!$vehicle) {
