@@ -51,26 +51,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'scheduling_policy') {
         $ohStart = trim($_POST['office_hours_start'] ?? '08:00');
         $ohEnd   = trim($_POST['office_hours_end'] ?? '20:00');
-        $advMin  = (float)($_POST['advance_min_hours'] ?? 48);
-        $advMax  = (float)($_POST['advance_max_hours'] ?? 72);
+        $advMin  = (float)($_POST['advance_min_hours'] ?? 24);
+        $advMax  = (float)($_POST['advance_max_hours'] ?? 48);
         $leadMin = (float)($_POST['lead_time_min_hours'] ?? 1);
 
-        $updSt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
-        $updSt->execute(['office_hours_start', $ohStart]);
-        $updSt->execute(['office_hours_end', $ohEnd]);
-        $updSt->execute(['advance_min_hours', $advMin]);
-        $updSt->execute(['advance_max_hours', $advMax]);
-        $updSt->execute(['lead_time_min_hours', $leadMin]);
+        $startTs = strtotime('2000-01-01 ' . $ohStart . ':00');
+        $endTs   = strtotime('2000-01-01 ' . $ohEnd . ':00');
 
-        flash_set('success', 'Fleet operating hours and reservation scheduling policy saved.');
+        if (!$startTs || !$endTs || $endTs <= $startTs) {
+            flash_set('error', 'Office closing time must be later than office opening time.');
+        } elseif ($advMin < 0 || $advMax < $advMin) {
+            flash_set('error', 'Maximum advance notice hours must be greater than or equal to minimum advance notice hours.');
+        } else {
+            $updSt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+            $updSt->execute(['office_hours_start', $ohStart]);
+            $updSt->execute(['office_hours_end', $ohEnd]);
+            $updSt->execute(['advance_min_hours', (string)$advMin]);
+            $updSt->execute(['advance_max_hours', (string)$advMax]);
+            $updSt->execute(['lead_time_min_hours', (string)$leadMin]);
+
+            // Keep branch records synchronized with global office hours
+            $opLabel = date('g:i A', $startTs) . ' – ' . date('g:i A', $endTs);
+            $pdo->prepare("UPDATE branches SET opening_time = ?, closing_time = ?, operating_hours = ?")
+                ->execute([$ohStart . ':00', $ohEnd . ':00', $opLabel]);
+
+            flash_set('success', 'Fleet operating hours and reservation scheduling policy saved.');
+        }
     }
     redirect('admin/settings.php');
 }
 $m = $merchant;
 $currOhStart = get_system_setting($pdo, 'office_hours_start', '08:00');
 $currOhEnd   = get_system_setting($pdo, 'office_hours_end', '20:00');
-$currAdvMin  = get_system_setting($pdo, 'advance_min_hours', '48');
-$currAdvMax  = get_system_setting($pdo, 'advance_max_hours', '72');
+$currAdvMin  = get_system_setting($pdo, 'advance_min_hours', '24');
+$currAdvMax  = get_system_setting($pdo, 'advance_max_hours', '48');
 $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
 ?>
 <div class="crumb"><a href="<?= $A ?>merchant.php">&larr; Back to Merchant Overview</a></div>
@@ -106,12 +120,12 @@ $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
     <div class="field">
       <label>Minimum Advance Notice (Hours)</label>
       <input type="number" step="0.5" min="0" max="168" name="advance_min_hours" value="<?= e($currAdvMin) ?>" required>
-      <small style="font-size:11px; color:#64748b;">Standard: 48 hours (Set to 0 to permit same-day rush reservations)</small>
+      <small style="font-size:11px; color:#64748b;">Standard: 24 hours (Set to 0 to permit same-day rush reservations)</small>
     </div>
     <div class="field">
       <label>Maximum Advance Notice (Hours)</label>
       <input type="number" step="0.5" min="1" max="720" name="advance_max_hours" value="<?= e($currAdvMax) ?>" required>
-      <small style="font-size:11px; color:#64748b;">Standard: 72 hours</small>
+      <small style="font-size:11px; color:#64748b;">Standard: 48 hours</small>
     </div>
   </div>
 

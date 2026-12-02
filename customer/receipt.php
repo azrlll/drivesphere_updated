@@ -7,12 +7,11 @@ require_once __DIR__ . '/../includes/customer_booking.php';
 $refCode = $_GET['ref'] ?? '';
 $b = load_my_booking($pdo, $refCode);
 
-$isReservedView = in_array($b['status'], ['reserved', 'pending', 'rejected']);
+$isReservedView = in_array($b['status'], ['reserved', 'pending', 'rejected'], true);
 $pickupTime = strtotime($b['pickup_date']);
 $returnTime = strtotime($b['return_date']);
 $deadlineTime = strtotime($b['pickup_date'] . ' + 2 hours');
 $days = max(1, (int)$b['days']);
-$specimenCode = substr($b['reference_code'], -4);
 
 // Resolve physical hub address
 $pickupBranchRow = null;
@@ -22,10 +21,21 @@ if (!empty($b['pickup_location'])) {
     $pickupBranchRow = $stBranch->fetch();
 }
 $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pickupBranchRow['city']) : 'Station Check-in Bay';
+
+$ohCfgRcpt = get_office_hours_config($pdo);
+$rcptHoursLabel = $ohCfgRcpt['label'];
+$payMethodDisp = $b['payment_method'] ?: 'Cash on Pickup';
+$payRefDisp = $b['payment_reference'] ?? '';
+$payStatusDisp = $b['payment_status'] ?: 'pending';
+$damageAmtRcpt = (float)($b['damage_charge'] ?? 0);
+$discountAmtRcpt = (float)($b['discount'] ?? 0);
+$displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
+    ? (float)$b['final_total']
+    : max(0, (float)$b['total_price'] + $damageAmtRcpt - $discountAmtRcpt);
 ?>
 
 <div class="rcpt-container">
-    <!-- Top Bar Navigation (Matches Images 1 & 2) -->
+    <!-- Top Bar Navigation -->
     <div class="rcpt-top-bar">
         <a href="<?= $C ?>history.php" class="settings-back-link">
             <i class="fa-solid fa-arrow-left"></i> Back to Rental History
@@ -43,7 +53,7 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
         <?php endif; ?>
     </div>
 
-    <!-- Rejection Alert Notice (Phase 6) -->
+    <!-- Rejection Alert Notice -->
     <?php if ($b['status'] === 'rejected'): ?>
         <div style="background: #fef2f2; border: 1.5px solid #f87171; border-radius: 12px; padding: 18px 22px; margin-bottom: 20px; box-shadow: 0 4px 12px rgba(220, 38, 38, 0.08);">
             <div style="display: flex; align-items: flex-start; gap: 14px;">
@@ -53,7 +63,7 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 <div>
                     <h3 style="font-size: 16px; font-weight: 800; color: #991b1b; margin: 0 0 4px;">Rental Request Declined</h3>
                     <p style="font-size: 13.5px; color: #7f1d1d; margin: 0 0 8px;">
-                        Your reservation for <strong><?= e($b['make'] . ' ' . $b['model']) ?></strong> (<?= e($b['reference_code']) ?>) was declined by DriveSphere Fleet Command.
+                        Your reservation for <strong><?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></strong> (<?= e($b['reference_code']) ?>) was declined by DriveSphere Fleet Command.
                     </p>
                     <div style="background: #ffffff; border: 1px solid #fecaca; border-radius: 8px; padding: 10px 14px; font-size: 13px; color: #b91c1c;">
                         <strong>Decline Reason:</strong> <?= e($b['rejection_reason'] ?: 'Vehicle unavailable at the selected location or schedule constraint.') ?>
@@ -66,8 +76,7 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
     <!-- Main Receipt Card -->
     <div class="rcpt-main-card">
         <?php if (!$isReservedView): ?>
-            <!-- ================= VIEW 1: EN ROUTE / COMPLETED OFFICIAL CUSTOMER VOUCHER (IMAGE 1) ================= -->
-            <!-- Header Row -->
+            <!-- ================= VIEW 1: EN ROUTE / RETURNED / COMPLETED / CANCELLED ================= -->
             <div class="rcpt-header">
                 <div class="rcpt-header-left">
                     <div class="rcpt-header-icon">
@@ -76,13 +85,12 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                     <div class="rcpt-title-wrap">
                         <h1 class="rcpt-title-main">Rental Receipt <span>/ Official Customer Voucher</span></h1>
                         <div class="rcpt-header-tag">
-                            DRIVESPHERE FLEET VERIFIED &bull; <b>Secured Digital Token</b>
+                            DRIVESPHERE FLEET VERIFIED &bull; <b>Status: <?= e(status_label($b['status'])) ?></b>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- 4-Column Meta Summary Box -->
             <div class="rcpt-summary-grid">
                 <div class="rcpt-summary-col">
                     <div class="rcpt-summary-lbl">RENTAL ID</div>
@@ -102,30 +110,28 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 </div>
             </div>
 
-            <!-- Fleet Unit Box -->
             <div class="rcpt-fleet-card">
                 <div class="rcpt-specimen-box" style="background: #ffffff; display: flex; align-items: center; justify-content: center;">
                     <img src="<?= e(vehicle_image_url($b['image_path'] ?: $b['image_url'])) ?>" alt="<?= e($b['make'] . ' ' . $b['model']) ?>" class="rcpt-specimen-img" style="object-fit: contain; max-height: 100%;">
-                    <span class="rcpt-specimen-tag"><?= e(strtoupper($b['category'])) ?> CLASS</span>
+                    <span class="rcpt-specimen-tag"><?= e(strtoupper($b['category'] ?: 'FLEET')) ?> CLASS</span>
                 </div>
                 <div class="rcpt-fleet-info">
                     <div class="rcpt-fleet-top">
                         <span class="rcpt-fleet-tag-blue">SELECTED FLEET UNIT</span>
                         <span class="rcpt-fleet-plate">Plate: <?= e($b['plate_number']) ?></span>
                     </div>
-                    <h2 class="rcpt-fleet-model"><?= e($b['make'] . ' ' . $b['model']) ?></h2>
-                    <p class="rcpt-fleet-desc">Includes Comprehensive Gold Insurance, Smart RFID Autopass, and 24/7 Customer Support.</p>
+                    <h2 class="rcpt-fleet-model"><?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></h2>
+                    <p class="rcpt-fleet-desc">Includes Comprehensive Insurance, Verified Maintenance Check, and 24/7 Customer Support.</p>
                     <div class="rcpt-pills-wrap">
                         <span class="rcpt-pill-item"><i class="fa-solid fa-users"></i> <?= (int)($b['seating_capacity'] ?: $b['seats']) ?> Seats</span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-door-closed"></i> <?= (int)($b['passenger_doors'] ?? ($b['category'] === 'Sedan' ? 4 : 5)) ?> Doors</span>
-                        <span class="rcpt-pill-item"><i class="fa-solid fa-gauge-high"></i> <?= e($b['fuel_consumption'] ?? '15.6 km/L') ?></span>
+                        <span class="rcpt-pill-item"><i class="fa-solid fa-gauge-high"></i> <?= e($b['fuel_consumption'] ?? '14.5 km/L') ?></span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-gear"></i> <?= e($b['transmission']) ?></span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-gas-pump"></i> <?= e($b['fuel_type']) ?></span>
                     </div>
                 </div>
             </div>
 
-            <!-- Trip Itinerary & Handover -->
             <div class="rcpt-sec-heading">TRIP ITINERARY &amp; HANDOVER</div>
             <div class="rcpt-itinerary-2col">
                 <div class="rcpt-itinerary-card">
@@ -136,7 +142,7 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                     <div class="rcpt-itinerary-date"><?= date('M d, Y', $pickupTime) ?></div>
                     <div class="rcpt-itinerary-time"><?= date('h:i A', $pickupTime) ?> PST</div>
                     <div class="rcpt-itinerary-hub"><?= e($b['pickup_location']) ?></div>
-                    <div class="rcpt-itinerary-addr">5th Avenue cor. 28th St., Bonifacio Global City, Taguig</div>
+                    <div class="rcpt-itinerary-addr"><?= e($pickupBranchAddr) ?></div>
                 </div>
 
                 <div class="rcpt-itinerary-card">
@@ -145,13 +151,12 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                         <i class="fa-solid fa-plane-arrival"></i>
                     </div>
                     <div class="rcpt-itinerary-date"><?= date('M d, Y', $returnTime) ?></div>
-                    <div class="rcpt-itinerary-time"><?= date('h:i A', $returnTime) ?> PST (Duration: <?= $days ?> Days)</div>
+                    <div class="rcpt-itinerary-time"><?= date('h:i A', $returnTime) ?> PST (Duration: <?= $days ?> Day<?= $days === 1 ? '' : 's' ?>)</div>
                     <div class="rcpt-itinerary-hub"><?= e($b['return_location']) ?></div>
-                    <div class="rcpt-itinerary-addr">Same Hub Return (Late buffer tolerance: 45 mins)</div>
+                    <div class="rcpt-itinerary-addr">Same Hub Return &bull; Operating Hours: <?= e($rcptHoursLabel) ?></div>
                 </div>
             </div>
 
-            <!-- Fiscal Breakdown -->
             <div class="rcpt-breakdown-bar">
                 <span>FISCAL BREAKDOWN</span>
                 <span class="rcpt-fiscal-curr">Currency: Philippine Peso (PHP)</span>
@@ -160,7 +165,7 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
                         <div class="rcpt-breakdown-title">Vehicle Base Tariff</div>
-                        <div class="rcpt-breakdown-sub"><?= $days ?> billing days @ &#8369;<?= number_format($b['daily_rate'], 2) ?> / day</div>
+                        <div class="rcpt-breakdown-sub"><?= $days ?> billing day<?= $days === 1 ? '' : 's' ?> @ &#8369;<?= number_format($b['daily_rate'], 2) ?> / day</div>
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['base_amount'], 2) ?></div>
                 </div>
@@ -171,58 +176,83 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['vat_amount'], 2) ?></div>
                 </div>
+                <?php if ($damageAmtRcpt > 0): ?>
+                    <div class="rcpt-breakdown-row">
+                        <div class="rcpt-fiscal-left">
+                            <div class="rcpt-breakdown-title">Assessed Damage / Repair Charges</div>
+                            <div class="rcpt-breakdown-sub">Post-rental inspection assessment</div>
+                        </div>
+                        <div class="rcpt-breakdown-val" style="color:#dc2626;">&#8369;<?= number_format($damageAmtRcpt, 2) ?></div>
+                    </div>
+                <?php endif; ?>
+                <?php if ($discountAmtRcpt > 0): ?>
+                    <div class="rcpt-breakdown-row">
+                        <div class="rcpt-fiscal-left">
+                            <div class="rcpt-breakdown-title">Applied Discount / Adjustment</div>
+                            <div class="rcpt-breakdown-sub">Merchant rebate applied</div>
+                        </div>
+                        <div class="rcpt-breakdown-val" style="color:#0284c7;">-&#8369;<?= number_format($discountAmtRcpt, 2) ?></div>
+                    </div>
+                <?php endif; ?>
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
                         <div class="rcpt-breakdown-title">
                             Pre-authorized Security Deposit <i class="fa-solid fa-circle-info" style="color: #94a3b8; font-size: 12px;"></i>
                         </div>
-                        <div class="rcpt-breakdown-sub">Fully refundable within 24h post-inspection</div>
+                        <div class="rcpt-breakdown-sub">Refundable upon clean post-rental inspection</div>
                     </div>
-                    <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['deposit_amount'], 2) ?> <span style="font-size:11px;color:#0284c7;font-weight:700;">[Hold]</span></div>
+                    <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['deposit_amount'], 2) ?> <span style="font-size:11px;color:#0284c7;font-weight:700;">[<?= $b['status'] === 'completed' ? 'Released' : 'Hold' ?>]</span></div>
                 </div>
 
-                <!-- Total Settled Banner -->
+                <!-- Total Settled Banner (Real DB payment method, reference & status) -->
                 <div class="rcpt-settled-bar">
                     <div>
-                        <div class="rcpt-settled-title">TOTAL SETTLED AMOUNT</div>
+                        <div class="rcpt-settled-title"><?= $b['status'] === 'completed' ? 'TOTAL SETTLED AMOUNT' : ($b['status'] === 'cancelled' ? 'CANCELLED BOOKING AMOUNT' : 'TOTAL PAYABLE AMOUNT') ?></div>
                         <div class="rcpt-settled-amt">
-                            &#8369;<?= number_format($b['total_price'], 2) ?>
-                            <span class="rcpt-paid-pill">PAID</span>
+                            &#8369;<?= number_format($displayFinalAmt, 2) ?>
+                            <?php if ($b['status'] === 'cancelled'): ?>
+                                <span class="rcpt-paid-pill" style="background:#64748b;">CANCELLED</span>
+                            <?php elseif ($payStatusDisp === 'verified' || $b['status'] === 'completed'): ?>
+                                <span class="rcpt-paid-pill">VERIFIED</span>
+                            <?php else: ?>
+                                <span class="rcpt-paid-pill" style="background:#d97706;">PENDING</span>
+                            <?php endif; ?>
                         </div>
                     </div>
                     <div>
                         <div class="rcpt-channel-title">PAYMENT CHANNEL</div>
-                        <div class="rcpt-channel-name">&bull; GCash Verified e-Wallet</div>
-                        <div class="rcpt-channel-ref">Ref: 9028-118-2940</div>
+                        <div class="rcpt-channel-name">&bull; <?= e($payMethodDisp) ?></div>
+                        <?php if ($payRefDisp !== ''): ?>
+                            <div class="rcpt-channel-ref">Ref: <?= e($payRefDisp) ?></div>
+                        <?php else: ?>
+                            <div class="rcpt-channel-ref">Status: <?= e(ucfirst($payStatusDisp)) ?></div>
+                        <?php endif; ?>
                     </div>
                 </div>
             </div>
 
-            <!-- Express Hub Gate Pass Token -->
             <div class="rcpt-gate-pass">
                 <div class="rcpt-gate-left">
                     <i class="fa-solid fa-qrcode rcpt-gate-icon"></i>
                     <div>
                         <div class="rcpt-gate-title">Express Hub Gate Pass</div>
-                        <div class="rcpt-gate-sub">Present this scannable token to DriveSphere valet at station entry or return.</div>
+                        <div class="rcpt-gate-sub">Present reference <b><?= e($b['reference_code']) ?></b> at station entry or return.</div>
                     </div>
                 </div>
                 <img src="<?= BASE_URL ?>images/history_color_codes.png" alt="Pass Bar" style="height: 28px; width: 60px; object-fit: cover; border-radius: 4px;">
             </div>
 
-            <!-- Footer Action Buttons -->
-            <div class="rcpt-bottom-actions">
+            <div class="rcpt-bottom-actions noprint">
                 <a href="#" onclick="exportReceiptPDF(); return false;" class="rcpt-pdf-link">
                     <i class="fa-solid fa-download"></i> Download Official PDF
                 </a>
                 <button type="button" onclick="window.print();" class="btn-rcpt-confirm">
-                    <i class="fa-solid fa-print"></i> Confirm &amp; Print Receipt
+                    <i class="fa-solid fa-print"></i> Print Receipt
                 </button>
             </div>
 
         <?php else: ?>
-            <!-- ================= VIEW 2: RESERVED BOOKING RECEIPT (IMAGE 2) ================= -->
-            <!-- Header Row -->
+            <!-- ================= VIEW 2: PENDING / RESERVED / REJECTED ================= -->
             <div class="rcpt-header">
                 <div class="rcpt-header-left">
                     <div class="rcpt-header-icon blue-soft">
@@ -249,11 +279,10 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 <?php endif; ?>
             </div>
 
-            <!-- 5-Column Meta Summary Box (Includes Payment Method - Phase 8) -->
             <div class="rcpt-summary-grid" style="grid-template-columns: 1.4fr 1.1fr 1fr 1.3fr 1.1fr;">
                 <div class="rcpt-summary-col">
                     <div class="rcpt-summary-lbl">VEHICLE NAME</div>
-                    <div class="rcpt-summary-val" style="white-space: normal; line-height: 1.25;"><?= e($b['make'] . ' ' . $b['model']) ?></div>
+                    <div class="rcpt-summary-val" style="white-space: normal; line-height: 1.25;"><?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></div>
                 </div>
                 <div class="rcpt-summary-col">
                     <div class="rcpt-summary-lbl">CUSTOMER NAME</div>
@@ -266,12 +295,18 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 <div class="rcpt-summary-col">
                     <div class="rcpt-summary-lbl">PAYMENT METHOD</div>
                     <div class="rcpt-summary-val" style="color: #0284c7; font-weight:700;">
-                        <?= e($b['payment_method'] ?: 'Cash on Pickup') ?>
-                        <?php if (!empty($b['payment_reference'])): ?><br><small style="font-size:10px;color:#64748b;">Ref: <?= e($b['payment_reference']) ?></small><?php endif; ?>
-                        <?php 
-                        $isCash = (stripos($b['payment_method'] ?? '', 'Cash') !== false || empty($b['payment_method']));
-                        $statusLbl = $isCash ? 'Payment upon Pickup' : (($b['payment_status'] ?? '') === 'verified' ? 'Payment Verified' : 'Pending Verification');
-                        $statusClr = $isCash ? '#0d9488' : (($b['payment_status'] ?? '') === 'verified' ? '#16a34a' : '#d97706');
+                        <?= e($payMethodDisp) ?>
+                        <?php if ($payRefDisp !== ''): ?><br><small style="font-size:10px;color:#64748b;">Ref: <?= e($payRefDisp) ?></small><?php endif; ?>
+                        <?php
+                        $isCash = (stripos($payMethodDisp, 'Cash') !== false);
+                        $statusLbl = ($b['status'] === 'rejected')
+                            ? 'Cancelled'
+                            : ($payStatusDisp === 'verified'
+                                ? 'Payment Verified'
+                                : ($isCash ? 'Payment upon Pickup' : 'Auto-Verified on Approval'));
+                        $statusClr = ($b['status'] === 'rejected')
+                            ? '#dc2626'
+                            : ($payStatusDisp === 'verified' ? '#16a34a' : ($isCash ? '#0d9488' : '#d97706'));
                         ?>
                         <div style="font-size:9.5px; font-weight:700; color:<?= $statusClr ?>; margin-top:2px;">
                             &bull; <?= $statusLbl ?>
@@ -284,72 +319,55 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 </div>
             </div>
 
-            <!-- Reserved Vehicle Card: Displays the actual reserved vehicle image and details -->
             <div class="rcpt-fleet-card" style="margin-bottom: 22px;">
                 <div class="rcpt-specimen-box" style="height: 140px; background: #ffffff; display: flex; align-items: center; justify-content: center;">
                     <img src="<?= e(vehicle_image_url($b['image_path'] ?: $b['image_url'])) ?>" alt="<?= e($b['make'] . ' ' . $b['model']) ?>" class="rcpt-specimen-img" style="object-fit: contain; max-height: 100%;">
-                    <span class="rcpt-specimen-tag"><?= e(strtoupper($b['category'])) ?> CLASS</span>
+                    <span class="rcpt-specimen-tag"><?= e(strtoupper($b['category'] ?: 'FLEET')) ?> CLASS</span>
                 </div>
                 <div class="rcpt-fleet-info">
                     <div class="rcpt-fleet-top">
                         <span class="rcpt-fleet-tag-blue">RESERVED FLEET UNIT</span>
                         <span class="rcpt-fleet-plate">Plate: <?= e($b['plate_number'] ?: 'Standard Fleet Unit') ?></span>
                     </div>
-                    <h2 class="rcpt-fleet-model"><?= e($b['make'] . ' ' . $b['model']) ?></h2>
-                    <p class="rcpt-fleet-desc">Official Philippine-market rental vehicle. Assigned and prepared for pickup at <?= e($b['pickup_location']) ?>.</p>
+                    <h2 class="rcpt-fleet-model"><?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></h2>
+                    <p class="rcpt-fleet-desc">Assigned and prepared for pickup at <?= e($b['pickup_location']) ?>.</p>
                     <div class="rcpt-pills-wrap">
                         <span class="rcpt-pill-item"><i class="fa-solid fa-users"></i> <?= (int)($b['seating_capacity'] ?: $b['seats']) ?> Seats</span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-door-closed"></i> <?= (int)($b['passenger_doors'] ?? ($b['category'] === 'Sedan' ? 4 : 5)) ?> Doors</span>
-                        <span class="rcpt-pill-item"><i class="fa-solid fa-gauge-high"></i> <?= e($b['fuel_consumption'] ?? '15.6 km/L') ?></span>
+                        <span class="rcpt-pill-item"><i class="fa-solid fa-gauge-high"></i> <?= e($b['fuel_consumption'] ?? '14.5 km/L') ?></span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-gear"></i> <?= e($b['transmission']) ?></span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-gas-pump"></i> <?= e($b['fuel_type']) ?></span>
                     </div>
                 </div>
             </div>
 
-            <!-- Handover & Logistical Specifications -->
             <div class="rcpt-sec-heading">HANDOVER &amp; LOGISTICAL SPECIFICATIONS</div>
             <div class="rcpt-specs-4grid">
-                <!-- Card 1: Rate -->
                 <div class="rcpt-spec-card">
-                    <div class="rcpt-spec-icon">
-                        <i class="fa-solid fa-money-bill-wave"></i>
-                    </div>
+                    <div class="rcpt-spec-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
                     <div class="rcpt-spec-info">
                         <div class="rcpt-spec-lbl">Price Per Day</div>
                         <div class="rcpt-spec-val">&#8369;<?= number_format($b['daily_rate'], 2) ?></div>
                     </div>
                 </div>
-
-                <!-- Card 2: Duration -->
                 <div class="rcpt-spec-card">
-                    <div class="rcpt-spec-icon">
-                        <i class="fa-regular fa-calendar"></i>
-                    </div>
+                    <div class="rcpt-spec-icon"><i class="fa-regular fa-calendar"></i></div>
                     <div class="rcpt-spec-info">
                         <div class="rcpt-spec-lbl">Rental Duration</div>
-                        <div class="rcpt-spec-val"><?= $days ?> Days</div>
+                        <div class="rcpt-spec-val"><?= $days ?> Day<?= $days === 1 ? '' : 's' ?></div>
                         <div class="rcpt-spec-sub"><?= date('M d', $pickupTime) ?> &ndash; <?= date('M d, Y', $returnTime) ?></div>
                     </div>
                 </div>
-
-                <!-- Card 3: Date of Pick-up -->
                 <div class="rcpt-spec-card">
-                    <div class="rcpt-spec-icon">
-                        <i class="fa-regular fa-clock"></i>
-                    </div>
+                    <div class="rcpt-spec-icon"><i class="fa-regular fa-clock"></i></div>
                     <div class="rcpt-spec-info">
                         <div class="rcpt-spec-lbl">Date of Pick-up</div>
                         <div class="rcpt-spec-val"><?= date('F j, Y (l) — g:i A', $pickupTime) ?></div>
                         <div class="rcpt-spec-sub">Primary check-in slot</div>
                     </div>
                 </div>
-
-                <!-- Card 4: Location -->
                 <div class="rcpt-spec-card">
-                    <div class="rcpt-spec-icon">
-                        <i class="fa-solid fa-location-dot"></i>
-                    </div>
+                    <div class="rcpt-spec-icon"><i class="fa-solid fa-location-dot"></i></div>
                     <div class="rcpt-spec-info">
                         <div class="rcpt-spec-lbl">Pick-up Hub Location</div>
                         <div class="rcpt-spec-val"><?= e($b['pickup_location']) ?></div>
@@ -358,39 +376,33 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                 </div>
             </div>
 
-            <!-- Deadline Alert Box -->
             <div class="rcpt-deadline-banner">
                 <i class="fa-solid fa-hourglass-half rcpt-deadline-icon"></i>
                 <div>
                     <div class="rcpt-deadline-title">Pickup Deadline: <?= date('F j, Y — g:i A', $deadlineTime) ?></div>
-                    <p class="rcpt-deadline-desc">Strict 2-hour reservation grace window. Vehicles uncollected by <?= date('g:i A', $deadlineTime) ?> will be re-assigned to the standby fleet according to LTFRB regulations.</p>
+                    <p class="rcpt-deadline-desc">Strict 2-hour reservation grace window. Vehicles uncollected by <?= date('g:i A', $deadlineTime) ?> may be re-assigned to standby fleet.</p>
                 </div>
             </div>
 
-            <!-- Official Office Hours Notice (Phase 2 & Phase 8) -->
             <div style="background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 12px 16px; margin: 12px 0 16px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px;">
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-clock" style="color: #16a34a; font-size: 14px;"></i>
                     <span style="font-size: 12.5px; color: #166534; font-weight: 600;">
-                        Official Hub Operating Hours: <strong>8:00 AM – 8:00 PM, Philippine Standard Time (PST)</strong>
+                        Official Hub Operating Hours: <strong><?= e($rcptHoursLabel) ?>, Philippine Standard Time (PST)</strong>
                     </span>
                 </div>
-                <span style="font-size: 11px; color: #15803d; background: #dcfce7; padding: 3px 8px; border-radius: 6px; font-weight: 700;">
-                    Daily Service
-                </span>
+                <span style="font-size: 11px; color: #15803d; background: #dcfce7; padding: 3px 8px; border-radius: 6px; font-weight: 700;">Daily Service</span>
             </div>
 
-            <!-- Fiscal Breakdown & Pre-Authorization -->
             <div class="rcpt-sec-heading">FISCAL BREAKDOWN &amp; PRE-AUTHORIZATION</div>
             <div class="rcpt-breakdown-box">
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
-                        <div class="rcpt-breakdown-title">Base Rental (<?= $days ?> Days &times; &#8369;<?= number_format($b['daily_rate'], 2) ?>)</div>
-                        <div class="rcpt-breakdown-sub">Includes unlimited Luzon Island tollway telematics</div>
+                        <div class="rcpt-breakdown-title">Base Rental (<?= $days ?> Day<?= $days === 1 ? '' : 's' ?> &times; &#8369;<?= number_format($b['daily_rate'], 2) ?>)</div>
+                        <div class="rcpt-breakdown-sub">Standard self-drive daily tariff</div>
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['base_amount'], 2) ?></div>
                 </div>
-
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
                         <div class="rcpt-breakdown-title">Mandatory Government VAT (12%)</div>
@@ -398,13 +410,10 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['vat_amount'], 2) ?></div>
                 </div>
-
-                <!-- Highlight Total Hold -->
                 <div class="rcpt-hold-card">
                     <span class="rcpt-hold-lbl">TOTAL RESERVATION HOLD</span>
                     <span class="rcpt-hold-amt">&#8369;<?= number_format($b['total_price'], 2) ?></span>
                 </div>
-
                 <div class="rcpt-breakdown-row" style="margin-top: 6px;">
                     <div class="rcpt-fiscal-left">
                         <div class="rcpt-breakdown-title">
@@ -414,20 +423,32 @@ $pickupBranchAddr = $pickupBranchRow ? ($pickupBranchRow['address'] . ', ' . $pi
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['deposit_amount'], 2) ?></div>
                 </div>
-
                 <div style="font-size: 11px; font-style: italic; color: #64748b; margin-top: 10px;">
-                    *Refundable within 24 hours post-inspection upon vehicle drop-off with full fuel tank.
+                    *Refundable post-inspection upon vehicle return with full fuel tank and zero damage.
                 </div>
             </div>
 
-            <!-- Full-width CTA Button -->
-            <button type="button" class="btn-rcpt-confirm" style="width: 100%; margin-top: 10px;" onclick="addToCalendar();">
-                <i class="fa-regular fa-calendar-check"></i> Confirm Reservation &amp; Add to Calendar
-            </button>
+            <!-- Action Buttons (Add to Calendar ONLY for Reserved; Cancel for Pending/Reserved) -->
+            <div class="noprint" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
+                <?php if ($b['status'] === 'reserved'): ?>
+                    <button type="button" class="btn-rcpt-confirm" style="flex:1;" onclick="addToCalendar();">
+                        <i class="fa-regular fa-calendar-check"></i> Add Reservation to Calendar (.ics)
+                    </button>
+                <?php endif; ?>
+                <?php if (in_array($b['status'], ['pending', 'reserved'], true)): ?>
+                    <form method="post" action="<?= BASE_URL ?>actions/cancel_request.php" data-confirm="Cancel booking <?= e($b['reference_code']) ?>? This action cannot be undone." style="margin:0; <?= $b['status'] === 'pending' ? 'width:100%;' : '' ?>">
+                        <?= csrf_field() ?>
+                        <input type="hidden" name="ref" value="<?= e($b['reference_code']) ?>">
+                        <button type="submit" class="btn-rcpt-confirm" style="width:100%; background:#fef2f2; color:#dc2626; border:1px solid #fecaca;">
+                            <i class="fa-solid fa-xmark"></i> Cancel Booking
+                        </button>
+                    </form>
+                <?php endif; ?>
+            </div>
         <?php endif; ?>
 
-        <?php if (in_array($b['status'], ['returned', 'completed'])): ?>
-            <div class="rcpt-bottom-actions" style="margin-top: 16px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+        <?php if (in_array($b['status'], ['returned', 'completed'], true)): ?>
+            <div class="rcpt-bottom-actions noprint" style="margin-top: 16px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
                 <a class="btn-hist-action btn-hist-light" href="<?= $C ?>return_record.php?ref=<?= urlencode($b['reference_code']) ?>">
                     <i class="fa-solid fa-clipboard-check"></i> View Return Record
                 </a>
@@ -471,30 +492,18 @@ function exportReceiptPDF() {
 
     document.body.classList.add('rcpt-exporting-pdf');
 
-    const opt = {
+    html2pdf().set({
         margin: [8, 8, 8, 8],
         filename: 'DriveSphere_Receipt_' + refCode + '.pdf',
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: {
-            scale: 2,
-            useCORS: true,
-            logging: false,
-            scrollY: 0
-        },
-        jsPDF: {
-            unit: 'mm',
-            format: 'a4',
-            orientation: 'portrait'
-        }
-    };
-
-    html2pdf().set(opt).from(card).save()
+        html2canvas: { scale: 2, useCORS: true, logging: false, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    }).from(card).save()
         .then(function() {
             document.body.classList.remove('rcpt-exporting-pdf');
             restoreButtons();
         })
-        .catch(function(err) {
-            console.warn('html2pdf client render fallback:', err);
+        .catch(function() {
             document.body.classList.remove('rcpt-exporting-pdf');
             restoreButtons();
             triggerServerDownload();
@@ -502,13 +511,13 @@ function exportReceiptPDF() {
 }
 
 function addToCalendar() {
-    const title = 'DriveSphere Rental: <?= addslashes($b['make'] . ' ' . $b['model']) ?>';
+    const title = 'DriveSphere Rental: <?= addslashes(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?>';
     const description = 'Reservation Reference: <?= addslashes($b['reference_code']) ?>\\nPick-up Location: <?= addslashes($b['pickup_location']) ?>';
     const location = '<?= addslashes($b['pickup_location']) ?>';
     const start = '<?= date('Ymd\THis', $pickupTime) ?>';
     const end = '<?= date('Ymd\THis', $returnTime) ?>';
 
-    const icsContent = 
+    const icsContent =
 `BEGIN:VCALENDAR
 VERSION:2.0
 PRODID:-//DriveSphere Philippines//Rental Booking//EN
@@ -529,8 +538,6 @@ END:VCALENDAR`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-
-    alert('Reservation event downloaded! You can import it into Google Calendar, Outlook, or Apple Calendar.');
 }
 </script>
 

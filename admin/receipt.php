@@ -5,7 +5,11 @@ require_once __DIR__ . '/../includes/admin_booking.php';
 $b = load_booking($pdo, $_GET['id'] ?? 0);
 $st = $b['status'];
 $heading = ['pending' => 'Receipt for a Pending Request', 'reserved' => 'Receipt for a Reserved Vehicle', 'en_route' => 'Receipt for an Approved Vehicle',
-            'returned' => 'Receipt for a Returned Vehicle', 'completed' => 'Receipt for a Completed Rental', 'rejected' => 'Rejected Request', 'cancelled' => 'Cancelled Booking'][$st];
+            'returned' => 'Receipt for a Returned Vehicle', 'completed' => 'Receipt for a Completed Rental', 'rejected' => 'Rejected Request', 'cancelled' => 'Cancelled Booking'][$st] ?? 'Rental Receipt';
+$vehImgUrl = vehicle_image_url($b['image_path'] ?: $b['image_url']);
+$payMethodAdm = $b['payment_method'] ?: 'Cash on Pickup';
+$payStatusAdm = $b['payment_status'] ?: 'pending';
+$payRefAdm = $b['payment_reference'] ?? '';
 ?>
 <div class="crumb noprint"><a href="<?= $A ?>rentals.php">Rentals</a> &rsaquo; <?= e($b['reference_code']) ?></div>
 <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap" class="noprint"><div><span class="badge b-blue">FLEET BOOKING RECORD</span><h1 class="t" style="margin-top:6px"><?= e($heading) ?></h1></div>
@@ -13,9 +17,9 @@ $heading = ['pending' => 'Receipt for a Pending Request', 'reserved' => 'Receipt
 <div class="split">
   <div class="card">
     <div class="kv"><div><small>Status</small><?= status_badge($st) ?></div><div><small>Rental ID</small><b><?= e($b['reference_code']) ?></b></div><div><small>Customer</small><?= e($b['cust_name']) ?></div><div><small>Date issued</small><?= date('M j, Y g:i A', strtotime($b['created_at'])) ?></div></div>
-    <div class="grid2" style="margin-bottom:16px"><div style="height:170px;border-radius:12px;background:url('<?= e($b['image_url']) ?>') center/cover"></div>
-      <div><h3 style="margin:0"><?= e($b['make'] . ' ' . $b['model']) ?></h3><p class="sub">Plate <?= e($b['plate_number']) ?><br><?= e($b['transmission']) ?> &middot; <?= e($b['fuel_type']) ?> &middot; <?= (int)$b['seats'] ?> seats</p><b><?= money($b['daily_rate']) ?></b> / day base tariff</div></div>
-    <div class="kv"><div><small>Pick-up</small><?= date('M j, Y g:i A', strtotime($b['pickup_date'])) ?><br><?= e($b['pickup_location']) ?></div><div><small>Return</small><?= date('M j, Y g:i A', strtotime($b['return_date'])) ?><br><?= e($b['return_location']) ?></div><div><small>Duration</small><?= (int)$b['days'] ?> day(s)</div></div>
+    <div class="grid2" style="margin-bottom:16px"><div style="height:170px;border-radius:12px;background:url('<?= e($vehImgUrl) ?>') center/cover #f1f5f9"></div>
+      <div><h3 style="margin:0"><?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></h3><p class="sub">Plate <?= e($b['plate_number']) ?><br><?= e($b['transmission']) ?> &middot; <?= e($b['fuel_type']) ?> &middot; <?= (int)($b['seating_capacity'] ?: $b['seats']) ?> seats</p><b><?= money($b['daily_rate']) ?></b> / day base tariff</div></div>
+    <div class="kv"><div><small>Pick-up</small><?= date('M j, Y g:i A', strtotime($b['pickup_date'])) ?><br><?= e($b['pickup_location']) ?></div><div><small>Return</small><?= date('M j, Y g:i A', strtotime($b['return_date'])) ?><br><?= e($b['return_location']) ?></div><div><small>Duration</small><?= (int)$b['days'] ?> day(s)</div><div><small>Payment</small><b><?= e($payMethodAdm) ?></b> (<?= e(ucfirst($payStatusAdm)) ?>)<?php if ($payRefAdm !== ''): ?><br><small>Ref: <?= e($payRefAdm) ?></small><?php endif; ?></div></div>
     <h3>Itemized settlement details</h3>
     <div class="line"><span>Vehicle base rental (<?= (int)$b['days'] ?> day(s))</span><b><?= money($b['base_amount']) ?></b></div>
     <div class="line"><span>VAT (12%)</span><b><?= money($b['vat_amount']) ?></b></div>

@@ -116,16 +116,17 @@ if ($filterType !== 'all') $activeFilters++;
 if ($filterTrans !== 'all') $activeFilters++;
 if ($filterBrand !== 'all') $activeFilters++;
 if ($filterBranch > 0 || ($filterHub !== '' && $filterHub !== 'all')) $activeFilters++;
-if ($filterMinPrice > 0 || $filterMaxPrice > 0) $activeFilters++;
+if (($filterMinPrice > 1000) || ($filterMaxPrice > 0 && $filterMaxPrice < 10000)) $activeFilters++;
 
 // If search query or filters are active, filter vehicles across categories
+$totalFilteredVehicles = 0;
 foreach ($categories as $catKey => &$catData) {
     if ($filterType !== 'all' && $filterType !== $catKey) {
         $catData['vehicles'] = [];
         continue;
     }
 
-    $catData['vehicles'] = array_filter($catData['vehicles'], function($v) use ($q, $filterTrans, $filterBrand, $filterBranch, $filterHub, $filterMinPrice, $filterMaxPrice) {
+    $catData['vehicles'] = array_values(array_filter($catData['vehicles'], function($v) use ($q, $filterTrans, $filterBrand, $filterBranch, $filterHub, $filterMinPrice, $filterMaxPrice) {
         if ($q !== '') {
             $qLower = strtolower($q);
             $matchesQ = strpos(strtolower($v['name']), $qLower) !== false 
@@ -158,10 +159,11 @@ foreach ($categories as $catKey => &$catData) {
 
         $numericRate = (float)str_replace(',', '', $v['rate']);
         if ($filterMinPrice > 0 && $numericRate < $filterMinPrice) return false;
-        if ($filterMaxPrice > 0 && $numericRate > $filterMaxPrice) return false;
+        if ($filterMaxPrice > 0 && $filterMaxPrice < 10000 && $numericRate > $filterMaxPrice) return false;
 
         return true;
-    });
+    }));
+    $totalFilteredVehicles += count($catData['vehicles']);
 }
 unset($catData);
 ?>
@@ -174,6 +176,12 @@ unset($catData);
     1. FLOATING SEARCH & FILTER BAR
     ========================================================================== -->
 <form method="get" action="dashboard.php" class="browse-search-bar" id="browseSearchForm">
+    <?php if ($filterType !== 'all'): ?><input type="hidden" name="type" value="<?= e($filterType) ?>"><?php endif; ?>
+    <?php if ($filterTrans !== 'all'): ?><input type="hidden" name="transmission" value="<?= e($filterTrans) ?>"><?php endif; ?>
+    <?php if ($filterBrand !== 'all'): ?><input type="hidden" name="brand" value="<?= e($filterBrand) ?>"><?php endif; ?>
+    <?php if ($filterBranch > 0): ?><input type="hidden" name="branch" value="<?= (int)$filterBranch ?>"><?php endif; ?>
+    <?php if ($filterMinPrice > 0): ?><input type="hidden" name="min_price" value="<?= (int)$filterMinPrice ?>"><?php endif; ?>
+    <?php if ($filterMaxPrice > 0): ?><input type="hidden" name="max_price" value="<?= (int)$filterMaxPrice ?>"><?php endif; ?>
     <div class="search-input-wrap">
         <i class="fa-solid fa-magnifying-glass" style="color: #94a3b8;"></i>
         <input type="text" name="q" id="browseSearchInput" value="<?= e($q) ?>" placeholder="Search by model, brand, or location..." autocomplete="off">
@@ -263,7 +271,7 @@ unset($catData);
         $perPage = 3;
         $totalVehicles = count($cat['vehicles']);
         $totalPages = max(1, (int)ceil($totalVehicles / $perPage));
-        if ($totalVehicles === 0 && $q !== '') continue; 
+        if ($totalVehicles === 0) continue; 
     ?>
     <section class="category-row" id="cat-<?= e($catKey) ?>">
         <div class="category-header">
@@ -378,7 +386,7 @@ unset($catData);
 <?php endforeach; ?>
 
 <!-- No Search Results Container -->
-<div id="noBrowseResults" class="no-results-box" style="display: none; margin: 30px 0; text-align: center; padding: 48px 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
+<div id="noBrowseResults" class="no-results-box" style="display: <?= $totalFilteredVehicles === 0 ? 'block' : 'none' ?>; margin: 30px 0; text-align: center; padding: 48px 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
     <i class="fa-solid fa-car-tunnel" style="font-size: 38px; color: #94a3b8; margin-bottom: 14px;"></i>
     <h3 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No vehicles match your search</h3>
     <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">Try adjusting your keyword or reset filters to browse our full fleet of vehicles.</p>

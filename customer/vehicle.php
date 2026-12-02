@@ -48,53 +48,86 @@ if (empty($hubLabels)) {
     ];
 }
 
-// Hub & Location resolution
-$hubParam = $_GET['hub'] ?? $_GET['pickup_location'] ?? 'bgc';
-$pickupLocationDisplay = $hubLabels[$hubParam] ?? (in_array($hubParam, $hubLabels) ? $hubParam : reset($hubLabels));
-$currentBranch = get_branch_by_id_or_code($pdo, $hubParam) ?: get_branch_by_id_or_code($pdo, $v['branch_id'] ?? 1);
-$branchOpHours = $currentBranch['operating_hours'] ?? '8:00 AM – 8:00 PM';
+// Hub & Location resolution (default to the vehicle's actual assigned branch!)
+$assignedBranch = get_branch_by_id_or_code($pdo, (int)($v['branch_id'] ?? 1));
+$hubParam = trim((string)($_GET['hub'] ?? $_GET['pickup_location'] ?? ''));
+if ($hubParam === '' || strtolower($hubParam) === 'all') {
+    $hubParam = $assignedBranch['code'] ?? 'bgc';
+}
+$currentBranch = get_branch_by_id_or_code($pdo, $hubParam) ?: $assignedBranch;
+$pickupLocationDisplay = $currentBranch['name'] ?? ($hubLabels[$hubParam] ?? reset($hubLabels));
 
-// Vehicle specific metadata / defaults matching Image mockup
+// Dynamic office hours & advance reservation policy from system_settings
+$ohCfg = get_office_hours_config($pdo);
+$advCfg = get_advance_policy_config($pdo);
+$branchOpHours = $ohCfg['label'];
+$timeSlots = $ohCfg['slots'];
+$openHourInt = (int)substr($ohCfg['start'], 0, 2);
+$closeHourInt = (int)substr($ohCfg['end'], 0, 2);
+
+// Vehicle specific metadata
 $fleetPlate = !empty($v['plate_number']) ? $v['plate_number'] : ('MNL-FT-' . str_pad($v['id'], 3, '0', STR_PAD_LEFT));
-$categoryClass = strtoupper($v['category_name'] ?? 'PREMIUM SUV CLASS');
+$categoryClass = strtoupper($v['category_name'] ?? 'FLEET CLASS');
 
-// Time parameters (Operating Hours: 08:00 to 20:00)
-$pickupTimeVal = $_GET['pickup_time'] ?? '09:00';
-$returnTimeVal = $_GET['return_time'] ?? '18:00';
+// Date & Time parameters (default to valid slot inside active advance policy window & office hours)
+$rawPickupParam = trim((string)($_GET['pickup_date'] ?? ''));
+$rawReturnParam = trim((string)($_GET['return_date'] ?? ''));
+$pickupTimeVal = trim((string)($_GET['pickup_time'] ?? ''));
+$returnTimeVal = trim((string)($_GET['return_time'] ?? ''));
 
-// Date parameters (default to next valid 48-72 hour advance slot, within 8 AM - 8 PM office hours)
-$pickupDateVal = $_GET['pickup_date'] ?? null;
-$returnDateVal = $_GET['return_date'] ?? null;
+if (str_contains($rawPickupParam, 'T')) {
+    [$pickupDateVal, $extractedPTime] = explode('T', $rawPickupParam, 2);
+    if ($pickupTimeVal === '') $pickupTimeVal = substr($extractedPTime, 0, 5);
+} else {
+    $pickupDateVal = $rawPickupParam;
+}
+if (str_contains($rawReturnParam, 'T')) {
+    [$returnDateVal, $extractedRTime] = explode('T', $rawReturnParam, 2);
+    if ($returnTimeVal === '') $returnTimeVal = substr($extractedRTime, 0, 5);
+} else {
+    $returnDateVal = $rawReturnParam;
+}
 
 if (!$pickupDateVal || !$returnDateVal) {
-    // 48-72 hours advance default (+2 days 09:00 AM)
-    $candPickupTime = strtotime('+52 hours');
-    // Ensure pickup hour is between 08:00 and 20:00
-    $candPickupHour = (int)date('G', $candPickupTime);
-    if ($candPickupHour < 8) {
-        $candPickupTime = strtotime(date('Y-m-d 09:00:00', $candPickupTime));
-    } elseif ($candPickupHour >= 20) {
-        $candPickupTime = strtotime(date('Y-m-d 09:00:00', strtotime('+1 day', $candPickupTime)));
-    }
-    
-    // Check if 48-72 hour window holds
     $now = time();
-    $diffH = ($candPickupTime - $now) / 3600;
-    if ($diffH < 48) $candPickupTime = $now + (49 * 3600);
-    if ($diffH > 72) $candPickupTime = $now + (70 * 3600);
-    
+    $midHours = ($advCfg['min'] + $advCfg['max']) / 2;
+    $candPickupTime = $now + (int)round($midHours * 3600);
     $candPickupHour = (int)date('G', $candPickupTime);
-    if ($candPickupHour < 8 || $candPickupHour >= 20) {
-        $candPickupTime = strtotime(date('Y-m-d 10:00:00', $candPickupTime));
+    if ($candPickupHour < $openHourInt) {
+        $candPickupTime = strtotime(date('Y-m-d ', $candPickupTime) . $ohCfg['start'] . ':00');
+    } elseif ($candPickupHour >= $closeHourInt) {
+        $candPickupTime = strtotime(date('Y-m-d ', strtotime('+1 day', $candPickupTime)) . $ohCfg['start'] . ':00');
+    }
+    $diffH = ($candPickupTime - $now) / 3600;
+    if ($diffH < $advCfg['min']) $candPickupTime = $now + (int)ceil(($advCfg['min'] + 1) * 3600);
+    if ($diffH > $advCfg['max']) $candPickupTime = $now + (int)floor(($advCfg['max'] - 1) * 3600);
+
+    $candPickupHour = (int)date('G', $candPickupTime);
+    if ($candPickupHour < $openHourInt || $candPickupHour > $closeHourInt) {
+        $candPickupTime = strtotime(date('Y-m-d ', $candPickupTime) . $ohCfg['start'] . ':00');
     }
 
     $pickupDateVal = date('Y-m-d', $candPickupTime);
-    $pickupTimeVal = date('H:i', $candPickupTime);
-    
-    // Default return: +3 days at 18:00
-    $candReturnTime = strtotime('+3 days 18:00:00', strtotime($pickupDateVal));
+    $pickupTimeVal = date('H:00', $candPickupTime);
+    if (!isset($timeSlots[$pickupTimeVal])) {
+        $pickupTimeVal = $ohCfg['start'];
+    }
+
+    // Default return: +3 days at closing or 18:00 (clamped to office hours)
+    $candReturnTime = strtotime('+3 days', strtotime($pickupDateVal));
     $returnDateVal = date('Y-m-d', $candReturnTime);
-    $returnTimeVal = '18:00';
+    $returnTimeVal = isset($timeSlots['18:00']) ? '18:00' : $ohCfg['end'];
+} else {
+    if ($pickupTimeVal === '' || !isset($timeSlots[substr($pickupTimeVal, 0, 5)])) {
+        $pickupTimeVal = $ohCfg['start'];
+    } else {
+        $pickupTimeVal = substr($pickupTimeVal, 0, 5);
+    }
+    if ($returnTimeVal === '' || !isset($timeSlots[substr($returnTimeVal, 0, 5)])) {
+        $returnTimeVal = isset($timeSlots['18:00']) ? '18:00' : $ohCfg['end'];
+    } else {
+        $returnTimeVal = substr($returnTimeVal, 0, 5);
+    }
 }
 
 $pickupSql = date('Y-m-d H:i:s', strtotime($pickupDateVal . ' ' . $pickupTimeVal));
@@ -290,25 +323,25 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                 <p><?= e($descP2) ?></p>
             </div>
 
-            <!-- Section: Other Features -->
+            <!-- Section: Vehicle Highlights (Dynamic from DB Specs) -->
             <div class="v-section-head">
-                <h2 class="v-section-title">Other Features</h2>
+                <h2 class="v-section-title">Vehicle Highlights</h2>
             </div>
             <div class="v-features-grid">
                 <div class="v-feature-card">
-                    <div class="v-feature-icon-box"><i class="fa-solid fa-chair"></i></div>
-                    <h3 class="v-feature-title">Leather Executive Seating</h3>
-                    <p class="v-feature-desc">Ventilated perforated leather driver and co-pilot seating with 8-way power adjustment.</p>
+                    <div class="v-feature-icon-box"><i class="fa-solid fa-users"></i></div>
+                    <h3 class="v-feature-title"><?= (int)($v['seating_capacity'] ?: $v['seats']) ?>-Seater <?= e($v['category'] ?: $v['category_name']) ?> Cabin</h3>
+                    <p class="v-feature-desc"><?= e($v['interior_color'] ?: 'Modern Cabin Trim') ?> interior with <?= (int)($v['passenger_doors'] ?? ($v['category'] === 'Sedan' ? 4 : 5)) ?>-door access and full cabin climate control.</p>
                 </div>
                 <div class="v-feature-card">
-                    <div class="v-feature-icon-box"><i class="fa-solid fa-volume-high"></i></div>
-                    <h3 class="v-feature-title">Surround Sound Audio</h3>
-                    <p class="v-feature-desc">9-speaker JBL Premium Acoustic System with high-fidelity subwoofer for long road trips.</p>
+                    <div class="v-feature-icon-box"><i class="fa-solid fa-gas-pump"></i></div>
+                    <h3 class="v-feature-title"><?= e($v['fuel_type']) ?> &middot; <?= e($v['transmission']) ?></h3>
+                    <p class="v-feature-desc">Rated at <?= e($v['fuel_consumption'] ?: '14.5 km/L') ?> fuel efficiency with <?= e($v['engine_specs'] ?: ($v['specs_text'] ?: 'factory-maintained powertrain')) ?>.</p>
                 </div>
                 <div class="v-feature-card">
-                    <div class="v-feature-icon-box"><i class="fa-solid fa-mountain"></i></div>
-                    <h3 class="v-feature-title">All-Terrain 4WD Drive Modes</h3>
-                    <p class="v-feature-desc">Dial-switch 2H, 4H, and 4L drivetrain with Auto Limited-Slip Differential and Downhill Assist.</p>
+                    <div class="v-feature-icon-box"><i class="fa-solid fa-location-dot"></i></div>
+                    <h3 class="v-feature-title"><?= e($assignedBranch['city'] ?? 'Metro Manila') ?> Fleet Hub Ready</h3>
+                    <p class="v-feature-desc">Assigned to <?= e($assignedBranch['name'] ?? 'DriveSphere Central Hub') ?> (<?= e($branchOpHours) ?>) with <?= number_format((int)($v['odometer'] ?? 0)) ?> km verified odometer.</p>
                 </div>
             </div>
 
@@ -506,33 +539,22 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <span class="merged-days-badge" id="daysBadge"><?= $days ?> Day<?= $days > 1 ? 's' : '' ?> Rental</span>
                     </div>
 
-                    <!-- Policy & Operating Hours Notice Banner (Phase 2 & 3) -->
+                    <!-- Policy & Operating Hours Notice Banner (Dynamic from system_settings) -->
                     <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; line-height: 1.5; color: #1e40af;">
                         <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 2px;">
-                            <i class="fa-solid fa-clock"></i> Official Office Hours: 8:00 AM – 8:00 PM (PST)
+                            <i class="fa-solid fa-clock"></i> Official Office Hours: <?= e($branchOpHours) ?> (PST)
                         </div>
                         <div>
-                            <strong>Advance Booking Policy:</strong> Reservations must be made 48 to 72 hours before the scheduled pickup time. (Same-day pickup and return durations supported).
+                            <strong>Advance Booking Policy:</strong> Reservations must be made <?= e($advCfg['min']) ?> to <?= e($advCfg['max']) ?> hours before the scheduled pickup time. (Same-day pickup and return durations supported).
                         </div>
                     </div>
 
                     <!-- Date & Time Grid -->
-                    <?php
-                    $timeSlots = [
-                        '08:00' => '08:00 AM', '08:30' => '08:30 AM', '09:00' => '09:00 AM', '09:30' => '09:30 AM',
-                        '10:00' => '10:00 AM', '10:30' => '10:30 AM', '11:00' => '11:00 AM', '11:30' => '11:30 AM',
-                        '12:00' => '12:00 PM', '12:30' => '12:30 PM', '13:00' => '01:00 PM', '13:30' => '01:30 PM',
-                        '14:00' => '02:00 PM', '14:30' => '02:30 PM', '15:00' => '03:00 PM', '15:30' => '03:30 PM',
-                        '16:00' => '04:00 PM', '16:30' => '04:30 PM', '17:00' => '05:00 PM', '17:30' => '05:30 PM',
-                        '18:00' => '06:00 PM', '18:30' => '06:30 PM', '19:00' => '07:00 PM', '19:30' => '07:30 PM',
-                        '20:00' => '08:00 PM'
-                    ];
-                    ?>
                     <div class="merged-dates-grid">
                         <div class="merged-date-cell">
                             <div class="merged-date-meta">
                                 <span class="date-lbl">Pick-up Date</span>
-                                <span class="time-lbl"><i class="fa-solid fa-business-time"></i> 8 AM – 8 PM</span>
+                                <span class="time-lbl"><i class="fa-solid fa-business-time"></i> <?= e($branchOpHours) ?></span>
                             </div>
                             <div class="merged-date-input-wrap" style="margin-bottom: 6px;">
                                 <input type="date" name="pickup_date" id="pickupDateInput" value="<?= e($pickupDateVal) ?>" required min="<?= date('Y-m-d') ?>">
@@ -551,7 +573,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <div class="merged-date-cell">
                             <div class="merged-date-meta">
                                 <span class="date-lbl">Return Date</span>
-                                <span class="time-lbl"><i class="fa-solid fa-business-time"></i> 8 AM – 8 PM</span>
+                                <span class="time-lbl"><i class="fa-solid fa-business-time"></i> <?= e($branchOpHours) ?></span>
                             </div>
                             <div class="merged-date-input-wrap" style="margin-bottom: 6px;">
                                 <input type="date" name="return_date" id="returnDateInput" value="<?= e($returnDateVal) ?>" required min="<?= date('Y-m-d') ?>">
@@ -568,13 +590,13 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         </div>
                     </div>
 
-                    <!-- Hub / Branch Selection with Distance & Travel Time Estimate (Phase 4) -->
+                    <!-- Hub / Branch Selection -->
                     <div class="merged-hub-row">
                         <i class="fa-solid fa-location-dot" style="color: #0284c7;"></i>
                         <select name="pickup_location" id="pickupLocationSelect" class="merged-hub-select" required>
                             <?php foreach ($allBranches as $b): ?>
-                                <option value="<?= e($b['name']) ?>" data-code="<?= e($b['code']) ?>" data-hours="<?= e($b['operating_hours']) ?>" data-city="<?= e($b['city']) ?>" <?= ($pickupLocationDisplay === $b['name'] || $hubParam === $b['code']) ? 'selected' : '' ?>>
-                                    <?= e($b['name']) ?> (<?= e($b['city']) ?>) &bull; <?= e($b['operating_hours']) ?>
+                                <option value="<?= e($b['name']) ?>" data-code="<?= e($b['code']) ?>" data-hours="<?= e($branchOpHours) ?>" data-city="<?= e($b['city']) ?>" <?= ($pickupLocationDisplay === $b['name'] || $hubParam === $b['code']) ? 'selected' : '' ?>>
+                                    <?= e($b['name']) ?> (<?= e($b['city']) ?>) &bull; <?= e($branchOpHours) ?>
                                 </option>
                             <?php endforeach; ?>
                         </select>
@@ -584,7 +606,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <!-- Travel Time & Distance Validation Hint -->
                     <div id="travelTimeBox" style="background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 6px; padding: 7px 10px; font-size: 11px; color: #475569; display: flex; align-items: center; gap: 8px;">
                         <i class="fa-solid fa-route" style="color: #0284c7;"></i>
-                        <span><strong>Estimated Travel:</strong> <span id="travelTimeEstimate">~25–40 mins</span> via city arterial roads. Ensure you arrive within operating hours (8 AM – 8 PM).</span>
+                        <span><strong>Estimated Travel:</strong> <span id="travelTimeEstimate">~25–40 mins</span> via city arterial roads. Ensure you arrive within operating hours (<?= e($branchOpHours) ?>).</span>
                     </div>
                 </div>
 
@@ -612,18 +634,27 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <span class="merged-curr-tag">Philippine Peso (PHP)</span>
                     </div>
 
-                    <!-- Line 1: Base Rental -->
+                    <!-- Line 1: Base Rental (VATable Sales) -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
-                            <div class="merged-item-title">Base Rental Charge</div>
+                            <div class="merged-item-title">Base Rental Charge (VATable Sales)</div>
                             <div class="merged-item-sub">
-                                <span id="itemDays"><?= $days ?></span> Days &times; ₱<?= number_format($dailyRate, 2) ?> / day
+                                <span id="itemDays"><?= $days ?></span> Days &times; ₱<?= number_format($dailyRate, 2) ?> / day (VAT-inclusive rate, excl. 12% VAT)
                             </div>
                         </div>
                         <div class="merged-item-val" id="itemBaseSubtotal">₱<?= number_format($subtotal, 2) ?></div>
                     </div>
 
-                    <!-- Line 2: Late on Deadline Return -->
+                    <!-- Line 2: Mandatory Government VAT (12% included in rate) -->
+                    <div class="merged-item-row">
+                        <div class="merged-item-left">
+                            <div class="merged-item-title">Mandatory Government VAT (12%)</div>
+                            <div class="merged-item-sub">Extracted from VAT-inclusive rental rate &middot; Official BIR e-receipt issued</div>
+                        </div>
+                        <div class="merged-item-val" id="itemVatAmount">₱<?= number_format($pricing['vat'], 2) ?></div>
+                    </div>
+
+                    <!-- Line 3: Late on Deadline Return -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
                             <div class="merged-item-title">
@@ -635,32 +666,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <div class="merged-item-val" id="itemLateRate">+₱<?= number_format($lateFeeRate, 2) ?> / day</div>
                     </div>
 
-                    <!-- Line 3: Comprehensive Insurance -->
-                    <div class="merged-item-row">
-                        <div class="merged-item-left">
-                            <div class="merged-item-title">
-                                Standard Comprehensive Insurance
-                                <i class="fa-solid fa-circle-check" style="color: #0284c7; font-size: 13px;"></i>
-                            </div>
-                            <div class="merged-item-sub">Zero Deductible collision protection &amp; third-party liability</div>
-                        </div>
-                        <div class="merged-item-val">
-                            <span class="req-included-badge">INCLUDED</span> ₱0.00
-                        </div>
-                    </div>
-
-                    <!-- Line 4: Mandatory Government VAT -->
-                    <div class="merged-item-row">
-                        <div class="merged-item-left">
-                            <div class="merged-item-title">Mandatory Government VAT (12%)</div>
-                            <div class="merged-item-sub">Official Bureau of Internal Revenue e-receipt issued</div>
-                        </div>
-                        <div class="merged-item-val">
-                            <span class="req-included-badge">INCLUDED</span>
-                        </div>
-                    </div>
-
-                    <!-- Line 5: Security Deposit -->
+                    <!-- Line 4: Security Deposit -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
                             <div class="merged-item-title">
@@ -886,14 +892,16 @@ document.addEventListener('DOMContentLoaded', function() {
         let diffSecs = (rDate - pDate) / 1000;
         let diffDays = Math.max(1, Math.ceil(diffSecs / 86400));
 
-        const subtotal = diffDays * dailyRate;
-        const vat = subtotal * 0.12;
-        const total = subtotal + vat;
+        const total = Math.round(diffDays * dailyRate * 100) / 100;
+        const subtotal = Math.round((total / 1.12) * 100) / 100;
+        const vat = Math.round((total - subtotal) * 100) / 100;
         const lateRate = dailyRate * 0.10;
 
         if (daysBadge) daysBadge.textContent = diffDays + ' Day' + (diffDays > 1 ? 's' : '') + ' Rental';
         if (itemDays) itemDays.textContent = diffDays;
         if (itemBaseSubtotal) itemBaseSubtotal.textContent = '₱' + subtotal.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        const itemVatEl = document.getElementById('itemVatAmount');
+        if (itemVatEl) itemVatEl.textContent = '₱' + vat.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
         if (itemLateRate) itemLateRate.textContent = '+₱' + lateRate.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' / day';
         if (netTotalVal) netTotalVal.textContent = '₱' + total.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 
@@ -902,7 +910,7 @@ document.addEventListener('DOMContentLoaded', function() {
             availBox.className = 'avail-status-box';
             if (availIcon) availIcon.className = 'fa-solid fa-circle-notch fa-spin';
             if (availTitle) availTitle.textContent = 'Verifying operating hours & availability...';
-            if (availDesc) availDesc.textContent = 'Validating 8 AM–8 PM office hours and 48–72h advance policy...';
+            if (availDesc) availDesc.textContent = <?= json_encode('Validating ' . $branchOpHours . ' office hours and ' . $advCfg['min'] . '–' . $advCfg['max'] . 'h advance policy...') ?>;
         }
 
         const url = '<?= BASE_URL ?>actions/check_availability.php?vehicle_id=' + vehicleId +

@@ -55,33 +55,6 @@ function normalize_ph_mobile($phone) {
     return null;
 }
 
-function ensure_phone_otps_schema($pdo) {
-    static $checked = false;
-    if ($checked) return true;
-    $checked = true;
-    try {
-        $pdo->exec("
-            CREATE TABLE IF NOT EXISTS `phone_otps` (
-              `id` INT AUTO_INCREMENT PRIMARY KEY,
-              `user_id` INT NOT NULL,
-              `phone` VARCHAR(20) NOT NULL,
-              `otp_hash` VARCHAR(64) NOT NULL,
-              `attempts` INT NOT NULL DEFAULT 0,
-              `max_attempts` INT NOT NULL DEFAULT 5,
-              `expires_at` DATETIME NOT NULL,
-              `created_at` DATETIME NOT NULL,
-              `verified_at` DATETIME DEFAULT NULL,
-              INDEX `idx_phone_otps_user` (`user_id`, `created_at`),
-              INDEX `idx_phone_otps_expires` (`expires_at`)
-            ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
-        ");
-        return true;
-    } catch (PDOException $e) {
-        error_log('DriveSphere Phone OTPs Schema Error: ' . $e->getMessage());
-        return false;
-    }
-}
-
 /* ---------- flash messages ---------- */
 function flash_set($type, $message) {
     $_SESSION['flash'] = ['type' => $type, 'msg' => $message];
@@ -90,7 +63,13 @@ function flash_show() {
     if (!empty($_SESSION['flash'])) {
         $f = $_SESSION['flash'];
         unset($_SESSION['flash']);
-        $class = $f['type'] === 'success' ? 'flash-success' : 'flash-error';
+        $typeMap = [
+            'success' => 'flash-success',
+            'info'    => 'flash-info',
+            'warning' => 'flash-warning',
+            'error'   => 'flash-error',
+        ];
+        $class = $typeMap[$f['type'] ?? ''] ?? 'flash-error';
         echo '<div class="flash ' . $class . '">' . e($f['msg']) . '</div>';
     }
 }
@@ -495,9 +474,10 @@ function rental_days($pickup, $return) {
     return max(1, (int)ceil($seconds / 86400));
 }
 function calc_price($dailyRate, $days) {
-    $base = round($dailyRate * $days, 2);
-    $vat  = round($base * VAT_RATE, 2);
-    return ['days' => $days, 'base' => $base, 'vat' => $vat, 'total' => $base + $vat, 'deposit' => SECURITY_DEPOSIT];
+    $total = round($dailyRate * $days, 2);
+    $base  = round($total / (1 + VAT_RATE), 2);
+    $vat   = round($total - $base, 2);
+    return ['days' => $days, 'base' => $base, 'vat' => $vat, 'total' => $total, 'deposit' => SECURITY_DEPOSIT];
 }
 
 /* ---------- vehicle image resolver ---------- */
@@ -512,8 +492,8 @@ function vehicle_image_url($pathOrUrl) {
 }
 
 /* ---------- availability ---------- */
-// A vehicle is free when it is not in maintenance and no approved
-// (reserved / en_route) rental overlaps the requested dates.
+// A vehicle is free when it is not in maintenance, is posted, and no active
+// (pending / reserved / en_route) rental overlaps the requested dates.
 function vehicle_is_available($pdo, $vehicleId, $pickup, $return, $ignoreReservationId = 0) {
     $v = $pdo->prepare("SELECT status, is_posted FROM vehicles WHERE id = ?");
     $v->execute([$vehicleId]);
@@ -522,7 +502,7 @@ function vehicle_is_available($pdo, $vehicleId, $pickup, $return, $ignoreReserva
         return false;
     }
     $q = $pdo->prepare("SELECT COUNT(*) FROM reservations
-        WHERE vehicle_id = ? AND id <> ? AND status IN ('reserved','en_route')
+        WHERE vehicle_id = ? AND id <> ? AND status IN ('pending','reserved','en_route')
         AND pickup_date < ? AND return_date > ?");
     $q->execute([$vehicleId, $ignoreReservationId, $return, $pickup]);
     return $q->fetchColumn() == 0;
@@ -579,6 +559,47 @@ function get_branch_by_id_or_code($pdo, $idOrCode) {
     }
 }
 
+function get_office_hours_config($pdo) {
+    $start = substr(trim((string)get_system_setting($pdo, 'office_hours_start', '08:00')), 0, 5);
+    $end   = substr(trim((string)get_system_setting($pdo, 'office_hours_end', '20:00')), 0, 5);
+    if (!preg_match('/^\d{2}:\d{2}$/', $start)) $start = '08:00';
+    if (!preg_match('/^\d{2}:\d{2}$/', $end))   $end   = '20:00';
+    $startTs = strtotime('2000-01-01 ' . $start . ':00');
+    $endTs   = strtotime('2000-01-01 ' . $end . ':00');
+    if (!$startTs || !$endTs || $endTs <= $startTs) {
+        $start = '08:00';
+        $end = '20:00';
+        $startTs = strtotime('2000-01-01 08:00:00');
+        $endTs   = strtotime('2000-01-01 20:00:00');
+    }
+    $slots = [];
+    for ($t = $startTs; $t <= $endTs; $t += 1800) {
+        $slots[date('H:i', $t)] = date('h:i A', $t);
+    }
+    $endKey = date('H:i', $endTs);
+    if (!isset($slots[$endKey])) {
+        $slots[$endKey] = date('h:i A', $endTs);
+    }
+    return [
+        'start'      => $start,
+        'end'        => $end,
+        'start_sql'  => $start . ':00',
+        'end_sql'    => $end . ':00',
+        'label'      => date('g:i A', $startTs) . ' – ' . date('g:i A', $endTs),
+        'slots'      => $slots,
+    ];
+}
+
+function get_advance_policy_config($pdo) {
+    $min  = (float)get_system_setting($pdo, 'advance_min_hours', 24);
+    $max  = (float)get_system_setting($pdo, 'advance_max_hours', 48);
+    $lead = (float)get_system_setting($pdo, 'lead_time_min_hours', 1);
+    if ($max < $min) {
+        $max = $min + 24;
+    }
+    return ['min' => $min, 'max' => $max, 'lead' => $lead];
+}
+
 /* ---------- office hours & advance reservation policy validation ---------- */
 function validate_booking_schedule($pdo, $pickupDateTime, $returnDateTime, $branchIdOrCode = null) {
     $now = time();
@@ -593,16 +614,16 @@ function validate_booking_schedule($pdo, $pickupDateTime, $returnDateTime, $bran
         return ['valid' => false, 'error' => 'Return date and time must be after the pick-up date and time.'];
     }
 
-    // 1. Past date & time validation (Phase 2A)
+    // 1. Past date & time validation
     if ($pickupTime < $now) {
         return ['valid' => false, 'error' => 'Pick-up date and time cannot be in the past.'];
     }
 
-    // 2. Branch operating hours (Phase 2A - 8:00 AM to 8:00 PM PST)
-    $branch = $branchIdOrCode ? get_branch_by_id_or_code($pdo, $branchIdOrCode) : null;
-    $openStr = $branch ? $branch['opening_time'] : (get_system_setting($pdo, 'office_hours_start', '08:00') . ':00');
-    $closeStr = $branch ? $branch['closing_time'] : (get_system_setting($pdo, 'office_hours_end', '20:00') . ':00');
-    $opHoursLabel = $branch ? $branch['operating_hours'] : '8:00 AM – 8:00 PM';
+    // 2. Official office operating hours from system_settings
+    $oh = get_office_hours_config($pdo);
+    $openStr = $oh['start_sql'];
+    $closeStr = $oh['end_sql'];
+    $opHoursLabel = $oh['label'];
 
     $pickupTimeOfDay = date('H:i:s', $pickupTime);
     $returnTimeOfDay = date('H:i:s', $returnTime);
@@ -614,23 +635,24 @@ function validate_booking_schedule($pdo, $pickupDateTime, $returnDateTime, $bran
         return ['valid' => false, 'error' => "Return time must be within official operating hours ($opHoursLabel)."];
     }
 
-    // 3. Minimum one-hour lead time before pickup (Phase 2B)
-    $leadMinHours = (float)get_system_setting($pdo, 'lead_time_min_hours', 1);
+    // 3. Minimum lead time before pickup
+    $policy = get_advance_policy_config($pdo);
+    $leadMinHours = $policy['lead'];
     $diffFromNowSeconds = $pickupTime - $now;
     if ($diffFromNowSeconds < ($leadMinHours * 3600)) {
         return ['valid' => false, 'error' => 'Please select a pickup time at least one hour from now.'];
     }
 
-    // 4. Confirmed 48–72-Hour Advance Reservation Policy (Phase 3)
-    $advMinHours = (float)get_system_setting($pdo, 'advance_min_hours', 48);
-    $advMaxHours = (float)get_system_setting($pdo, 'advance_max_hours', 72);
+    // 4. Advance Reservation Policy (24–48 hours by default, configurable in Admin Settings)
+    $advMinHours = $policy['min'];
+    $advMaxHours = $policy['max'];
     $diffHours = $diffFromNowSeconds / 3600;
 
     if ($diffHours < $advMinHours || $diffHours > $advMaxHours) {
         $leadStr = round($diffHours, 1);
         return [
             'valid' => false,
-            'error' => "Advance Booking Notice: Reservations must be made $advMinHours to $advMaxHours hours before the scheduled pickup time. (Selected pickup is $leadStr hours from right now). Note: Same-day rental durations (e.g. 8 AM to 6 PM) are fully supported when booked at least {$advMinHours} hours in advance."
+            'error' => "Advance Booking Notice: Reservations must be made {$advMinHours} to {$advMaxHours} hours before the scheduled pickup time. (Selected pickup is {$leadStr} hours from right now). Same-day rental durations are supported when booked within the advance window."
         ];
     }
 

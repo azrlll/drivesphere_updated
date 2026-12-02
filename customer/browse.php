@@ -13,7 +13,16 @@ $filterSeats = (int)($_GET['seats'] ?? 0);
 $filterMinPrice = (int)($_GET['min_price'] ?? 0);
 $filterMaxPrice = (int)($_GET['max_price'] ?? 0);
 $filterBrand = $_GET['brand'] ?? 'all';
-$userOrigin = $_GET['origin'] ?? 'makati';
+$originLabels = [
+    'makati'      => 'Makati',
+    'bgc'         => 'BGC (Taguig)',
+    'quezon_city' => 'Quezon City',
+    'pasay'       => 'Pasay (NAIA)',
+    'pampanga'    => 'Pampanga (Clark)',
+    'cebu'        => 'Cebu City',
+    'davao'       => 'Davao City',
+];
+$userOrigin = isset($originLabels[$_GET['origin'] ?? '']) ? $_GET['origin'] : 'makati';
 
 $activeFilters = 0;
 if ($filterBranch > 0) $activeFilters++;
@@ -21,7 +30,9 @@ if ($filterType !== 'all') $activeFilters++;
 if ($filterTrans !== 'all') $activeFilters++;
 if ($filterSeats > 0) $activeFilters++;
 if ($filterBrand !== 'all') $activeFilters++;
-if ($filterMinPrice > 0 || $filterMaxPrice > 0) $activeFilters++;
+if (($filterMinPrice > 1000) || ($filterMaxPrice > 0 && $filterMaxPrice < 10000)) $activeFilters++;
+
+$totalPostedFleet = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE status = 'available' AND is_posted = 1")->fetchColumn();
 
 // Standard manual travel-time and distance table between origins and Philippine hub branches (Phase 4)
 $travelEstimates = [
@@ -90,8 +101,8 @@ $travelEstimates = [
     ]
 ];
 
-// Build filter conditions
-$where = ["v.status = 'available'"];
+// Build filter conditions (only posted available vehicles)
+$where = ["v.status = 'available'", "v.is_posted = 1"];
 $params = [];
 
 if ($filterBranch > 0) {
@@ -121,7 +132,7 @@ if ($filterMinPrice > 0) {
     $where[] = "v.daily_rate >= :fmin";
     $params['fmin'] = $filterMinPrice;
 }
-if ($filterMaxPrice > 0) {
+if ($filterMaxPrice > 0 && $filterMaxPrice < 10000) {
     $where[] = "v.daily_rate <= :fmax";
     $params['fmax'] = $filterMaxPrice;
 }
@@ -227,8 +238,15 @@ foreach ($dbFeatured as $row) {
 }
 ?>
 
-<!-- Floating Search & Filter Bar (Matching User Image) -->
+<!-- Floating Search & Filter Bar -->
 <form method="get" action="browse.php" class="browse-search-bar" id="browseSearchForm" style="display:flex; align-items:center; gap:10px;">
+    <?php if ($filterType !== 'all'): ?><input type="hidden" name="type" value="<?= e($filterType) ?>"><?php endif; ?>
+    <?php if ($filterTrans !== 'all'): ?><input type="hidden" name="transmission" value="<?= e($filterTrans) ?>"><?php endif; ?>
+    <?php if ($filterBrand !== 'all'): ?><input type="hidden" name="brand" value="<?= e($filterBrand) ?>"><?php endif; ?>
+    <?php if ($filterMinPrice > 0): ?><input type="hidden" name="min_price" value="<?= (int)$filterMinPrice ?>"><?php endif; ?>
+    <?php if ($filterMaxPrice > 0): ?><input type="hidden" name="max_price" value="<?= (int)$filterMaxPrice ?>"><?php endif; ?>
+    <?php if ($userOrigin !== 'makati'): ?><input type="hidden" name="origin" value="<?= e($userOrigin) ?>"><?php endif; ?>
+
     <div class="search-input-wrap" style="flex:1;">
         <i class="fa-solid fa-magnifying-glass" style="color: #94a3b8;"></i>
         <input type="text" name="q" id="browseSearchInput" value="<?= e($q) ?>" placeholder="Search by model, brand, or hub location..." autocomplete="off">
@@ -237,7 +255,7 @@ foreach ($dbFeatured as $row) {
     <!-- Quick Hub Selector -->
     <div style="position:relative; display:flex; align-items:center;">
         <select name="branch" onchange="this.form.submit()" style="padding:10px 14px; font-size:13px; font-weight:600; color:#0f172a; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; outline:none; cursor:pointer;">
-            <option value="all" <?= $filterBranch === 0 ? 'selected' : '' ?>>All Hubs (7 Locations)</option>
+            <option value="all" <?= $filterBranch === 0 ? 'selected' : '' ?>>All Hubs (<?= count($allBranches) ?> Locations)</option>
             <?php foreach ($allBranches as $b): ?>
                 <option value="<?= $b['id'] ?>" <?= $filterBranch == $b['id'] ? 'selected' : '' ?>>
                     📍 <?= e($b['name']) ?>
@@ -257,20 +275,30 @@ foreach ($dbFeatured as $row) {
     </button>
 </form>
 
-<!-- Section Header (Matches Image 1) -->
+<!-- Section Header -->
 <div class="dash-fleet-header" style="margin-top:20px;">
     <div>
         <span class="avail-inv-tag"><span class="inv-dot"></span> AVAILABLE INVENTORY</span>
         <h1 class="dash-fleet-title">Featured Rental Cars</h1>
         <p class="dash-fleet-sub">Choose from our most requested well-maintained models, meticulously detailed and road-ready.</p>
     </div>
-    <div style="display: flex; align-items: center; gap: 14px;">
-        <div style="font-size:12px; color:#64748b; background:#f1f5f9; padding:6px 12px; border-radius:8px; display:flex; align-items:center; gap:6px;">
+    <div style="display: flex; align-items: center; gap: 14px; flex-wrap: wrap;">
+        <form method="get" action="browse.php" style="margin:0; font-size:12px; color:#64748b; background:#f1f5f9; padding:5px 12px; border-radius:8px; display:flex; align-items:center; gap:6px;">
+            <?php if ($q !== ''): ?><input type="hidden" name="q" value="<?= e($q) ?>"><?php endif; ?>
+            <?php if ($filterBranch > 0): ?><input type="hidden" name="branch" value="<?= (int)$filterBranch ?>"><?php endif; ?>
+            <?php if ($filterType !== 'all'): ?><input type="hidden" name="type" value="<?= e($filterType) ?>"><?php endif; ?>
+            <?php if ($filterTrans !== 'all'): ?><input type="hidden" name="transmission" value="<?= e($filterTrans) ?>"><?php endif; ?>
+            <?php if ($filterBrand !== 'all'): ?><input type="hidden" name="brand" value="<?= e($filterBrand) ?>"><?php endif; ?>
+            <?php if ($filterMinPrice > 0): ?><input type="hidden" name="min_price" value="<?= (int)$filterMinPrice ?>"><?php endif; ?>
+            <?php if ($filterMaxPrice > 0): ?><input type="hidden" name="max_price" value="<?= (int)$filterMaxPrice ?>"><?php endif; ?>
             <i class="fa-solid fa-street-view" style="color:#0284c7;"></i>
-            <span>Your Location:</span>
-            <strong style="color:#0f172a; text-transform:capitalize;"><?= str_replace('_', ' ', e($userOrigin)) ?></strong>
-            <button type="button" id="filterToggleBtn2" style="background:none; border:none; color:#0284c7; text-decoration:underline; font-size:11px; cursor:pointer;">Change</button>
-        </div>
+            <label for="originSelect" style="margin:0; font-weight:500;">Your Location:</label>
+            <select id="originSelect" name="origin" onchange="this.form.submit()" style="background:#ffffff; border:1px solid #cbd5e1; border-radius:6px; padding:3px 8px; font-size:12px; font-weight:700; color:#0f172a; cursor:pointer; outline:none;">
+                <?php foreach ($originLabels as $oKey => $oLabel): ?>
+                    <option value="<?= e($oKey) ?>" <?= $userOrigin === $oKey ? 'selected' : '' ?>><?= e($oLabel) ?></option>
+                <?php endforeach; ?>
+            </select>
+        </form>
         <a href="<?= $C ?>dashboard.php" class="view-catalog-link">
             View Full Catalog <i class="fa-solid fa-arrow-right"></i>
         </a>
@@ -283,7 +311,7 @@ foreach ($dbFeatured as $row) {
         <div class="no-results-box" style="grid-column: 1 / -1; margin: 20px 0; text-align: center; padding: 48px 24px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px;">
             <i class="fa-solid fa-car-tunnel" style="font-size: 38px; color: #94a3b8; margin-bottom: 14px;"></i>
             <h3 style="font-size: 18px; font-weight: 700; color: #0f172a; margin-bottom: 6px;">No vehicles match your search or branch filters</h3>
-            <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">Try clearing branch or category filters to view our full 53-vehicle fleet.</p>
+            <p style="font-size: 14px; color: #64748b; margin-bottom: 18px;">Try clearing branch or category filters to view our full <?= $totalPostedFleet ?>-vehicle fleet.</p>
             <a href="browse.php" class="btn btn-primary" style="display: inline-block; padding: 9px 18px; border-radius: 6px; background: #0284c7; color: #fff; font-weight: 700; text-decoration: none; margin-right: 8px;">Reset Search</a>
             <a href="dashboard.php" class="btn btn-dark" style="display: inline-block; padding: 9px 18px; border-radius: 6px; background: #0f172a; color: #fff; font-weight: 700; text-decoration: none;">View Full Catalog</a>
         </div>

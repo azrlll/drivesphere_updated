@@ -17,4 +17,8 @@ foreach ($params as $k => $v) {
 $qs = http_build_query($cleanParams);
 $target = 'customer/vehicle.php' . ($qs !== '' ? '?' . $qs : '');
 
+if (is_customer()) {
+    redirect($target);
+}
+
 redirect('login.php?redirect=' . urlencode($target));

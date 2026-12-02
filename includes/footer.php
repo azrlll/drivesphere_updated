@@ -23,7 +23,7 @@
             <h4>LEGAL &amp; COMPLIANCE</h4>
             <ul>
                 <li><a href="<?= BASE_URL ?>policies.php">Privacy Policy</a></li>
-                <li><a href="<?= BASE_URL ?>policies.php#terms">Terms of Rental</a></li>
+                <li><a href="<?= BASE_URL ?>policies.php#article-2">Terms of Rental</a></li>
             </ul>
         </div>
         <div class="footer-col">

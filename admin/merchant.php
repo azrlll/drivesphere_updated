@@ -14,7 +14,11 @@ $st = $pdo->prepare("SELECT MONTH(pickup_date) m, SUM(COALESCE(final_total,total
 $st->execute([$year]);
 $byMonth = $st->fetchAll(PDO::FETCH_KEY_PAIR);
 $max = max(1, $byMonth ? max($byMonth) : 1);
-$years = $pdo->query("SELECT DISTINCT YEAR(pickup_date) y FROM reservations ORDER BY y DESC")->fetchAll(PDO::FETCH_COLUMN) ?: [date('Y')];
+$years = $pdo->query("SELECT DISTINCT YEAR(pickup_date) y FROM reservations ORDER BY y DESC")->fetchAll(PDO::FETCH_COLUMN) ?: [(int)date('Y')];
+if (!in_array($year, array_map('intval', $years), true)) {
+    array_unshift($years, $year);
+    rsort($years);
+}
 
 $recent = $pdo->query("SELECT r.*, v.make, v.model, u.first_name, u.last_name FROM reservations r JOIN vehicles v ON r.vehicle_id=v.id LEFT JOIN users u ON r.user_id=u.id WHERE r.status IN $active ORDER BY r.created_at DESC, r.id DESC LIMIT 8")->fetchAll();
 ?>

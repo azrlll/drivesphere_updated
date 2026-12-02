@@ -2,11 +2,44 @@
 require_once __DIR__ . '/includes/functions.php';
 $pdo = getDBConnection();
 
-// Search parameters
-$pickupInput = $_GET['pickup_date'] ?? date('Y-m-d\T10:00', strtotime('+1 day'));
-$returnInput = $_GET['return_date'] ?? date('Y-m-d\T18:00', strtotime('+4 days'));
-if (strlen($pickupInput) === 10) { $pickupInput .= 'T10:00'; }
-if (strlen($returnInput) === 10) { $returnInput .= 'T18:00'; }
+// Search parameters (defaults follow active 24–48h advance policy & office hours)
+$ohCfg = get_office_hours_config($pdo);
+$advCfg = get_advance_policy_config($pdo);
+$tripWindow = $_GET['trip_window'] ?? '';
+$windowDaysMap = ['1day' => 0, 'weekend' => 2, '3days' => 3, '1week' => 7];
+$defaultDays = $windowDaysMap[$tripWindow] ?? 3;
+
+$nowTs = time();
+$midAdvanceHours = ($advCfg['min'] + $advCfg['max']) / 2;
+$candPickupTs = $nowTs + (int)round($midAdvanceHours * 3600);
+$openHour = (int)substr($ohCfg['start'], 0, 2);
+$closeHour = (int)substr($ohCfg['end'], 0, 2);
+$candHour = (int)date('G', $candPickupTs);
+if ($candHour < $openHour) {
+    $candPickupTs = strtotime(date('Y-m-d ', $candPickupTs) . $ohCfg['start'] . ':00');
+} elseif ($candHour >= $closeHour) {
+    $candPickupTs = strtotime(date('Y-m-d ', strtotime('+1 day', $candPickupTs)) . $ohCfg['start'] . ':00');
+}
+// Clamp inside advance window if snapping pushed it outside
+if (($candPickupTs - $nowTs) / 3600 < $advCfg['min']) {
+    $candPickupTs = $nowTs + (int)ceil(($advCfg['min'] + 1) * 3600);
+} elseif (($candPickupTs - $nowTs) / 3600 > $advCfg['max']) {
+    $candPickupTs = $nowTs + (int)floor(($advCfg['max'] - 1) * 3600);
+}
+$defaultPickupInput = date('Y-m-d\TH:00', $candPickupTs);
+if ($defaultDays === 0) {
+    $defaultReturnInput = date('Y-m-d\T', $candPickupTs) . $ohCfg['end'];
+    if (strtotime($defaultReturnInput) <= strtotime($defaultPickupInput)) {
+        $defaultReturnInput = date('Y-m-d\T', strtotime('+1 day', $candPickupTs)) . $ohCfg['end'];
+    }
+} else {
+    $defaultReturnInput = date('Y-m-d\T', strtotime('+' . $defaultDays . ' days', $candPickupTs)) . $ohCfg['end'];
+}
+
+$pickupInput = $_GET['pickup_date'] ?? $defaultPickupInput;
+$returnInput = $_GET['return_date'] ?? $defaultReturnInput;
+if (strlen($pickupInput) === 10) { $pickupInput .= 'T' . $ohCfg['start']; }
+if (strlen($returnInput) === 10) { $returnInput .= 'T' . $ohCfg['end']; }
 $pickupSql = date('Y-m-d H:i:s', strtotime($pickupInput));
 $returnSql = date('Y-m-d H:i:s', strtotime($returnInput));
 $q = trim($_GET['q'] ?? '');
@@ -17,9 +50,10 @@ $maxPrice = isset($_GET['max_price']) ? (float)$_GET['max_price'] : (isset($_GET
 if ($maxPrice <= 0) { $maxPrice = 8500.0; }
 
 $pickupLocation = $_GET['pickup_location'] ?? 'all';
-$withDriver = !empty($_GET['with_driver']);
-$airportFast = !empty($_GET['airport_fast']);
 $viewMode = ($_GET['view'] ?? 'list') === 'grid' ? 'grid' : 'list';
+
+$selectedBranchRow = ($pickupLocation !== 'all' && $pickupLocation !== '') ? get_branch_by_id_or_code($pdo, $pickupLocation) : null;
+$hubTagLabel = $selectedBranchRow ? ($selectedBranchRow['name'] . ' (' . $selectedBranchRow['city'] . ')') : 'All Philippine Hubs';
 
 $days = rental_days($pickupSql, $returnSql);
 
@@ -62,17 +96,26 @@ $shown = array_filter($vehicles, function ($v) use ($q, $cat, $pickupLocation, $
     return true;
 });
 
-// Category counts
-$totalCount = count($vehicles);
-$freeCount = count(array_filter($vehicles, fn($v) => $v['free']));
-$suvCount = count(array_filter($vehicles, fn($v) => $v['category_slug'] === 'suv'));
-$sedanCount = count(array_filter($vehicles, fn($v) => $v['category_slug'] === 'sedan'));
-$vanCount = count(array_filter($vehicles, fn($v) => $v['category_slug'] === 'van'));
-$mpvCount = count(array_filter($vehicles, fn($v) => $v['category_slug'] === 'mpv'));
-$hatchCount = count(array_filter($vehicles, fn($v) => $v['category_slug'] === 'hatchback'));
-$pickupCount = count(array_filter($vehicles, fn($v) => $v['category_slug'] === 'pickup'));
+// Category counts (scoped to current hub & budget filter so pill counts match results)
+$preCatShown = array_filter($vehicles, function ($v) use ($q, $pickupLocation, $maxPrice) {
+    if ($pickupLocation !== 'all' && $pickupLocation !== '' && strtolower($v['branch_code'] ?? '') !== strtolower($pickupLocation) && (string)($v['branch_id'] ?? '') !== (string)$pickupLocation) return false;
+    if ($maxPrice < 8500 && (float)$v['daily_rate'] > $maxPrice) return false;
+    if ($q !== '') {
+        $haystack = strtolower(($v['brand'] ?: $v['make']) . ' ' . $v['model'] . ' ' . $v['category'] . ' ' . $v['plate_number'] . ' ' . $v['description'] . ' ' . ($v['branch_name'] ?? '') . ' ' . ($v['branch_city'] ?? ''));
+        if (!str_contains($haystack, strtolower($q))) return false;
+    }
+    return true;
+});
+$totalCount = count($preCatShown);
+$freeCount = count(array_filter($preCatShown, fn($v) => $v['free']));
+$suvCount = count(array_filter($preCatShown, fn($v) => $v['category_slug'] === 'suv'));
+$sedanCount = count(array_filter($preCatShown, fn($v) => $v['category_slug'] === 'sedan'));
+$vanCount = count(array_filter($preCatShown, fn($v) => $v['category_slug'] === 'van'));
+$mpvCount = count(array_filter($preCatShown, fn($v) => $v['category_slug'] === 'mpv'));
+$hatchCount = count(array_filter($preCatShown, fn($v) => $v['category_slug'] === 'hatchback'));
+$pickupCount = count(array_filter($preCatShown, fn($v) => $v['category_slug'] === 'pickup'));
 
-// Pagination calculation (6 vehicles per page per prompt specification)
+// Pagination calculation (6 vehicles per page)
 $totalMatching = count($shown);
 $perPage = 6;
 $totalPages = max(1, (int)ceil($totalMatching / $perPage));
@@ -92,8 +135,6 @@ if ($cat !== 'all') { $baseParams['category'] = $cat; }
 if ($onlyAvailable) { $baseParams['available'] = 1; }
 if ($sort !== 'popular') { $baseParams['sort'] = $sort; }
 if ($maxPrice < 8500) { $baseParams['max_price'] = (int)$maxPrice; }
-if ($withDriver) { $baseParams['with_driver'] = 1; }
-if ($airportFast) { $baseParams['airport_fast'] = 1; }
 if ($viewMode === 'grid') { $baseParams['view'] = 'grid'; }
 
 $baseQuery = http_build_query($baseParams);
@@ -165,9 +206,6 @@ $query = $baseQuery;
                             <label>Daily Budget Range: <span id="budgetLabel">Up to ₱<?= number_format($maxPrice) ?> / day</span></label>
                             <input type="range" class="slider" min="1200" max="8500" step="100" value="<?= (int)$maxPrice ?>" id="budgetRange" name="max_price">
                         </div>
-                        <div class="checkbox-group">
-                            <label><input type="checkbox" name="airport_fast" value="1" <?= $airportFast ? 'checked' : '' ?>> Airport Fast Delivery</label>
-                        </div>
                         <button type="submit" class="btn btn-primary btn-search-submit"><i class="fa-solid fa-magnifying-glass"></i> Search Available Cars</button>
                     </div>
                 </form>
@@ -222,7 +260,7 @@ $query = $baseQuery;
             <div class="inventory-header">
                 <div class="title-group">
                     <h2>Featured Rental Inventory</h2>
-                    <span class="hub-tag">BGC &amp; Metro Manila Hubs</span>
+                    <span class="hub-tag"><?= e($hubTagLabel) ?></span>
                 </div>
                 <div class="results-count"><span class="status-dot-green"></span> Showing <strong><?= count($shown) ?> verified vehicles</strong> matching instant booking</div>
             </div>

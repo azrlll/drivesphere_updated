@@ -1,13 +1,13 @@
 <?php
 $pageTitle = 'Rental Overview'; $nav = 'rentals';
 require_once __DIR__ . '/../includes/admin_header.php';
-$tabs = ['en_route' => 'En Route', 'returned' => 'Returned', 'reserved' => 'Reserved', 'all' => 'All Rentals'];
+$tabs = ['en_route' => 'En Route', 'returned' => 'Returned', 'completed' => 'Completed', 'reserved' => 'Reserved', 'all' => 'All Rentals'];
 $tab = $_GET['tab'] ?? 'en_route'; if (!isset($tabs[$tab])) $tab = 'en_route';
 $cust = (int)($_GET['customer'] ?? 0); $q = trim($_GET['q'] ?? '');
 
 $sql = "SELECT r.*, v.make, v.model, v.plate_number, u.first_name, u.last_name, u.phone AS cust_phone, u.license_number AS cust_license FROM reservations r JOIN vehicles v ON r.vehicle_id=v.id LEFT JOIN users u ON r.user_id=u.id WHERE r.status NOT IN ('pending')";
 $args = [];
-if ($tab === 'all') { /* every non-pending rental */ } elseif ($tab === 'returned') { $sql .= " AND r.status IN ('returned','completed')"; } else { $sql .= " AND r.status = ?"; $args[] = $tab; }
+if ($tab === 'all') { /* every non-pending rental */ } else { $sql .= " AND r.status = ?"; $args[] = $tab; }
 if ($cust) { $sql .= " AND r.user_id = ?"; $args[] = $cust; }
 if ($q !== '') { $sql .= " AND CONCAT(u.first_name,' ',u.last_name,' ',v.make,' ',v.model,' ',v.plate_number,' ',r.reference_code) LIKE ?"; $args[] = "%$q%"; }
 $st = $pdo->prepare($sql . " ORDER BY r.pickup_date DESC"); $st->execute($args); $rows = $st->fetchAll();
@@ -24,7 +24,7 @@ $pendingN = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status='pe
 </div>
 <div class="card" style="margin-top:16px">
   <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
-    <div class="tabs" style="margin:0"><?php foreach ($tabs as $k => $l): ?><a class="<?= $tab === $k ? 'on' : '' ?>" href="?tab=<?= $k ?><?= $cust ? '&customer=' . $cust : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
+    <div class="tabs" style="margin:0"><?php foreach ($tabs as $k => $l): ?><a class="<?= $tab === $k ? 'on' : '' ?>" href="?tab=<?= $k ?><?= $cust ? '&customer=' . $cust : '' ?><?= $q !== '' ? '&q=' . urlencode($q) : '' ?>"><?= $l ?></a><?php endforeach; ?></div>
     <form method="get"><input type="hidden" name="tab" value="<?= e($tab) ?>"><?php if ($cust): ?><input type="hidden" name="customer" value="<?= $cust ?>"><?php endif; ?>
       <input name="q" value="<?= e($q) ?>" placeholder="Search customer, plate, or ref..." style="padding:8px 12px;border:1px solid var(--line);border-radius:10px"> <button class="btn-b btn-sm">Search</button></form>
   </div>

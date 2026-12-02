@@ -34,7 +34,7 @@
       <div class="p-foot-col">
         <h4>GET HELP</h4>
         <a href="<?= BASE_URL ?>admin/help.php">FAQs &amp; Guide</a>
-        <a href="<?= BASE_URL ?>admin/notifications.php">Support Inquiries</a>
+        <a href="<?= BASE_URL ?>admin/notifications.php#inquiriesSection">Support Inquiries</a>
       </div>
     </div>
 
@@ -88,7 +88,7 @@
     var ae = document.activeElement;
     if (ae && /^(INPUT|TEXTAREA|SELECT)$/.test(ae.tagName)) return true;
     if (formDirty && isFormPage) return true;
-    var modals = document.querySelectorAll('#notifDetailsModal, #historyModalBackdrop, #rejectModal, .modal-backdrop.show');
+    var modals = document.querySelectorAll('#notifDetailsModal, #historyModalBackdrop, #rejectModal, #rejectionModal, #rankingsModal, .modal-backdrop.show');
     for (var i = 0; i < modals.length; i++) {
       var st = window.getComputedStyle(modals[i]);
       if (st.display !== 'none' && st.visibility !== 'hidden' && st.opacity !== '0') return true;

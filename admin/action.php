@@ -26,11 +26,16 @@ switch ($op) {
         if (!vehicle_is_available($pdo, $r['vehicle_id'], $r['pickup_date'], $r['return_date'], $r['id'])) {
             flash_set('error', 'Cannot approve: the vehicle is not available for those dates (maintenance or overlapping booking).'); break;
         }
-        $pdo->prepare("UPDATE reservations SET status='reserved', approved_at=NOW() WHERE id=?")->execute([$id]);
+        $isDigitalPay = in_array($r['payment_method'] ?? '', ['GCash', 'Maya', 'Bank Transfer'], true);
+        if ($isDigitalPay) {
+            $pdo->prepare("UPDATE reservations SET status='reserved', payment_status='verified', approved_at=NOW() WHERE id=?")->execute([$id]);
+        } else {
+            $pdo->prepare("UPDATE reservations SET status='reserved', approved_at=NOW() WHERE id=?")->execute([$id]);
+        }
         $vehName = trim(($r['brand'] ?: $r['make']) . ' ' . $r['model']);
         if ($r['user_id']) add_notification($pdo, $r['user_id'], 'customer', 'booking', 'Booking Confirmed — ' . $vehName,
-            'Your rental ' . $r['reference_code'] . ' has been approved by DriveSphere Fleet Command.', 'customer/receipt.php?ref=' . $r['reference_code']);
-        flash_set('success', 'Request ' . $r['reference_code'] . ' approved and reserved.');
+            'Your rental ' . $r['reference_code'] . ' has been approved by DriveSphere Fleet Command.' . ($isDigitalPay ? ' Your ' . $r['payment_method'] . ' payment has been verified.' : ''), 'customer/receipt.php?ref=' . $r['reference_code']);
+        flash_set('success', 'Request ' . $r['reference_code'] . ' approved and reserved' . ($isDigitalPay ? ' (payment auto-verified).' : '.'));
         break;
 
     case 'reject':
@@ -38,7 +43,7 @@ switch ($op) {
         $reason = trim($_POST['reason'] ?? '');
         if (!$r || $r['status'] !== 'pending') { flash_set('error', 'Only pending requests can be rejected.'); break; }
         $finalReason = $reason !== '' ? $reason : 'Vehicle unavailable at the selected location.';
-        $pdo->prepare("UPDATE reservations SET status='rejected', rejection_reason=? WHERE id=?")->execute([$finalReason, $id]);
+        $pdo->prepare("UPDATE reservations SET status='rejected', payment_status='cancelled', rejection_reason=? WHERE id=?")->execute([$finalReason, $id]);
         $vehName = trim(($r['brand'] ?: $r['make']) . ' ' . $r['model']);
         if ($r['user_id']) add_notification($pdo, $r['user_id'], 'customer', 'booking', 'Reservation Declined — ' . $vehName,
             'Your reservation for ' . $vehName . ' (' . $r['reference_code'] . ') has been declined. Reason: ' . $finalReason, 'customer/receipt.php?ref=' . $r['reference_code']);
@@ -48,7 +53,7 @@ switch ($op) {
     case 'dispatch':   // reserved -> en route (vehicle leaves the hub)
         $r = get_res($pdo, $id);
         if (!$r || $r['status'] !== 'reserved') { flash_set('error', 'Only reserved rentals can be dispatched.'); break; }
-        $pdo->prepare("UPDATE reservations SET status='en_route', odometer_out=? WHERE id=?")->execute([$r['odometer'], $id]);
+        $pdo->prepare("UPDATE reservations SET status='en_route', payment_status='verified', odometer_out=? WHERE id=?")->execute([$r['odometer'], $id]);
         $pdo->prepare("UPDATE vehicles SET status='rented' WHERE id=?")->execute([$r['vehicle_id']]);
         if ($r['user_id']) add_notification($pdo, $r['user_id'], 'customer', 'booking', 'Vehicle dispatched', 'Your ' . $r['make'] . ' ' . $r['model'] . ' is ready and on the road. Safe travels!', 'customer/receipt.php?ref=' . $r['reference_code']);
         flash_set('success', 'Vehicle dispatched. Rental is now En Route.');

@@ -46,6 +46,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $pdo->prepare("INSERT INTO users (first_name, last_name, email, password, role) VALUES (?,?,?,?, 'admin')")
                 ->execute([$parts[0], $parts[1] ?? '-', $email, password_hash($password, PASSWORD_DEFAULT)]);
 
+            // Persist entered merchant profile details into merchant_profile
+            $pdo->prepare("INSERT INTO merchant_profile (id, merchant_name, contact_name, email) VALUES (1, ?, ?, ?) ON DUPLICATE KEY UPDATE merchant_name = VALUES(merchant_name), contact_name = VALUES(contact_name), email = VALUES(email)")
+                ->execute([$merchant, $fullName, $email]);
+
             $_SESSION['registered_admin_merchant'] = $merchant;
             $_SESSION['registered_admin_name'] = $fullName;
             $_SESSION['registered_admin_email'] = $email;

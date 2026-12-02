@@ -135,27 +135,58 @@ $pdf->addText(170, 540, date('F j, Y (l) - g:i A', $returnTs), 10, 'F1');
 $pdf->addText(40, 525, "Return Hub Location:", 10, 'F2');
 $pdf->addText(170, 525, $b['return_location'], 10, 'F1');
 
+$ohCfgPdf = get_office_hours_config($pdo);
 $pdf->addText(40, 510, "Total Duration:", 10, 'F2');
-$pdf->addText(170, 510, ((int)$b['days']) . " Day(s) (Office Operating Hours: 8:00 AM - 8:00 PM)", 10, 'F1');
+$pdf->addText(170, 510, ((int)$b['days']) . " Day(s) (Office Operating Hours: " . $ohCfgPdf['label'] . ")", 10, 'F1');
 
-$pdf->addLine(40, 498, 555, 498, 0.5);
+$payMethodPdf = $b['payment_method'] ?: 'Cash on Pickup';
+$payStatusPdf = strtoupper($b['payment_status'] ?: 'pending');
+$payRefPdf = !empty($b['payment_reference']) ? (' | Ref: ' . $b['payment_reference']) : '';
+$pdf->addText(40, 495, "Payment Channel:", 10, 'F2');
+$pdf->addText(170, 495, $payMethodPdf . " (" . $payStatusPdf . ")" . $payRefPdf, 10, 'F1');
+
+$pdf->addLine(40, 483, 555, 483, 0.5);
 
 // Fiscal Breakdown
-$pdf->addText(40, 480, "FISCAL BREAKDOWN & CHARGES (PHP)", 12, 'F2');
+$y = 465;
+$pdf->addText(40, $y, "FISCAL BREAKDOWN & CHARGES (PHP)", 12, 'F2');
+$y -= 20;
 
-$pdf->addText(40, 460, "Base Rental Charge (" . ((int)$b['days']) . " Days @ PHP " . number_format($b['daily_rate'], 2) . "):", 10, 'F1');
-$pdf->addText(450, 460, "PHP " . number_format($b['base_amount'], 2), 10, 'F2');
+$pdf->addText(40, $y, "Base Rental Charge (" . ((int)$b['days']) . " Days @ PHP " . number_format($b['daily_rate'], 2) . "):", 10, 'F1');
+$pdf->addText(450, $y, "PHP " . number_format($b['base_amount'], 2), 10, 'F2');
+$y -= 15;
 
-$pdf->addText(40, 445, "Mandatory Government VAT (12%):", 10, 'F1');
-$pdf->addText(450, 445, "PHP " . number_format($b['vat_amount'], 2), 10, 'F2');
+$pdf->addText(40, $y, "Mandatory Government VAT (12%):", 10, 'F1');
+$pdf->addText(450, $y, "PHP " . number_format($b['vat_amount'], 2), 10, 'F2');
+$y -= 15;
 
-$pdf->addText(40, 430, "Pre-authorized Refundable Security Deposit:", 10, 'F1');
-$pdf->addText(450, 430, "PHP " . number_format($b['deposit_amount'], 2), 10, 'F2');
+$dmgPdf = (float)($b['damage_charge'] ?? 0);
+if ($dmgPdf > 0) {
+    $pdf->addText(40, $y, "Assessed Damage / Repair Charges:", 10, 'F1');
+    $pdf->addText(450, $y, "PHP " . number_format($dmgPdf, 2), 10, 'F2');
+    $y -= 15;
+}
 
-$pdf->addLine(40, 418, 555, 418, 1);
+$discPdf = (float)($b['discount'] ?? 0);
+if ($discPdf > 0) {
+    $pdf->addText(40, $y, "Applied Discount / Rebate:", 10, 'F1');
+    $pdf->addText(450, $y, "-PHP " . number_format($discPdf, 2), 10, 'F2');
+    $y -= 15;
+}
 
-$pdf->addText(40, 400, "TOTAL PAYABLE NET AMOUNT:", 12, 'F2');
-$pdf->addText(440, 400, "PHP " . number_format($b['total_price'], 2), 13, 'F2');
+$pdf->addText(40, $y, "Pre-authorized Refundable Security Deposit:", 10, 'F1');
+$pdf->addText(450, $y, "PHP " . number_format($b['deposit_amount'], 2), 10, 'F2');
+$y -= 12;
+
+$pdf->addLine(40, $y, 555, $y, 1);
+$y -= 18;
+
+$displayTotalPdf = ($b['final_total'] !== null && $b['final_total'] !== '')
+    ? (float)$b['final_total']
+    : max(0, (float)$b['total_price'] + $dmgPdf - $discPdf);
+$totalLblPdf = ($b['status'] === 'completed') ? "FINAL SETTLED AMOUNT:" : "TOTAL PAYABLE NET AMOUNT:";
+$pdf->addText(40, $y, $totalLblPdf, 12, 'F2');
+$pdf->addText(440, $y, "PHP " . number_format($displayTotalPdf, 2), 13, 'F2');
 
 // Footer notes
 $pdf->addLine(40, 380, 555, 380, 0.5);

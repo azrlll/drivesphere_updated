@@ -1,29 +1,31 @@
 <?php
-$pageTitle = 'Official Check-In Record'; 
+$pageTitle = 'Official Check-In Record';
 $nav = '';
 require_once __DIR__ . '/../includes/customer_header.php';
 require_once __DIR__ . '/../includes/customer_booking.php';
 
-$refCode = $_GET['ref'] ?? '';
+$refCode = $_GET['ref'] ?? $_POST['ref'] ?? '';
 $b = load_my_booking($pdo, $refCode);
 
-// Sensible fallbacks so all fields display realistically even on demo or pre-checked reservations
-$returnedAt = !empty($b['returned_at']) ? $b['returned_at'] : (!empty($b['return_date']) ? $b['return_date'] : date('Y-m-d 16:30:00'));
-$pickupAt   = !empty($b['pickup_date']) ? $b['pickup_date'] : date('Y-m-d 09:00:00', strtotime('-3 days', strtotime($returnedAt)));
+// Handle POST: Customer confirms return record -> save timestamp in DB & redirect to final charges
+if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($_POST['confirm_return'])) {
+    csrf_check('customer/return_record.php?ref=' . urlencode($b['reference_code']));
+    $pdo->prepare("UPDATE reservations SET customer_return_confirmed_at = NOW() WHERE id = ? AND user_id = ?")
+        ->execute([(int)$b['id'], customer_user_id()]);
+    flash_set('success', 'Return record confirmed! Proceeding to your damage overview and final charges.');
+    redirect('customer/charges.php?ref=' . urlencode($b['reference_code']));
+}
 
-$days = max(1, (int)($b['days'] ?: round((strtotime($returnedAt) - strtotime($pickupAt)) / 86400)));
+$returnedAt = !empty($b['returned_at']) ? $b['returned_at'] : (!empty($b['return_date']) ? $b['return_date'] : $b['created_at']);
+$pickupAt   = !empty($b['pickup_date']) ? $b['pickup_date'] : $b['created_at'];
+
+$days = max(1, (int)($b['days'] ?: 1));
 $extraHrs = max(0, round(((strtotime($returnedAt) - strtotime($pickupAt)) % 86400) / 3600, 1));
 
-$odoIn = !empty($b['odometer_in']) ? (int)$b['odometer_in'] : 18450;
-$odoOut = !empty($b['odometer_out']) ? (int)$b['odometer_out'] : 18120;
-if ($odoIn <= $odoOut) {
-    $odoIn = $odoOut + 330;
-}
-$traveledKm = max(1, $odoIn - $odoOut);
-$capKm = 450;
-if ($traveledKm > 450) {
-    $capKm = (int)(ceil($traveledKm / 100) * 100 + 50);
-}
+$odoOut = !empty($b['odometer_out']) ? (int)$b['odometer_out'] : 0;
+$odoIn  = !empty($b['odometer_in']) ? (int)$b['odometer_in'] : $odoOut;
+$traveledKm = max(0, $odoIn - $odoOut);
+$capKm = max(450, (int)(ceil(max(1, $traveledKm) / 100) * 100 + 50));
 $capPercent = min(100, round(($traveledKm / $capKm) * 100, 1));
 
 $overlapDays = 0;
@@ -31,124 +33,100 @@ if (!empty($b['returned_at']) && !empty($b['return_date'])) {
     $overlapDays = max(0, (int)ceil((strtotime($b['returned_at']) - strtotime($b['return_date'])) / 86400));
 }
 
-$customerFullName = !empty($b['driver_name']) ? $b['driver_name'] : (!empty($b['first_name']) ? trim($b['first_name'] . ' ' . $b['last_name']) : 'Eduardo Jose Reyes');
-$nameParts = explode(' ', $customerFullName);
-$initials = '';
-if (count($nameParts) >= 2) {
-    $initials = substr($nameParts[0], 0, 1) . '.' . substr($nameParts[1], 0, 1) . '. ' . end($nameParts);
-} else {
-    $initials = $customerFullName;
-}
+$customerFullName = !empty($b['driver_name'])
+    ? $b['driver_name']
+    : trim(($b['first_name'] ?? '') . ' ' . (($b['last_name'] ?? '') === '-' ? '' : ($b['last_name'] ?? '')));
+$nameParts = preg_split('/\s+/', trim($customerFullName));
+$initials = count($nameParts) >= 2
+    ? strtoupper(substr($nameParts[0], 0, 1) . '.' . substr($nameParts[1], 0, 1) . '. ') . end($nameParts)
+    : $customerFullName;
 
-$hasIncident = (!empty($b['damage_description']) && strtolower(trim($b['damage_description'])) !== 'no damage detected') || ((float)($b['damage_charge'] ?? 0) > 0);
-$incidentText = $hasIncident 
-    ? ($b['damage_description'] ?: 'Physical inspection completed at Station Bay #02. Minor surface abrasion noted on driver-side rear quarter.')
-    : 'Physical inspection completed at Station Bay #02. No exterior damage or mechanical faults detected.';
+$hasIncident = (!empty($b['damage_description']) && stripos(trim($b['damage_description']), 'no damage') === false) || ((float)($b['damage_charge'] ?? 0) > 0);
+$incidentText = $hasIncident
+    ? ($b['damage_description'] ?: 'Inspection logged repair assessment notes during vehicle turn-in.')
+    : 'Physical inspection completed at return hub. No exterior damage or mechanical faults detected.';
+$exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard Finish';
+$isConfirmedByCustomer = !empty($b['customer_return_confirmed_at']);
 ?>
 
 <div class="ret-record-container">
-    <!-- Top Bar Navigation -->
     <div class="ret-record-crumb noprint">
         <a href="<?= $C ?>history.php">
             <i class="fa-solid fa-arrow-left"></i> Back to Rental History
         </a>
     </div>
 
-    <!-- Main Card Container -->
     <div class="ret-main-card" id="returnRecordSlip">
-        <!-- Dark Top Banner -->
         <div class="ret-dark-header">
-            <div class="ret-header-icon-box">
-                <i class="fa-solid fa-square-check"></i>
-            </div>
+            <div class="ret-header-icon-box"><i class="fa-solid fa-square-check"></i></div>
             <div class="ret-header-titles">
                 <span class="ret-header-kicker">AUDIT DOCUMENT</span>
                 <h2 class="ret-header-title">Official Check-In Record</h2>
             </div>
         </div>
 
-        <!-- Card Body -->
         <div class="ret-card-body">
-            <!-- Header Row -->
             <div class="ret-info-row">
                 <div class="ret-info-left">
                     <h1>Record Vehicle Return</h1>
                     <span class="ret-rent-id-tag">RENT ID: <?= e($b['reference_code']) ?></span>
                 </div>
                 <div class="ret-info-right">
-                    <div class="ret-facility-lbl">MERCHANT FACILITY</div>
-                    <div class="ret-facility-val">DriveSphere Metro Manila Central Hub</div>
-                    <div class="ret-issued-date">Date of Issued: <b><?= date('M d, Y', strtotime($returnedAt)) ?></b></div>
+                    <div class="ret-facility-lbl">RETURN HUB FACILITY</div>
+                    <div class="ret-facility-val"><?= e($b['return_location'] ?: $b['pickup_location']) ?></div>
+                    <div class="ret-issued-date">Date Issued: <b><?= date('M d, Y', strtotime($returnedAt)) ?></b></div>
                 </div>
             </div>
 
-            <!-- 4 Summary Boxes Grid -->
             <div class="ret-grid-4">
                 <div class="ret-meta-box">
                     <span class="ret-meta-lbl">VEHICLE NAME</span>
-                    <span class="ret-meta-val">
-                        <i class="fa-solid fa-car"></i>
-                        <?= e($b['make'] . ' ' . $b['model']) ?>
-                    </span>
+                    <span class="ret-meta-val"><i class="fa-solid fa-car"></i> <?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></span>
                 </div>
                 <div class="ret-meta-box">
                     <span class="ret-meta-lbl">CUSTOMER NAME</span>
-                    <span class="ret-meta-val">
-                        <i class="fa-solid fa-user"></i>
-                        <?= e($customerFullName) ?>
-                    </span>
+                    <span class="ret-meta-val"><i class="fa-solid fa-user"></i> <?= e($customerFullName) ?></span>
                 </div>
                 <div class="ret-meta-box">
                     <span class="ret-meta-lbl">RETURN STATUS</span>
                     <span class="ret-meta-val green">
                         <i class="fa-solid fa-circle" style="font-size:7px;"></i>
-                        Returned / Inspected
+                        <?= e(status_label($b['status'])) ?>
                     </span>
                 </div>
                 <div class="ret-meta-box">
-                    <span class="ret-meta-lbl">ASSIGNED INSPECTOR</span>
-                    <span class="ret-meta-val">
-                        <i class="fa-solid fa-id-badge"></i>
-                        Bay Agent #04 (R. Ian)
-                    </span>
+                    <span class="ret-meta-lbl">INSPECTION FACILITY</span>
+                    <span class="ret-meta-val"><i class="fa-solid fa-id-badge"></i> DriveSphere Fleet Ops</span>
                 </div>
             </div>
 
-            <!-- Vehicle Pod -->
             <div class="ret-vehicle-pod">
-                <!-- Real car image with plate tag overlay - NOT an <a> href link -->
                 <div class="ret-vehicle-img-wrap">
-                    <img src="<?= htmlspecialchars(vehicle_image_url($b['image_path'] ?: $b['image_url'])) ?>" 
-                         alt="<?= e($b['make'] . ' ' . $b['model']) ?>" 
+                    <img src="<?= e(vehicle_image_url($b['image_path'] ?: $b['image_url'])) ?>"
+                         alt="<?= e($b['make'] . ' ' . $b['model']) ?>"
                          class="ret-vehicle-img">
-                    <div class="ret-plate-badge">
-                        PLATE: <?= e($b['plate_number']) ?> &bull; PH
-                    </div>
+                    <div class="ret-plate-badge">PLATE: <?= e($b['plate_number']) ?> &bull; PH</div>
                 </div>
 
                 <div class="ret-vehicle-details">
                     <div class="ret-vehicle-topline">
-                        <span class="ret-vehicle-name"><?= $b['year'] ?: 2024 ?> <?= e($b['model']) ?></span>
-                        <span class="ret-vehicle-class">Class: <?= e($b['category'] ?: 'Midsize SUV') ?></span>
+                        <span class="ret-vehicle-name"><?= (int)($b['year'] ?: 2024) ?> <?= e($b['model']) ?></span>
+                        <span class="ret-vehicle-class">Class: <?= e($b['category'] ?: 'Fleet') ?></span>
                     </div>
                     <div class="ret-vehicle-sub">
-                        Deep Bronze Metallic &bull; <?= e($b['fuel_type'] ?: '2.4L Clean Diesel MIVEC') ?> &bull; <?= e($b['transmission'] ?: 'Automatic') ?>
+                        <?= e($exteriorColor) ?> &bull; <?= e($b['fuel_type']) ?> &bull; <?= e($b['transmission']) ?>
                     </div>
                     <div class="ret-specs-row">
                         <div class="ret-spec-pill">
-                            Fuel Level In: <b><?= e(str_replace('Full (8/8)', '8/8 Full Tank', $b['fuel_level'] ?: '8/8 Full Tank')) ?></b>
+                            Fuel Level In: <b><?= e($b['fuel_level'] ?: 'Recorded at Hub') ?></b>
                         </div>
                         <div class="ret-spec-pill">
-                            Key Fob Units: <b>2 of 2 Handed</b>
-                        </div>
-                        <div class="ret-spec-pill">
-                            RFID AutoSweep: <b style="color:#16a34a;">Balanced</b>
+                            Damage Assessed: <b style="color:<?= (float)($b['damage_charge'] ?? 0) > 0 ? '#dc2626' : '#16a34a' ?>;"><?= money($b['damage_charge'] ?? 0) ?></b>
                         </div>
                     </div>
                 </div>
             </div>
 
-            <!-- Return Metrics & Operational Log -->
             <div class="ret-section-title">
                 <i class="fa-solid fa-chart-simple"></i>
                 <span>Return Metrics &amp; Operational Log</span>
@@ -161,9 +139,7 @@ $incidentText = $hasIncident
                         <div class="ret-metric-val"><?= date('M d, Y', strtotime($returnedAt)) ?></div>
                         <div class="ret-metric-sub"><?= date('h:i A', strtotime($returnedAt)) ?> (PST)</div>
                     </div>
-                    <div class="ret-metric-footer blue">
-                        <i class="fa-solid fa-rotate-left"></i> Turn-In Confirmed
-                    </div>
+                    <div class="ret-metric-footer blue"><i class="fa-solid fa-rotate-left"></i> Turn-In Logged</div>
                 </div>
 
                 <div class="ret-metric-card">
@@ -172,49 +148,43 @@ $incidentText = $hasIncident
                         <div class="ret-metric-val"><?= date('M d, Y', strtotime($pickupAt)) ?></div>
                         <div class="ret-metric-sub"><?= date('h:i A', strtotime($pickupAt)) ?> (PST)</div>
                     </div>
-                    <div class="ret-metric-footer gray">
-                        <i class="fa-regular fa-clock"></i> Duration: <?= $days ?> Days <?= $extraHrs ?> Hrs
-                    </div>
+                    <div class="ret-metric-footer gray"><i class="fa-regular fa-clock"></i> Duration: <?= $days ?> Day<?= $days === 1 ? '' : 's' ?></div>
                 </div>
 
                 <div class="ret-metric-card">
                     <span class="ret-metric-lbl">ODOMETER IN</span>
                     <div>
-                        <div class="ret-metric-val"><?= number_format($odoIn) ?> <span style="font-size:13px;font-weight:600;color:#64748b;">km</span></div>
-                        <div class="ret-metric-sub">Out: <?= number_format($odoOut) ?> km &bull; Traveled: <?= number_format($traveledKm) ?> km</div>
+                        <div class="ret-metric-val"><?= $odoIn > 0 ? number_format($odoIn) : '—' ?> <span style="font-size:13px;font-weight:600;color:#64748b;">km</span></div>
+                        <div class="ret-metric-sub">Out: <?= $odoOut > 0 ? number_format($odoOut) . ' km' : '—' ?> &bull; Traveled: <?= number_format($traveledKm) ?> km</div>
                     </div>
-                    <div class="ret-metric-footer blue">
-                        <i class="fa-solid fa-gauge-high"></i> Within <?= $capKm ?>km allowance
-                    </div>
+                    <div class="ret-metric-footer blue"><i class="fa-solid fa-gauge-high"></i> Verified Odometer</div>
                 </div>
 
                 <div class="ret-metric-card">
                     <span class="ret-metric-lbl">OVERLAP TIMELINE</span>
                     <div>
-                        <div class="ret-metric-val green"><?= $overlapDays ?> Days</div>
-                        <div class="ret-metric-sub">On-time return within scheduled grace window.</div>
+                        <div class="ret-metric-val <?= $overlapDays > 0 ? '' : 'green' ?>" style="<?= $overlapDays > 0 ? 'color:#dc2626;' : '' ?>"><?= $overlapDays ?> Day<?= $overlapDays === 1 ? '' : 's' ?></div>
+                        <div class="ret-metric-sub"><?= $overlapDays > 0 ? 'Returned past scheduled return date.' : 'On-time return within scheduled window.' ?></div>
                     </div>
-                    <div class="ret-metric-footer green">
-                        <i class="fa-regular fa-circle-check"></i> No overtime penalty
+                    <div class="ret-metric-footer <?= $overlapDays > 0 ? '' : 'green' ?>" style="<?= $overlapDays > 0 ? 'color:#dc2626;' : '' ?>">
+                        <i class="fa-solid <?= $overlapDays > 0 ? 'fa-clock' : 'fa-circle-check' ?>"></i>
+                        <?= $overlapDays > 0 ? 'Late Return Logged' : 'On-Time Return' ?>
                     </div>
                 </div>
             </div>
 
-            <!-- Distance & Fuel Audit Breakdown Progress Box -->
             <div class="ret-audit-bar-card">
                 <div class="ret-audit-left">
-                    <div class="ret-audit-icon-box">
-                        <i class="fa-solid fa-route"></i>
-                    </div>
+                    <div class="ret-audit-icon-box"><i class="fa-solid fa-route"></i></div>
                     <div>
-                        <div class="ret-audit-title">Distance &amp; Fuel Audit Breakdown</div>
-                        <div class="ret-audit-sub">Metro Manila Suburban Route &bull; NLEX/SLEX RFID Validated</div>
+                        <div class="ret-audit-title">Trip Distance Summary</div>
+                        <div class="ret-audit-sub"><?= e($b['pickup_location']) ?> &rarr; <?= e($b['return_location']) ?></div>
                     </div>
                 </div>
                 <div class="ret-audit-right">
                     <div class="ret-audit-labels">
-                        <span>Rental Cap (<?= $capKm ?> km)</span>
-                        <span><?= $capPercent ?>% Used</span>
+                        <span>Traveled: <?= number_format($traveledKm) ?> km</span>
+                        <span><?= $capPercent ?>% of <?= $capKm ?> km</span>
                     </div>
                     <div class="ret-progress-track">
                         <div class="ret-progress-fill" style="width: <?= $capPercent ?>%;"></div>
@@ -222,20 +192,15 @@ $incidentText = $hasIncident
                 </div>
             </div>
 
-            <!-- Vehicle Inspection & Condition Audit Completed Card -->
             <div class="ret-audit-completed-card" id="conditionCard">
                 <div class="ret-compl-left">
-                    <div class="ret-compl-icon-box">
-                        <i class="fa-solid fa-shield-halved"></i>
-                    </div>
+                    <div class="ret-compl-icon-box"><i class="fa-solid fa-shield-halved"></i></div>
                     <div class="ret-compl-content">
                         <span class="ret-incident-badge <?= $hasIncident ? 'badge-incident' : 'badge-clean' ?>">
                             <?= $hasIncident ? 'INCIDENT LOGGED' : 'NO DAMAGE REPORTED' ?>
                         </span>
                         <h3 class="ret-compl-title">Vehicle Inspection &amp; Condition Audit Completed</h3>
-                        <p class="ret-compl-desc">
-                            <?= e($incidentText) ?>
-                        </p>
+                        <p class="ret-compl-desc"><?= e($incidentText) ?></p>
                     </div>
                 </div>
                 <div>
@@ -245,32 +210,43 @@ $incidentText = $hasIncident
                 </div>
             </div>
 
-            <!-- Action & Telematics Engine Bar -->
             <div class="ret-bottom-bar noprint">
                 <div class="ret-telematics-info">
-                    <div class="ret-telematics-icon">
-                        <i class="fa-solid fa-microchip"></i>
-                    </div>
+                    <div class="ret-telematics-icon"><i class="fa-solid fa-microchip"></i></div>
                     <div>
-                        <div class="ret-telematics-title">DriveSphere Automated Telematics Engine</div>
-                        <div class="ret-telematics-sub">System Checksum: 0x99A41BF &bull; Encrypted Timestamp</div>
+                        <div class="ret-telematics-title">DriveSphere Check-In Audit Record</div>
+                        <div class="ret-telematics-sub">
+                            <?= $isConfirmedByCustomer
+                                ? 'Confirmed by customer on ' . date('M j, Y · g:i A', strtotime($b['customer_return_confirmed_at']))
+                                : 'Confirm this return record to save your acknowledgment and view final charges.' ?>
+                        </div>
                     </div>
                 </div>
                 <div class="ret-actions-wrap">
                     <button type="button" class="btn-ret-action btn-ret-pdf" id="btnDownloadSlip" onclick="downloadReturnRecordPDF();">
                         <i class="fa-solid fa-file-arrow-down"></i> Download PDF Slip
                     </button>
-                    <button type="button" class="btn-ret-action btn-ret-confirm" id="btnConfirmSlip" onclick="confirmReturnSlip();">
-                        <i class="fa-solid fa-circle-check"></i> Confirm Return Record
-                    </button>
+                    <?php if ($isConfirmedByCustomer): ?>
+                        <a href="<?= $C ?>charges.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-ret-action btn-ret-confirm" style="text-decoration:none; background:#dcfce7; color:#15803d; border-color:#86efac;">
+                            <i class="fa-solid fa-check-double"></i> Confirmed &middot; View Final Charges &rarr;
+                        </a>
+                    <?php else: ?>
+                        <form method="post" style="margin:0;">
+                            <?= csrf_field() ?>
+                            <input type="hidden" name="ref" value="<?= e($b['reference_code']) ?>">
+                            <input type="hidden" name="confirm_return" value="1">
+                            <button type="submit" class="btn-ret-action btn-ret-confirm" id="btnConfirmSlip">
+                                <i class="fa-solid fa-circle-check"></i> Confirm Return Record
+                            </button>
+                        </form>
+                    <?php endif; ?>
                 </div>
             </div>
         </div>
 
-        <!-- Footer Gray Strip (Digital Signatures) -->
         <div class="ret-card-footer">
-            <div>Customer Signature: <b><?= e($initials) ?></b> (Digital Sign-off on App)</div>
-            <div>Fleet Supervisor ID: <b>DS-MNL-884</b></div>
+            <div>Customer: <b><?= e($initials) ?></b><?= $isConfirmedByCustomer ? ' (Confirmed)' : '' ?></div>
+            <div>Ref: <b><?= e($b['reference_code']) ?></b></div>
         </div>
     </div>
 </div>
@@ -290,56 +266,26 @@ function downloadReturnRecordPDF() {
     const originalText = btn.innerHTML;
     btn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Generating PDF...';
     btn.disabled = true;
-
     document.body.classList.add('rcpt-exporting-pdf');
 
-    const opt = {
+    html2pdf().set({
         margin: [6, 6, 6, 6],
         filename: 'DriveSphere_Return_Record_' + refCode + '.pdf',
         image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: {
-            scale: 2,
-            useCORS: true,
-            logging: false,
-            scrollY: 0
-        },
-        jsPDF: {
-            unit: 'mm',
-            format: 'a4',
-            orientation: 'portrait'
-        }
-    };
-
-    html2pdf().set(opt).from(card).save()
+        html2canvas: { scale: 2, useCORS: true, logging: false, scrollY: 0 },
+        jsPDF: { unit: 'mm', format: 'a4', orientation: 'portrait' }
+    }).from(card).save()
         .then(function() {
             document.body.classList.remove('rcpt-exporting-pdf');
             btn.innerHTML = originalText;
             btn.disabled = false;
         })
-        .catch(function(err) {
-            console.warn('PDF export fallback:', err);
+        .catch(function() {
             document.body.classList.remove('rcpt-exporting-pdf');
             btn.innerHTML = originalText;
             btn.disabled = false;
             window.print();
         });
-}
-
-function confirmReturnSlip() {
-    const btn = document.getElementById('btnConfirmSlip');
-    btn.innerHTML = '<i class="fa-solid fa-check-double"></i> Return Record Confirmed';
-    btn.style.background = '#dcfce7';
-    btn.style.color = '#15803d';
-    btn.style.borderColor = '#86efac';
-    btn.disabled = true;
-
-    // Smoothly focus or scroll to charges link
-    const conditionCard = document.getElementById('conditionCard');
-    if (conditionCard) {
-        conditionCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        conditionCard.style.outline = '2px solid #0284c7';
-        setTimeout(() => { conditionCard.style.outline = 'none'; }, 2000);
-    }
 }
 </script>
 

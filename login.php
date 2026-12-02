@@ -39,6 +39,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (($user['role'] ?? '') === 'admin') {
             flash_set('info', 'Welcome, Administrator.');
             $adminTarget = get_safe_redirect('redirect', 'admin/dashboard.php');
+            if (!str_starts_with($adminTarget, 'admin/')) { $adminTarget = 'admin/dashboard.php'; }
             redirect($adminTarget);
         } else {
             $confirmUrl = 'login_confirm.php' . ($redirectTarget !== 'customer/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '');

@@ -105,6 +105,7 @@ $C = BASE_URL . 'customer/';
           </a>
           <a href="<?= $C ?>notifications.php" class="p-item">
             <span class="p-item-left"><i class="fa-regular fa-bell"></i> Notifications</span>
+            <?php if ($unread > 0): ?><span class="dot"><?= $unread ?></span><?php endif; ?>
           </a>
           <a href="<?= $C ?>history.php" class="p-item">
             <span class="p-item-left"><i class="fa-solid fa-clock-rotate-left"></i> My Rental History</span>

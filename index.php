@@ -74,10 +74,10 @@ $pdo = getDBConnection();
                     <div class="input-with-icon">
                         <i class="fa-regular fa-calendar"></i>
                         <select name="trip_window">
-                            <option value="3days" selected>3 Days (Fri-Sun)</option>
+                            <option value="1day">Same-Day / 1 Day</option>
                             <option value="weekend">Weekend Getaway (2 Days)</option>
+                            <option value="3days" selected>3 Days (Fri–Sun)</option>
                             <option value="1week">1 Week (7 Days)</option>
-                            <option value="custom">Custom Range</option>
                         </select>
                     </div>
                 </div>
@@ -87,9 +87,9 @@ $pdo = getDBConnection();
                         <i class="fa-solid fa-sliders"></i>
                         <select name="category">
                             <option value="all" selected>All Types</option>
-                            <option value="suv">Premium SUV</option>
-                            <option value="sedan">Business Sedan</option>
-                            <option value="van">Executive Van</option>
+                            <?php foreach ($pdo->query("SELECT slug, name FROM categories ORDER BY id")->fetchAll(PDO::FETCH_ASSOC) as $hc): ?>
+                                <option value="<?= e($hc['slug']) ?>"><?= e($hc['name']) ?></option>
+                            <?php endforeach; ?>
                         </select>
                     </div>
                 </div>

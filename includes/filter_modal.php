@@ -1,5 +1,5 @@
 <?php
-// Filter Modal matching Image 1
+// Filter Modal (Single authoritative controller — no duplicate listeners in portal.js)
 ?>
 <div class="modal-backdrop" id="filterModalBackdrop" role="dialog" aria-modal="true" aria-labelledby="filterModalTitle">
   <div class="filter-dialog">
@@ -12,19 +12,30 @@
       </button>
     </div>
 
-    <?php 
+    <?php
     $currentScript = basename($_SERVER['SCRIPT_NAME'] ?? '');
     $filterAction = ($currentScript === 'browse.php') ? (BASE_URL . 'customer/browse.php') : (BASE_URL . 'customer/dashboard.php');
-    
-    $activeType = $_GET['type'] ?? 'all';
+
+    $activeType = strtolower(trim($_GET['type'] ?? 'all'));
     $activeTrans = $_GET['transmission'] ?? 'all';
-    $activeMinPrice = !empty($_GET['min_price']) ? (int)$_GET['min_price'] : 1500;
-    $activeMaxPrice = !empty($_GET['max_price']) ? (int)$_GET['max_price'] : 6000;
+    $activeMinPrice = !empty($_GET['min_price']) ? (int)$_GET['min_price'] : 1000;
+    $activeMaxPrice = !empty($_GET['max_price']) ? (int)$_GET['max_price'] : 10000;
     $activeBrand = $_GET['brand'] ?? 'all';
     $activeBranch = isset($_GET['branch']) && $_GET['branch'] !== 'all' && $_GET['branch'] !== '' ? (int)$_GET['branch'] : 0;
     $activeHub = $_GET['hub'] ?? $_GET['location'] ?? '';
+    $activeOrigin = $_GET['origin'] ?? '';
     $activeQ = $_GET['q'] ?? '';
     $filterBranches = function_exists('get_all_branches') && isset($pdo) ? get_all_branches($pdo, true, true) : [];
+
+    // Dynamic brands list from live posted vehicles
+    $filterBrands = [];
+    if (isset($pdo)) {
+        try {
+            $filterBrands = $pdo->query("SELECT DISTINCT COALESCE(NULLIF(brand,''), make) AS b FROM vehicles WHERE is_posted = 1 ORDER BY b ASC")->fetchAll(PDO::FETCH_COLUMN);
+        } catch (Throwable $e) {
+            $filterBrands = ['Toyota', 'Honda', 'Mitsubishi', 'Ford', 'Mazda', 'Hyundai', 'Nissan', 'Suzuki'];
+        }
+    }
 
     // Calculate percentage fill for initial track styling
     $minFillPct = max(0, min(100, (($activeMinPrice - 1000) / 9000) * 100));
@@ -34,20 +45,24 @@
       <?php if (!empty($activeQ)): ?>
         <input type="hidden" name="q" value="<?= htmlspecialchars($activeQ, ENT_QUOTES, 'UTF-8') ?>">
       <?php endif; ?>
+      <?php if ($currentScript === 'browse.php' && !empty($activeOrigin)): ?>
+        <input type="hidden" name="origin" value="<?= htmlspecialchars($activeOrigin, ENT_QUOTES, 'UTF-8') ?>">
+      <?php endif; ?>
 
       <div class="filter-modal-body">
-        <!-- 1. Vehicle Type -->
+        <!-- 1. Vehicle Type (Synced with all 6 DB categories) -->
         <div>
           <label class="filter-group-lbl">Vehicle Type</label>
           <div class="pill-options-grid" id="typePills">
             <?php
             $types = [
-                'all' => 'All',
-                'sedan' => 'Sedan',
-                'suv' => 'SUV',
-                'van' => 'MPV / Van',
-                'crossover' => 'Crossover',
-                'pickup' => 'Pickup'
+                'all'       => 'All',
+                'sedan'     => 'Sedan',
+                'hatchback' => 'Hatchback',
+                'suv'       => 'SUV',
+                'mpv'       => 'MPV',
+                'van'       => 'Van',
+                'pickup'    => 'Pickup'
             ];
             foreach ($types as $tKey => $tLabel):
                 $isSel = ($activeType === $tKey);
@@ -64,9 +79,9 @@
           <div class="pill-options-grid" id="transPills" style="grid-template-columns: repeat(3, 1fr);">
             <?php
             $transList = [
-                'all' => 'All',
+                'all'       => 'All',
                 'Automatic' => 'Automatic',
-                'Manual' => 'Manual'
+                'Manual'    => 'Manual'
             ];
             foreach ($transList as $trKey => $trLabel):
                 $isSel = (strcasecmp($activeTrans, $trKey) === 0);
@@ -77,7 +92,7 @@
           <input type="hidden" name="transmission" id="filterTransInput" value="<?= htmlspecialchars($activeTrans, ENT_QUOTES, 'UTF-8') ?>">
         </div>
 
-        <!-- 3. Price Range (Functional & Slidable matching Image) -->
+        <!-- 3. Price Range (Draggable only — no hover switching) -->
         <div>
           <div class="filter-group-lbl">
             <span>Price Range</span>
@@ -89,8 +104,8 @@
               <div class="price-select-wrap">
                 <span class="price-display-val" id="minPriceDisplay">₱ <?= number_format($activeMinPrice) ?></span>
                 <select name="min_price" id="filterMinPrice" class="price-select-overlay" aria-label="Select Min Price">
-                  <?php 
-                    $minPresets = [1000, 1250, 1500, 1750, 2000, 2250, 2500, 2750, 3000, 3500, 4000, 4500, 5000];
+                  <?php
+                    $minPresets = [1000, 1250, 1500, 1750, 2000, 2250, 2500, 2750, 3000, 3500, 4000, 4500, 5000, 6000, 7000, 8000, 9000];
                     if (!in_array($activeMinPrice, $minPresets)) { $minPresets[] = $activeMinPrice; sort($minPresets); }
                     foreach ($minPresets as $pVal):
                   ?>
@@ -105,7 +120,7 @@
               <div class="price-select-wrap">
                 <span class="price-display-val" id="maxPriceDisplay">₱ <?= number_format($activeMaxPrice) ?><?= $activeMaxPrice >= 10000 ? '+' : '' ?></span>
                 <select name="max_price" id="filterMaxPrice" class="price-select-overlay" aria-label="Select Max Price">
-                  <?php 
+                  <?php
                     $maxPresets = [2000, 2500, 3000, 3500, 4000, 4500, 5000, 5500, 6000, 6500, 7000, 7500, 8000, 8500, 9000, 9500, 10000];
                     if (!in_array($activeMaxPrice, $maxPresets)) { $maxPresets[] = $activeMaxPrice; sort($maxPresets); }
                     foreach ($maxPresets as $pVal):
@@ -133,18 +148,17 @@
           </div>
         </div>
 
-        <!-- 4. Brand -->
+        <!-- 4. Brand (Dynamic from DB) -->
         <div>
           <label class="filter-group-lbl">Brand</label>
           <div class="brand-select-box">
             <select name="brand" id="filterBrand">
-              <option value="all" <?= $activeBrand === 'all' ? 'selected' : '' ?>>All Brands (Toyota, Honda, Mitsubishi, Ford...)</option>
-              <option value="Toyota" <?= $activeBrand === 'Toyota' ? 'selected' : '' ?>>Toyota</option>
-              <option value="Honda" <?= $activeBrand === 'Honda' ? 'selected' : '' ?>>Honda</option>
-              <option value="Mitsubishi" <?= $activeBrand === 'Mitsubishi' ? 'selected' : '' ?>>Mitsubishi</option>
-              <option value="Ford" <?= $activeBrand === 'Ford' ? 'selected' : '' ?>>Ford</option>
-              <option value="Mazda" <?= $activeBrand === 'Mazda' ? 'selected' : '' ?>>Mazda</option>
-              <option value="Hyundai" <?= $activeBrand === 'Hyundai' ? 'selected' : '' ?>>Hyundai</option>
+              <option value="all" <?= $activeBrand === 'all' ? 'selected' : '' ?>>All Brands (<?= count($filterBrands) ?> Manufacturers)</option>
+              <?php foreach ($filterBrands as $bName): ?>
+                <option value="<?= htmlspecialchars($bName, ENT_QUOTES, 'UTF-8') ?>" <?= strcasecmp($activeBrand, $bName) === 0 ? 'selected' : '' ?>>
+                  <?= htmlspecialchars($bName, ENT_QUOTES, 'UTF-8') ?>
+                </option>
+              <?php endforeach; ?>
             </select>
             <i class="fa-solid fa-chevron-down select-chevron"></i>
           </div>
@@ -152,7 +166,7 @@
 
         <!-- 5. Location / Hub -->
         <div>
-          <label class="filter-group-lbl">Location</label>
+          <label class="filter-group-lbl">Pickup Hub Location</label>
           <div class="brand-select-box">
             <select name="branch" id="filterBranch">
               <option value="all" <?= $activeBranch === 0 ? 'selected' : '' ?>>All Hub Locations</option>
@@ -166,7 +180,7 @@
           </div>
         </div>
 
-        <!-- 5. Actions -->
+        <!-- 6. Actions -->
         <div>
           <button type="submit" class="btn-apply-filters">
             <i class="fa-solid fa-check"></i> Apply Filters
@@ -194,8 +208,7 @@
     function initFilterModalScripts() {
         var backdrop = document.getElementById('filterModalBackdrop');
         var closeBtn = document.getElementById('closeFilterModal');
-        var toggleBtn = document.getElementById('filterToggleBtn');
-        var toggleBtn2 = document.getElementById('filterToggleBtn2');
+        var triggers = document.querySelectorAll('#filterToggleBtn, .filter-chip-btn');
         var minSlider = document.getElementById('rangeMinSlider');
         var maxSlider = document.getElementById('rangeMaxSlider');
         var sliderFill = document.getElementById('sliderFill');
@@ -210,12 +223,14 @@
         var transPills = document.querySelectorAll('#transPills .filter-pill');
         var transInput = document.getElementById('filterTransInput');
         var brandSelect = document.getElementById('filterBrand');
+        var branchSelect = document.getElementById('filterBranch');
 
         var MIN_LIMIT = 1000;
         var MAX_LIMIT = 10000;
         var STEP_GAP = 250;
 
-        function openModal() {
+        function openModal(e) {
+            if (e) e.preventDefault();
             if (backdrop) {
                 backdrop.classList.add('open');
                 backdrop.classList.add('active');
@@ -223,19 +238,22 @@
             updateSliderPositions();
         }
 
-        function closeModal() {
+        function closeModal(e) {
+            if (e) e.preventDefault();
             if (backdrop) {
                 backdrop.classList.remove('open');
                 backdrop.classList.remove('active');
             }
         }
 
-        if (toggleBtn) toggleBtn.addEventListener('click', openModal);
-        if (toggleBtn2) toggleBtn2.addEventListener('click', openModal);
+        triggers.forEach(function(t) { t.addEventListener('click', openModal); });
         if (closeBtn) closeBtn.addEventListener('click', closeModal);
         if (backdrop) {
             backdrop.addEventListener('click', function(e) {
                 if (e.target === backdrop) closeModal();
+            });
+            document.addEventListener('keydown', function(e) {
+                if (e.key === 'Escape' && backdrop.classList.contains('open')) closeModal();
             });
         }
 
@@ -245,7 +263,7 @@
                 pill.addEventListener('click', function() {
                     typePills.forEach(function(p) { p.classList.remove('active-blue'); });
                     pill.classList.add('active-blue');
-                    typeInput.value = pill.getAttribute('data-type');
+                    typeInput.value = pill.getAttribute('data-type') || 'all';
                 });
             });
         }
@@ -255,7 +273,7 @@
                 pill.addEventListener('click', function() {
                     transPills.forEach(function(p) { p.classList.remove('active-navy'); });
                     pill.classList.add('active-navy');
-                    transInput.value = pill.getAttribute('data-trans');
+                    transInput.value = pill.getAttribute('data-trans') || 'all';
                 });
             });
         }
@@ -320,39 +338,12 @@
         }
 
         if (minSlider && maxSlider) {
-            // Live 60fps drag listeners
-            minSlider.addEventListener('input', function() {
-                updateSliderPositions('min');
-            });
+            // Draggable-only slider interaction (no hover/mousemove z-index jumping)
+            minSlider.addEventListener('pointerdown', function() { minSlider.style.zIndex = '10'; maxSlider.style.zIndex = '4'; });
+            maxSlider.addEventListener('pointerdown', function() { maxSlider.style.zIndex = '10'; minSlider.style.zIndex = '4'; });
 
-            maxSlider.addEventListener('input', function() {
-                updateSliderPositions('max');
-            });
-
-            // Handle hovering so user can seamlessly grab either handle when close
-            if (sliderContainer) {
-                sliderContainer.addEventListener('mousemove', function(e) {
-                    var rect = sliderContainer.getBoundingClientRect();
-                    var x = e.clientX - rect.left;
-                    var pct = Math.max(0, Math.min(1, x / rect.width));
-                    var hoverVal = MIN_LIMIT + pct * (MAX_LIMIT - MIN_LIMIT);
-                    var minVal = parseInt(minSlider.value, 10);
-                    var maxVal = parseInt(maxSlider.value, 10);
-
-                    if (Math.abs(hoverVal - minVal) < Math.abs(hoverVal - maxVal)) {
-                        minSlider.style.zIndex = '5';
-                        maxSlider.style.zIndex = '3';
-                    } else {
-                        maxSlider.style.zIndex = '5';
-                        minSlider.style.zIndex = '3';
-                    }
-                });
-            }
-
-            minSlider.addEventListener('mousedown', function() { minSlider.style.zIndex = '10'; maxSlider.style.zIndex = '3'; });
-            maxSlider.addEventListener('mousedown', function() { maxSlider.style.zIndex = '10'; minSlider.style.zIndex = '3'; });
-            minSlider.addEventListener('touchstart', function() { minSlider.style.zIndex = '10'; maxSlider.style.zIndex = '3'; }, { passive: true });
-            maxSlider.addEventListener('touchstart', function() { maxSlider.style.zIndex = '10'; minSlider.style.zIndex = '3'; }, { passive: true });
+            minSlider.addEventListener('input', function() { updateSliderPositions('min'); });
+            maxSlider.addEventListener('input', function() { updateSliderPositions('max'); });
 
             if (minSelect) {
                 minSelect.addEventListener('change', function() {
@@ -363,7 +354,7 @@
                         this.value = v;
                     }
                     minSlider.value = v;
-                    updateSliderPositions();
+                    updateSliderPositions('min');
                 });
             }
 
@@ -376,10 +367,11 @@
                         this.value = v;
                     }
                     maxSlider.value = v;
-                    updateSliderPositions();
+                    updateSliderPositions('max');
                 });
             }
 
+            // Allow clicking directly on the track to drag/move the nearest thumb
             if (sliderContainer) {
                 sliderContainer.addEventListener('click', function(e) {
                     if (e.target.classList.contains('range-slider-input')) return;
@@ -391,12 +383,12 @@
                     var curMax = parseInt(maxSlider.value, 10);
 
                     if (Math.abs(clickedVal - curMin) < Math.abs(clickedVal - curMax)) {
-                        if (clickedVal < curMax - STEP_GAP) {
+                        if (clickedVal <= curMax - STEP_GAP) {
                             minSlider.value = clickedVal;
                             updateSliderPositions('min');
                         }
                     } else {
-                        if (clickedVal > curMin + STEP_GAP) {
+                        if (clickedVal >= curMin + STEP_GAP) {
                             maxSlider.value = clickedVal;
                             updateSliderPositions('max');
                         }
@@ -404,7 +396,7 @@
                 });
             }
 
-            // Reset handler
+            // Reset all filters cleanly
             if (resetBtn) {
                 resetBtn.addEventListener('click', function(e) {
                     e.preventDefault();
@@ -419,11 +411,10 @@
                         if (transInput) transInput.value = 'all';
                     }
                     if (brandSelect) brandSelect.value = 'all';
-                    var branchSelect = document.getElementById('filterBranch');
                     if (branchSelect) branchSelect.value = 'all';
 
-                    minSlider.value = 1500;
-                    maxSlider.value = 6000;
+                    minSlider.value = MIN_LIMIT;
+                    maxSlider.value = MAX_LIMIT;
                     updateSliderPositions();
                 });
             }

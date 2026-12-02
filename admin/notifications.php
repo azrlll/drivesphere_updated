@@ -5,18 +5,23 @@ require_once __DIR__ . '/../includes/admin_header.php';
 $allNotifs = $pdo->query("SELECT * FROM notifications WHERE audience='admin' ORDER BY created_at DESC, id DESC LIMIT 50")->fetchAll(PDO::FETCH_ASSOC);
 $inq       = $pdo->query("SELECT * FROM inquiries ORDER BY created_at DESC LIMIT 20")->fetchAll(PDO::FETCH_ASSOC);
 
-// Count unread
-$unreadCount = 0;
-foreach ($allNotifs as $n) {
-    if (!$n['is_read']) $unreadCount++;
-}
+// Split into Operational Notifications (non-inquiry) and Inquiries (strictly shown ONLY in Inquiries tab)
+$isInquiryNotif = static function ($n): bool {
+    if (($n['type'] ?? '') === 'inquiry') return true;
+    $t = strtolower(($n['title'] ?? '') . ' ' . ($n['message'] ?? ''));
+    return str_contains($t, 'inquiry') || str_contains($t, 'sent a message');
+};
 
-// Split into Needs Attention (unread / action required) and Activity Feed (all timeline events)
+$unreadCount = 0;
 $needsAttention = [];
 $activityFeed = [];
 
 foreach ($allNotifs as $n) {
+    if ($isInquiryNotif($n)) {
+        continue; // Keep inquiries strictly inside the Inquiries tab
+    }
     if (!$n['is_read']) {
+        $unreadCount++;
         $needsAttention[] = $n;
     }
     $activityFeed[] = $n;
@@ -35,7 +40,15 @@ function get_notif_meta($n) {
     $tag1 = 'Operations';
     $tag2 = 'Fleet Command';
 
-    if (str_contains($t, 'maintenance') || str_contains($t, 'shop') || str_contains($t, 'brake') || str_contains($t, 'oil')) {
+    if ($type === 'inquiry' || str_contains($t, 'inquiry') || str_contains($t, 'contact') || str_contains($t, 'message')) {
+        $icon = 'fa-envelope-open-text';
+        $urgency = 'Inquiry';
+        $category = 'Customer Care';
+        $ctaText = 'View Message &rarr;';
+        $secondaryText = 'Archive';
+        $tag1 = 'Public Portal';
+        $tag2 = 'Direct Message';
+    } elseif (str_contains($t, 'maintenance') || str_contains($t, 'shop') || str_contains($t, 'brake') || str_contains($t, 'oil')) {
         $icon = 'fa-wrench';
         $urgency = 'Urgent';
         $category = 'Fleet Ops';
@@ -67,14 +80,6 @@ function get_notif_meta($n) {
         $secondaryText = 'Profile';
         $tag1 = 'Government ID';
         $tag2 = 'LTO Verification';
-    } elseif (str_contains($t, 'inquiry') || str_contains($t, 'contact') || str_contains($t, 'message')) {
-        $icon = 'fa-envelope-open-text';
-        $urgency = 'Inquiry';
-        $category = 'Customer Care';
-        $ctaText = 'View Message &rarr;';
-        $secondaryText = 'Archive';
-        $tag1 = 'Public Portal';
-        $tag2 = 'Direct Message';
     }
 
     // Extract reference if present
@@ -144,7 +149,7 @@ function resolve_notif_url($n, $meta) {
       </button>
       <button type="button" class="adm-notif-pill-btn" data-filter="booking">Bookings</button>
       <button type="button" class="adm-notif-pill-btn" data-filter="fleet">Fleet &amp; Maintenance</button>
-      <button type="button" class="adm-notif-pill-btn" data-filter="inquiry">Inquiries</button>
+      <button type="button" class="adm-notif-pill-btn" data-filter="inquiry" id="pillInquiriesTab">Inquiries (<?= count($inq) ?>)</button>
     </div>
   </div>
 
@@ -309,9 +314,9 @@ function resolve_notif_url($n, $meta) {
     <?php endif; ?>
   </section>
 
-  <!-- Section 3: Customer Inquiries (Preserves all existing data & texts 1:1) -->
-  <section class="adm-inquiries-card" id="inquiriesSection">
-    <h2 class="adm-inquiries-title">Customer inquiries (from the Contact page)</h2>
+  <!-- Section 3: Customer Inquiries (Visible ONLY when Inquiries tab is active) -->
+  <section class="adm-inquiries-card" id="inquiriesSection" style="display:none;">
+    <h2 class="adm-inquiries-title">Customer Inquiries (from the Contact Support Page)</h2>
     <div class="tbl-wrap">
       <table class="tbl" id="inquiriesTable">
         <thead>
@@ -321,20 +326,30 @@ function resolve_notif_url($n, $meta) {
             <th>Email</th>
             <th>Topic</th>
             <th>Message</th>
+            <th>Attachment</th>
           </tr>
         </thead>
         <tbody>
           <?php foreach ($inq as $i): ?>
             <tr data-search="<?= e(strtolower($i['full_name'] . ' ' . $i['email'] . ' ' . $i['category'] . ' ' . $i['message'])) ?>">
               <td style="white-space:nowrap;color:#64748b"><?= date('M j, g:i A', strtotime($i['created_at'])) ?></td>
-              <td><b><?= e($i['full_name']) ?></b></td>
+              <td><b><?= e($i['full_name']) ?></b><?php if (!empty($i['phone'])): ?><br><small style="color:#64748b"><?= e($i['phone']) ?></small><?php endif; ?></td>
               <td><a href="mailto:<?= e($i['email']) ?>" style="color:#0284c7;text-decoration:none"><?= e($i['email']) ?></a></td>
               <td><span class="adm-pill-category"><?= e(ucfirst($i['category'])) ?></span></td>
               <td style="color:#334155"><?= e($i['message']) ?></td>
+              <td style="white-space:nowrap;">
+                <?php if (!empty($i['attachment_path'])): ?>
+                  <a href="<?= BASE_URL . ltrim($i['attachment_path'], '/') ?>" target="_blank" rel="noopener" class="btn-o btn-sm" style="display:inline-flex;align-items:center;gap:5px;">
+                    <i class="fa-solid fa-paperclip"></i> View File
+                  </a>
+                <?php else: ?>
+                  <span style="color:#94a3b8;font-size:12px;">—</span>
+                <?php endif; ?>
+              </td>
             </tr>
           <?php endforeach; ?>
           <?php if (!$inq): ?>
-            <tr><td colspan="5" style="text-align:center;color:#64748b;padding:24px 0">No inquiries yet.</td></tr>
+            <tr><td colspan="6" style="text-align:center;color:#64748b;padding:24px 0">No inquiries yet.</td></tr>
           <?php endif; ?>
         </tbody>
       </table>
@@ -362,8 +377,27 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   }
 
-  // 2. Client-side Search and Filter Engine
+  // 2. Client-side Search and Filter Engine (Inquiries strictly isolated to Inquiries tab)
+  const secAttn = document.getElementById('sectionNeedsAttention');
+  const secFeed = document.getElementById('sectionActivityFeed');
+  const secInq = document.getElementById('inquiriesSection');
+
   function applyFilters() {
+    const isInquiryTab = (activeFilter === 'inquiry');
+    if (secAttn) secAttn.style.display = isInquiryTab ? 'none' : '';
+    if (secFeed) secFeed.style.display = isInquiryTab ? 'none' : '';
+    if (secInq) secInq.style.display = isInquiryTab ? '' : 'none';
+
+    if (isInquiryTab) {
+      if (inqRows.length > 0) {
+        inqRows.forEach(row => {
+          const text = row.getAttribute('data-search') || '';
+          row.style.display = (searchTerm === '' || text.includes(searchTerm)) ? '' : 'none';
+        });
+      }
+      return;
+    }
+
     // Filter Needs Attention
     attnCards.forEach(card => {
       const type = card.getAttribute('data-type') || '';
@@ -379,22 +413,12 @@ document.addEventListener('DOMContentLoaded', function() {
         matchesFilter = (type === 'booking');
       } else if (activeFilter === 'fleet') {
         matchesFilter = (type === 'fleet' || type === 'maintenance');
-      } else if (activeFilter === 'inquiry') {
-        matchesFilter = (type === 'inquiry' || text.includes('inquiry'));
       }
 
-      let matchesSearch = true;
-      if (searchTerm !== '') {
-        matchesSearch = text.includes(searchTerm);
-      }
-
+      let matchesSearch = (searchTerm === '' || text.includes(searchTerm));
       let matchesExpanded = !isOlder || isOlderExpanded || searchTerm !== '' || activeFilter !== 'all';
 
-      if (matchesFilter && matchesSearch && matchesExpanded) {
-        card.style.display = 'flex';
-      } else {
-        card.style.display = 'none';
-      }
+      card.style.display = (matchesFilter && matchesSearch && matchesExpanded) ? 'flex' : 'none';
     });
 
     // Filter Activity Feed
@@ -412,35 +436,13 @@ document.addEventListener('DOMContentLoaded', function() {
         matchesFilter = (type === 'booking');
       } else if (activeFilter === 'fleet') {
         matchesFilter = (type === 'fleet' || type === 'maintenance');
-      } else if (activeFilter === 'inquiry') {
-        matchesFilter = (type === 'inquiry' || text.includes('inquiry'));
       }
 
-      let matchesSearch = true;
-      if (searchTerm !== '') {
-        matchesSearch = text.includes(searchTerm);
-      }
-
+      let matchesSearch = (searchTerm === '' || text.includes(searchTerm));
       let matchesExpanded = !isOlder || isOlderExpanded || searchTerm !== '' || activeFilter !== 'all';
 
-      if (matchesFilter && matchesSearch && matchesExpanded) {
-        card.style.display = 'flex';
-      } else {
-        card.style.display = 'none';
-      }
+      card.style.display = (matchesFilter && matchesSearch && matchesExpanded) ? 'flex' : 'none';
     });
-
-    // Filter Inquiries Table
-    if (inqRows.length > 0) {
-      inqRows.forEach(row => {
-        const text = row.getAttribute('data-search') || '';
-        if (searchTerm === '' || text.includes(searchTerm)) {
-          row.style.display = '';
-        } else {
-          row.style.display = 'none';
-        }
-      });
-    }
   }
 
   // Filter Pills Click Handler
@@ -449,16 +451,20 @@ document.addEventListener('DOMContentLoaded', function() {
       filterPills.forEach(p => p.classList.remove('active'));
       pill.classList.add('active');
       activeFilter = pill.getAttribute('data-filter') || 'all';
-
-      // If inquiry filter clicked, smooth scroll to inquiries section
-      if (activeFilter === 'inquiry') {
-        const inqSec = document.getElementById('inquiriesSection');
-        if (inqSec) inqSec.scrollIntoView({ behavior: 'smooth' });
-      }
-
       applyFilters();
     });
   });
+
+  // Auto-open Inquiries tab if linked via #inquiriesSection or #inquiriesTable
+  if (window.location.hash === '#inquiriesSection' || window.location.hash === '#inquiriesTable') {
+    const inqPill = document.getElementById('pillInquiriesTab');
+    if (inqPill) {
+      filterPills.forEach(p => p.classList.remove('active'));
+      inqPill.classList.add('active');
+      activeFilter = 'inquiry';
+    }
+  }
+  applyFilters();
 
   // Search Input Handler
   if (searchInput) {

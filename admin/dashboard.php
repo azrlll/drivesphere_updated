@@ -3,13 +3,13 @@ $pageTitle = 'Fleet Operations Dashboard';
 $nav = 'dashboard';
 require_once __DIR__ . '/../includes/admin_header.php';
 
-// 1. Branch filter for Inventory Monitoring (Phase 5)
+// 1. Branch filter for Inventory Monitoring
 $allBranches = $pdo->query("SELECT * FROM branches ORDER BY id ASC")->fetchAll(PDO::FETCH_ASSOC);
 $branchFilter = isset($_GET['branch']) && $_GET['branch'] !== 'all' && $_GET['branch'] !== '' ? (int)$_GET['branch'] : 0;
 $selectedBranch = null;
 if ($branchFilter > 0) {
     foreach ($allBranches as $b) {
-        if ($b['id'] == $branchFilter) {
+        if ((int)$b['id'] === $branchFilter) {
             $selectedBranch = $b;
             break;
         }
@@ -20,34 +20,48 @@ $bWhereVeh = $branchFilter > 0 ? "WHERE branch_id = $branchFilter" : "";
 $bWhereVehAnd = $branchFilter > 0 ? "AND branch_id = $branchFilter" : "";
 $bWhereResAnd = $branchFilter > 0 ? "AND v.branch_id = $branchFilter" : "";
 
-// Live Database Inventory Figures (Phase 5)
+// Live Database Inventory Figures
+$totalAllFleet  = (int)$pdo->query("SELECT COUNT(*) FROM vehicles")->fetchColumn();
 $totalUnits     = (int)$pdo->query("SELECT COUNT(*) FROM vehicles $bWhereVeh")->fetchColumn();
 $rentedUnits    = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE status='rented' $bWhereVehAnd")->fetchColumn();
 $maintUnits     = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE status='maintenance' $bWhereVehAnd")->fetchColumn();
-$availUnits     = max(0, $totalUnits - $rentedUnits - $maintUnits);
-$reservedUnits  = (int)$pdo->query("SELECT COUNT(DISTINCT r.vehicle_id) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='reserved' $bWhereResAnd")->fetchColumn();
+$reservedUnits  = (int)$pdo->query("SELECT COUNT(DISTINCT r.vehicle_id) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='reserved' AND v.status='available' $bWhereResAnd")->fetchColumn();
+$availUnits     = max(0, $totalUnits - $rentedUnits - $maintUnits - $reservedUnits);
 $unavailableUnits = $rentedUnits + $maintUnits;
 $pendingRequests = (int)$pdo->query("SELECT COUNT(*) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='pending' $bWhereResAnd")->fetchColumn();
 
-// Percentages for Donut SVG
-$pctRented = $totalUnits > 0 ? round(($rentedUnits / $totalUnits) * 100) : 0;
+// Mutually exclusive Donut percentages (sum <= 100%)
 $pctAvail  = $totalUnits > 0 ? round(($availUnits / $totalUnits) * 100) : 0;
+$pctRented = $totalUnits > 0 ? round(($rentedUnits / $totalUnits) * 100) : 0;
 $pctMaint  = $totalUnits > 0 ? round(($maintUnits / $totalUnits) * 100) : 0;
 $pctRes    = $totalUnits > 0 ? round(($reservedUnits / $totalUnits) * 100) : 0;
 
 $circumference = 239;
-$dashRented = round(($pctRented / 100) * $circumference);
 $dashAvail  = round(($pctAvail / 100) * $circumference);
+$dashRented = round(($pctRented / 100) * $circumference);
 $dashMaint  = round(($pctMaint / 100) * $circumference);
 $dashRes    = round(($pctRes / 100) * $circumference);
 
-// 2. Real MySQL Most Rented Vehicles Analytics (Phase 10)
+// 2. Real MySQL Most Rented Vehicles Analytics (respects branch & period re-ranking)
 $period = $_GET['period'] ?? 'all';
 if (!in_array($period, ['all', '30d', '90d', '7d'], true)) {
     $period = 'all';
 }
+$periodLabels = [
+    'all' => 'All-Time Rental History',
+    '30d' => 'Last 30 Days',
+    '90d' => 'Last 90 Days',
+    '7d'  => 'Last 7 Days',
+];
+$rankColMap = [
+    'all' => 'rentals_completed',
+    '30d' => 'rentals_30d',
+    '90d' => 'rentals_90d',
+    '7d'  => 'rentals_7d',
+];
+$activeRankCol = $rankColMap[$period];
 
-// Fetch all vehicles with completed rental counts from MySQL
+$rankedWhere = $branchFilter > 0 ? "WHERE v.branch_id = $branchFilter" : "";
 $rankedStmt = $pdo->query("
     SELECT 
         v.id, 
@@ -70,25 +84,106 @@ $rankedStmt = $pdo->query("
     FROM vehicles v
     LEFT JOIN branches b ON v.branch_id = b.id
     LEFT JOIN reservations r ON v.id = r.vehicle_id AND r.status = 'completed'
+    $rankedWhere
     GROUP BY v.id
-    ORDER BY rentals_completed DESC, v.id ASC
+    ORDER BY {$activeRankCol} DESC, rentals_completed DESC, v.id ASC
 ");
 $allRankedVehicles = $rankedStmt->fetchAll(PDO::FETCH_ASSOC);
-
-// Top 5 slice
 $top5 = array_slice($allRankedVehicles, 0, 5);
 
-// Daily reservations lookup for calendar integration
-$pickupCounts = $pdo->query("SELECT DATE(pickup_date) AS d, COUNT(*) AS n FROM reservations GROUP BY DATE(pickup_date)")->fetchAll(PDO::FETCH_KEY_PAIR);
-$returnCounts = $pdo->query("SELECT DATE(return_date) AS d, COUNT(*) AS n FROM reservations GROUP BY DATE(return_date)")->fetchAll(PDO::FETCH_KEY_PAIR);
+// 3. Real "Needs Attention" items queried directly from MySQL
+$attnItems = [];
 
-// Active claim for Damage Review
-$claim = $pdo->query("SELECT id FROM reservations WHERE status='returned' ORDER BY id DESC LIMIT 1")->fetchColumn();
-$claimId = $claim ? (int)$claim : 21;
+// 3a. Latest Pending Request
+$latestPending = $pdo->query("
+    SELECT r.id, r.reference_code, r.pickup_date, r.pickup_location, v.brand, v.make, v.model
+    FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id
+    WHERE r.status = 'pending' $bWhereResAnd
+    ORDER BY r.pickup_date ASC LIMIT 1
+")->fetch(PDO::FETCH_ASSOC);
+if ($latestPending) {
+    $vLabel = trim(($latestPending['brand'] ?: $latestPending['make']) . ' ' . $latestPending['model']);
+    $attnItems[] = [
+        'icon'     => 'fa-file-circle-check',
+        'icon_cls' => 'adm-icon-sky',
+        'subject'  => 'Rental Request Pending Approval',
+        'tag'      => $pendingRequests . ' Pending',
+        'tag_cls'  => 'adm-tag-blue',
+        'details'  => 'Ref #' . $latestPending['reference_code'] . ' · ' . $vLabel . ' · Pick-up ' . date('M j, g:i A', strtotime($latestPending['pickup_date'])) . ' · ' . $latestPending['pickup_location'],
+        'btn_text' => 'Review Now',
+        'btn_cls'  => 'adm-btn-navy',
+        'url'      => $A . 'requests.php?tab=pending',
+    ];
+}
 
-// Current calendar date parameters
+// 3b. Returned Rentals Awaiting Damage Settlement
+$returnedCount = (int)$pdo->query("SELECT COUNT(*) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status = 'returned' $bWhereResAnd")->fetchColumn();
+$latestReturned = $pdo->query("
+    SELECT r.id, r.reference_code, r.damage_description, v.brand, v.make, v.model
+    FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id
+    WHERE r.status = 'returned' $bWhereResAnd
+    ORDER BY r.returned_at DESC, r.id DESC LIMIT 1
+")->fetch(PDO::FETCH_ASSOC);
+if ($latestReturned) {
+    $vLabel = trim(($latestReturned['brand'] ?: $latestReturned['make']) . ' ' . $latestReturned['model']);
+    $attnItems[] = [
+        'icon'     => 'fa-shield-halved',
+        'icon_cls' => 'adm-icon-teal',
+        'subject'  => 'Return Settlement Pending',
+        'tag'      => $returnedCount . ' To Settle',
+        'tag_cls'  => 'adm-tag-slate',
+        'details'  => 'Ref #' . $latestReturned['reference_code'] . ' · ' . $vLabel . ' · ' . ($latestReturned['damage_description'] ?: 'Returned and awaiting final charge settlement'),
+        'btn_text' => 'Review & Settle',
+        'btn_cls'  => 'adm-btn-lavender',
+        'url'      => $A . 'damage.php?id=' . (int)$latestReturned['id'],
+    ];
+}
+
+// 3c. Vehicles Under Maintenance
+$latestMaint = $pdo->query("
+    SELECT id, brand, make, model, plate_number, next_pms
+    FROM vehicles WHERE status = 'maintenance' $bWhereVehAnd
+    ORDER BY id DESC LIMIT 1
+")->fetch(PDO::FETCH_ASSOC);
+if ($latestMaint) {
+    $vLabel = trim(($latestMaint['brand'] ?: $latestMaint['make']) . ' ' . $latestMaint['model']);
+    $attnItems[] = [
+        'icon'     => 'fa-wrench',
+        'icon_cls' => 'adm-icon-coral',
+        'subject'  => 'Vehicles Under Maintenance',
+        'tag'      => $maintUnits . ' In Shop',
+        'tag_cls'  => 'adm-tag-red',
+        'details'  => $vLabel . ' (' . $latestMaint['plate_number'] . ') · ' . ($maintUnits > 1 ? ($maintUnits . ' units currently in maintenance bay') : 'Currently in maintenance bay'),
+        'btn_text' => 'Manage Shop',
+        'btn_cls'  => 'adm-btn-cyan',
+        'url'      => $A . 'manage.php?status=maintenance' . ($branchFilter > 0 ? '&branch=' . $branchFilter : ''),
+    ];
+}
+
+// 3d. Customer Support Inquiries
+$inqCount = (int)$pdo->query("SELECT COUNT(*) FROM inquiries")->fetchColumn();
+$latestInq = $pdo->query("SELECT full_name, category, created_at FROM inquiries ORDER BY created_at DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+if ($latestInq) {
+    $attnItems[] = [
+        'icon'     => 'fa-envelope-open-text',
+        'icon_cls' => 'adm-icon-slate',
+        'subject'  => 'Customer Support Inquiries',
+        'tag'      => $inqCount . ' Total',
+        'tag_cls'  => 'adm-tag-slate',
+        'details'  => 'Latest from ' . $latestInq['full_name'] . ' (' . ucfirst($latestInq['category']) . ') · ' . date('M j, g:i A', strtotime($latestInq['created_at'])),
+        'btn_text' => 'View Inquiries',
+        'btn_cls'  => 'adm-btn-lavender',
+        'url'      => $A . 'notifications.php#inquiriesSection',
+    ];
+}
+
+// 4. Daily reservations lookup for Dispatch Calendar (scoped to selected branch if any)
+$calJoin = $branchFilter > 0 ? "JOIN vehicles v ON r.vehicle_id = v.id WHERE v.branch_id = $branchFilter AND r.status NOT IN ('rejected','cancelled')" : "WHERE r.status NOT IN ('rejected','cancelled')";
+$pickupCounts = $pdo->query("SELECT DATE(r.pickup_date) AS d, COUNT(*) AS n FROM reservations r $calJoin GROUP BY DATE(r.pickup_date)")->fetchAll(PDO::FETCH_KEY_PAIR);
+$returnCounts = $pdo->query("SELECT DATE(r.return_date) AS d, COUNT(*) AS n FROM reservations r $calJoin GROUP BY DATE(r.return_date)")->fetchAll(PDO::FETCH_KEY_PAIR);
+
 $nowYear = (int)date('Y');
-$nowMonth = (int)date('n'); // 1 to 12
+$nowMonth = (int)date('n'); // 1..12
 $nowDay = (int)date('j');
 $currentMonthLabel = date('F Y');
 ?>
@@ -98,18 +193,17 @@ $currentMonthLabel = date('F Y');
   <div style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; margin-bottom:18px;">
     <div>
       <h1 class="adm-main-title" style="margin-bottom:4px;">Fleet Operations Dashboard</h1>
-      <p style="margin:0; font-size:13px; color:#64748b;">Live monitoring of rental operations, scheduling constraints, and hub inventory</p>
+      <p style="margin:0; font-size:13px; color:#64748b;">Live monitoring of rental operations, scheduling, and hub inventory</p>
     </div>
 
-    <!-- Branch Filter Selector (Phase 5) -->
     <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; max-width:100%;">
       <label for="branchSelectFilter" style="font-size:12px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.02em;">
         <i class="fa-solid fa-location-dot" style="color:#0284c7; margin-right:4px;"></i> Hub Location:
       </label>
-      <select id="branchSelectFilter" onchange="window.location.href='dashboard.php?branch=' + this.value" style="padding:7px 12px; font-size:13px; font-weight:600; color:#0f172a; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; outline:none; cursor:pointer; max-width:100%;">
-        <option value="all" <?= $branchFilter === 0 ? 'selected' : '' ?>>All Hubs / Overall Fleet (53 Units)</option>
+      <select id="branchSelectFilter" onchange="window.location.href='dashboard.php?branch=' + this.value + '&period=<?= e($period) ?>'" style="padding:7px 12px; font-size:13px; font-weight:600; color:#0f172a; background:#ffffff; border:1px solid #cbd5e1; border-radius:8px; outline:none; cursor:pointer; max-width:100%;">
+        <option value="all" <?= $branchFilter === 0 ? 'selected' : '' ?>>All Hubs / Overall Fleet (<?= $totalAllFleet ?> Units)</option>
         <?php foreach ($allBranches as $b): ?>
-          <option value="<?= $b['id'] ?>" <?= $branchFilter == $b['id'] ? 'selected' : '' ?>>
+          <option value="<?= (int)$b['id'] ?>" <?= $branchFilter === (int)$b['id'] ? 'selected' : '' ?>>
             <?= e($b['name']) ?> (<?= e($b['city']) ?>)
           </option>
         <?php endforeach; ?>
@@ -117,29 +211,26 @@ $currentMonthLabel = date('F Y');
     </div>
   </div>
 
-  <!-- Phase 5: Admin Vehicle Inventory Monitoring Key Statistics -->
+  <!-- Admin Vehicle Inventory Monitoring Key Statistics -->
   <div class="adm-inventory-kpi-bar">
-    <!-- Card 1: Total Vehicles -->
     <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
         <span>Total Units</span>
         <i class="fa-solid fa-car" style="color:#0284c7; font-size:13px;"></i>
       </div>
       <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $totalUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $selectedBranch ? e($selectedBranch['city']) . ' Hub' : 'All 7 Hubs' ?></div>
+      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $selectedBranch ? e($selectedBranch['city']) . ' Hub' : 'All ' . count($allBranches) . ' Hubs' ?></div>
     </a>
 
-    <!-- Card 2: Available Vehicles -->
     <a href="<?= $A ?>manage.php?status=available<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #ccfbf1; border-left:4px solid #0d9488; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#0d9488; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
         <span>Available</span>
         <i class="fa-solid fa-circle-check" style="color:#0d9488; font-size:13px;"></i>
       </div>
       <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $availUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctAvail ?>% of capacity</div>
+      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctAvail ?>% ready now</div>
     </a>
 
-    <!-- Card 3: Reserved Vehicles -->
     <a href="<?= $A ?>rentals.php?tab=reserved" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #8392a5; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
         <span>Reserved</span>
@@ -149,7 +240,6 @@ $currentMonthLabel = date('F Y');
       <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctRes ?>% booked</div>
     </a>
 
-    <!-- Card 4: Currently Rented (En Route) -->
     <a href="<?= $A ?>rentals.php?tab=en_route" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #dbeafe; border-left:4px solid #0284c7; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#0369a1; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
         <span>Rented / En Route</span>
@@ -159,7 +249,6 @@ $currentMonthLabel = date('F Y');
       <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctRented ?>% on the road</div>
     </a>
 
-    <!-- Card 5: Under Maintenance -->
     <a href="<?= $A ?>manage.php?status=maintenance<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #fee2e2; border-left:4px solid #dc2626; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#dc2626; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
         <span>Maintenance</span>
@@ -169,8 +258,7 @@ $currentMonthLabel = date('F Y');
       <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctMaint ?>% in shop</div>
     </a>
 
-    <!-- Card 6: Unavailable Vehicles -->
-    <a href="<?= $A ?>manage.php?status=maintenance<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #94a3b8; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
+    <a href="<?= $A ?>manage.php?status=unavailable<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #94a3b8; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
       <div style="font-size:10.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
         <span>Unavailable</span>
         <i class="fa-solid fa-ban" style="color:#64748b; font-size:13px;"></i>
@@ -180,7 +268,7 @@ $currentMonthLabel = date('F Y');
     </a>
   </div>
 
-  <!-- Top 5 Most Rented Vehicles Section (Phase 10: Actual MySQL History) -->
+  <!-- Top 5 Most Rented Vehicles Section -->
   <div class="adm-section-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
     <div style="display:flex; align-items:center; gap:8px;">
       <span class="adm-title-bar"></span>
@@ -189,31 +277,33 @@ $currentMonthLabel = date('F Y');
         <i class="fa-solid fa-list-ol"></i> View All (<?= count($allRankedVehicles) ?> Units)
       </button>
     </div>
-    
-    <!-- Interactive Rolling Window Filter Pill -->
+
+    <!-- Real Re-Ranking Rolling Window Dropdown -->
     <div class="adm-rolling-wrap">
-      <button type="button" class="adm-badge-rolling" id="btnRollingWindow" aria-haspopup="true" aria-expanded="false" title="Click to filter rolling window">
-        <span id="rollingWindowLabel">All-Time Rental History</span>
+      <button type="button" class="adm-badge-rolling" id="btnRollingWindow" aria-haspopup="true" aria-expanded="false" title="Filter and re-rank by time period">
+        <span id="rollingWindowLabel"><?= e($periodLabels[$period]) ?></span>
         <i class="fa-solid fa-chevron-down" style="font-size:9px;opacity:0.7"></i>
       </button>
       <div class="adm-rolling-dropdown" id="rollingDropdown">
-        <button type="button" class="adm-rolling-opt is-active" data-period="all" data-label="All-Time Rental History">All-Time Rental History (Default)</button>
-        <button type="button" class="adm-rolling-opt" data-period="30d" data-label="Last 30 Days">Last 30 Days Activity</button>
-        <button type="button" class="adm-rolling-opt" data-period="90d" data-label="Last 90 Days">Last 90 Days Quarter</button>
-        <button type="button" class="adm-rolling-opt" data-period="7d" data-label="Last 7 Days">Last 7 Days Rolling</button>
+        <?php foreach ($periodLabels as $pKey => $pLbl): ?>
+          <a href="dashboard.php?branch=<?= $branchFilter > 0 ? $branchFilter : 'all' ?>&period=<?= $pKey ?>" class="adm-rolling-opt <?= $period === $pKey ? 'is-active' : '' ?>" style="display:block; text-decoration:none;">
+            <?= e($pLbl) ?>
+          </a>
+        <?php endforeach; ?>
       </div>
     </div>
   </div>
 
   <div class="adm-top-grid">
-    <?php foreach ($top5 as $idx => $v): 
+    <?php foreach ($top5 as $idx => $v):
       $rankNum = $idx + 1;
       $vehicleImg = vehicle_image_url($v['image_path'] ?: $v['image_url']);
       $fullName = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
       $specStr = $v['category'] . ' · ' . $v['transmission'];
       $statusColor = $v['status'] === 'available' ? '#0d9488' : ($v['status'] === 'rented' ? '#0284c7' : '#dc2626');
+      $periodCount = (int)$v[$activeRankCol];
     ?>
-      <a href="<?= $A ?>manage.php?vehicle_id=<?= (int)$v['id'] ?>&q=<?= urlencode($v['model']) ?>" class="adm-vehicle-card" title="Manage <?= e($fullName) ?> in fleet catalog">
+      <a href="<?= $A ?>manage.php?vehicle_id=<?= (int)$v['id'] ?>" class="adm-vehicle-card" title="Manage <?= e($fullName) ?> in fleet catalog">
         <div class="adm-card-media" style="position:relative;">
           <img src="<?= e($vehicleImg) ?>" alt="<?= e($fullName) ?>" loading="lazy">
           <span style="position:absolute; top:8px; left:8px; background:rgba(15,23,42,0.85); color:#ffffff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px; backdrop-filter:blur(4px);">
@@ -229,14 +319,8 @@ $currentMonthLabel = date('F Y');
           <div class="adm-rate-pill">
             <span class="adm-rate-lbl">Completed</span>
             <span class="adm-rate-val">
-              <b class="adm-rate-number" 
-                 data-rate-all="<?= (int)$v['rentals_completed'] ?>" 
-                 data-rate-30d="<?= (int)$v['rentals_30d'] ?>" 
-                 data-rate-90d="<?= (int)$v['rentals_90d'] ?>" 
-                 data-rate-7d="<?= (int)$v['rentals_7d'] ?>">
-                <?= (int)$v['rentals_completed'] ?>
-              </b> 
-              <small>rentals</small>
+              <b class="adm-rate-number"><?= $periodCount ?></b>
+              <small>rental<?= $periodCount === 1 ? '' : 's' ?></small>
             </span>
           </div>
         </div>
@@ -246,7 +330,7 @@ $currentMonthLabel = date('F Y');
 
   <!-- Bottom Operations Section: 2 Columns -->
   <div class="adm-bottom-grid">
-    <!-- Left Column: Needs Attention -->
+    <!-- Left Column: Live Needs Attention -->
     <div class="adm-panel-card adm-attention-panel">
       <div class="adm-card-header">
         <div class="adm-card-title-group">
@@ -255,114 +339,79 @@ $currentMonthLabel = date('F Y');
         </div>
         <a href="<?= $A ?>requests.php" class="adm-card-action-link" title="Open fleet approval tasks">View All Tasks</a>
       </div>
-      <p class="adm-card-subtitle">Action required across fleet reservations, maintenance, and returns</p>
+      <p class="adm-card-subtitle">Live operational items requiring action across reservations, returns, maintenance, and inquiries</p>
 
       <div class="adm-attn-list">
-        <!-- Item 1: Maintenance Due -->
-        <div class="adm-attn-item">
-          <div class="adm-attn-icon adm-icon-coral">
-            <i class="fa-solid fa-wrench"></i>
-          </div>
-          <div class="adm-attn-content">
-            <div class="adm-attn-subject-row">
-              <a href="<?= $A ?>manage.php?status=maintenance" class="adm-attn-subject" style="text-decoration:none;color:inherit;">Maintenance Due</a>
-              <span class="adm-attn-tag adm-tag-red">Urgent</span>
+        <?php if (empty($attnItems)): ?>
+          <div class="adm-attn-item" style="background:#f8fafc; border:1px dashed #cbd5e1; border-radius:10px; padding:16px;">
+            <div class="adm-attn-icon" style="background:#dcfce7; color:#15803d;">
+              <i class="fa-solid fa-circle-check"></i>
             </div>
-            <p class="adm-attn-details">Toyota Fortuner &middot; 10,000 km periodic engine and brake service overdue</p>
-          </div>
-          <a href="<?= $A ?>manage.php?status=maintenance" class="adm-action-btn adm-btn-cyan" title="Go to fleet maintenance page">Schedule Shop</a>
-        </div>
-
-        <!-- Item 2: Rental Request Pending Approval -->
-        <div class="adm-attn-item">
-          <div class="adm-attn-icon adm-icon-sky">
-            <i class="fa-solid fa-file-circle-check"></i>
-          </div>
-          <div class="adm-attn-content">
-            <div class="adm-attn-subject-row">
-              <span class="adm-attn-subject">Rental Request Pending Approval</span>
-              <span class="adm-attn-tag adm-tag-blue"><?= $pendingRequests ?> Pending</span>
+            <div class="adm-attn-content">
+              <div class="adm-attn-subject-row">
+                <span class="adm-attn-subject" style="color:#166534;">All Caught Up</span>
+              </div>
+              <p class="adm-attn-details">No pending approvals, unsettled returns, maintenance alerts, or open inquiries right now.</p>
             </div>
-            <p class="adm-attn-details">Ref #DS-8921 &middot; Mitsubishi Montero GT &middot; Pick-up May 15, 09:00 AM &middot; Makati Hub</p>
           </div>
-          <a href="<?= $A ?>requests.php?tab=pending" class="adm-action-btn adm-btn-navy" title="Approve booking request">Approve Now</a>
-        </div>
-
-        <!-- Item 3: Return Damage Assessment Claim -->
-        <div class="adm-attn-item">
-          <div class="adm-attn-icon adm-icon-teal">
-            <i class="fa-solid fa-shield-halved"></i>
-          </div>
-          <div class="adm-attn-content">
-            <div class="adm-attn-subject-row">
-              <span class="adm-attn-subject">Return Damage Assessment</span>
-              <span class="adm-attn-tag adm-tag-slate">Claim</span>
+        <?php else: ?>
+          <?php foreach ($attnItems as $it): ?>
+            <div class="adm-attn-item">
+              <div class="adm-attn-icon <?= e($it['icon_cls']) ?>">
+                <i class="fa-solid <?= e($it['icon']) ?>"></i>
+              </div>
+              <div class="adm-attn-content">
+                <div class="adm-attn-subject-row">
+                  <span class="adm-attn-subject"><?= e($it['subject']) ?></span>
+                  <span class="adm-attn-tag <?= e($it['tag_cls']) ?>"><?= e($it['tag']) ?></span>
+                </div>
+                <p class="adm-attn-details"><?= e($it['details']) ?></p>
+              </div>
+              <a href="<?= e($it['url']) ?>" class="adm-action-btn <?= e($it['btn_cls']) ?>"><?= e($it['btn_text']) ?></a>
             </div>
-            <p class="adm-attn-details">Ref #DS-7740 &middot; HiAce GL Grandia &middot; Rear bumper scuff final settlement charges</p>
-          </div>
-          <a href="<?= $A ?>damage.php?id=<?= $claimId ?>" class="adm-action-btn adm-btn-lavender" title="Review damage settlement">Review Claim</a>
-        </div>
-
-        <!-- Item 4: Customer KYC Verification -->
-        <div class="adm-attn-item">
-          <div class="adm-attn-icon adm-icon-slate">
-            <i class="fa-solid fa-id-card"></i>
-          </div>
-          <div class="adm-attn-content">
-            <div class="adm-attn-subject-row">
-              <span class="adm-attn-subject">Customer KYC Verification</span>
-              <span class="adm-attn-tag adm-tag-slate">KYC</span>
-            </div>
-            <p class="adm-attn-details">Maria Santos &middot; Philippine Driver License &amp; Government ID upload pending review</p>
-          </div>
-          <a href="<?= $A ?>customers.php?q=Maria" class="adm-action-btn adm-btn-lavender" title="Validate customer KYC records">Validate KYC</a>
-        </div>
+          <?php endforeach; ?>
+        <?php endif; ?>
       </div>
     </div>
 
     <!-- Right Column: Dispatch Calendar + Fleet Distribution -->
     <div class="adm-side-stack">
-      <!-- Card 1: Dispatch Calendar -->
+      <!-- Card 1: Dispatch Calendar (100% live DB counts & dynamic months) -->
       <div class="adm-panel-card adm-calendar-panel">
         <div class="adm-card-header">
           <div class="adm-card-title-group">
             <i class="fa-regular fa-calendar-days adm-cal-header-icon"></i>
             <h2 class="adm-card-title">Dispatch Calendar</h2>
           </div>
-          
-          <!-- Month Navigation Wrap with Previous/Next Arrows and Dropdown -->
+
           <div class="adm-month-nav-wrap">
-            <button type="button" class="adm-month-arrow-btn" id="btnCalPrevMonth" title="Check previous month" aria-label="Previous month">
+            <button type="button" class="adm-month-arrow-btn" id="btnCalPrevMonth" title="Previous month" aria-label="Previous month">
               <i class="fa-solid fa-chevron-left"></i>
             </button>
             <div class="adm-month-dropdown-wrap">
-              <button type="button" class="adm-cal-month-badge" id="btnMonthToggle" aria-haspopup="true" aria-expanded="false" title="Click to pick previous month or check date">
+              <button type="button" class="adm-cal-month-badge" id="btnMonthToggle" aria-haspopup="true" aria-expanded="false">
                 <span id="lblCalendarMonth"><?= e($currentMonthLabel) ?></span>
                 <i class="fa-solid fa-chevron-down" style="font-size:9px;margin-left:4px;opacity:0.8"></i>
               </button>
-              <div class="adm-month-dropdown" id="monthDropdownMenu">
-                <!-- Dynamically populated via JS -->
-              </div>
+              <div class="adm-month-dropdown" id="monthDropdownMenu"></div>
             </div>
             <button type="button" class="adm-month-arrow-btn" id="btnCalNextMonth" title="Next month" aria-label="Next month">
               <i class="fa-solid fa-chevron-right"></i>
             </button>
-            <button type="button" class="adm-cal-today-badge" id="btnJumpToday" title="Jump back to current date" style="display:none">Today</button>
+            <button type="button" class="adm-cal-today-badge" id="btnJumpToday" title="Jump back to today" style="display:none">Today</button>
           </div>
         </div>
 
-        <div class="adm-cal-grid" id="calendarDaysGrid">
-          <!-- Dynamically populated day buttons via renderCalendar() -->
-        </div>
+        <div class="adm-cal-grid" id="calendarDaysGrid"></div>
 
         <div class="adm-cal-footer-stats">
           <a href="<?= $A ?>rentals.php?tab=reserved" class="adm-cal-stat-item" title="View Pickups queue">
-            <span class="adm-stat-dot adm-dot-blue"></span> 
-            <span id="calPickupsCount">18 Pickups Today</span>
+            <span class="adm-stat-dot adm-dot-blue"></span>
+            <span id="calPickupsCount">0 Pickups Today</span>
           </a>
           <a href="<?= $A ?>rentals.php?tab=en_route" class="adm-cal-stat-item" title="View Returns queue">
-            <span class="adm-stat-dot adm-dot-teal"></span> 
-            <span id="calReturnsCount">24 Returns Today</span>
+            <span class="adm-stat-dot adm-dot-teal"></span>
+            <span id="calReturnsCount">0 Returns Today</span>
           </a>
         </div>
       </div>
@@ -374,21 +423,16 @@ $currentMonthLabel = date('F Y');
             <i class="fa-solid fa-chart-pie adm-dist-header-icon"></i>
             <h2 class="adm-card-title">Fleet Distribution Status</h2>
           </div>
-          <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" class="adm-dist-total-units" title="Manage all fleet vehicles"><?= $totalUnits ?> Units</a>
+          <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" class="adm-dist-total-units"><?= $totalUnits ?> Units</a>
         </div>
 
         <div class="adm-dist-layout">
-          <!-- Donut SVG with Live Dynamic Calculations -->
           <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" class="adm-dist-donut-box" title="View vehicle inventory in Fleet Management">
             <svg viewBox="0 0 100 100" class="adm-donut-svg">
-              <!-- Available segment (Teal) -->
               <circle cx="50" cy="50" r="38" fill="transparent" stroke="#0a9682" stroke-width="14" stroke-dasharray="<?= $dashAvail ?> 239" stroke-dashoffset="0" />
-              <!-- Rented segment (Blue) -->
               <circle cx="50" cy="50" r="38" fill="transparent" stroke="#0064a0" stroke-width="14" stroke-dasharray="<?= $dashRented ?> 239" stroke-dashoffset="-<?= $dashAvail ?>" />
-              <!-- Maintenance segment (Red) -->
               <circle cx="50" cy="50" r="38" fill="transparent" stroke="#be1e1e" stroke-width="14" stroke-dasharray="<?= $dashMaint ?> 239" stroke-dashoffset="-<?= $dashAvail + $dashRented ?>" />
-              <!-- Reserved segment (Grey) -->
-              <circle cx="50" cy="50" r="38" fill="transparent" stroke="#cbd5e1" stroke-width="14" stroke-dasharray="<?= $dashRes ?> 239" stroke-dashoffset="-<?= $dashAvail + $dashRented + $dashMaint ?>" />
+              <circle cx="50" cy="50" r="38" fill="transparent" stroke="#8392a5" stroke-width="14" stroke-dasharray="<?= $dashRes ?> 239" stroke-dashoffset="-<?= $dashAvail + $dashRented + $dashMaint ?>" />
             </svg>
             <div class="adm-donut-overlay">
               <span class="adm-donut-count"><?= $totalUnits ?></span>
@@ -396,21 +440,20 @@ $currentMonthLabel = date('F Y');
             </div>
           </a>
 
-          <!-- Legend with Dynamic Values -->
           <div class="adm-dist-legend">
-            <a href="<?= $A ?>manage.php?status=available<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" class="adm-legend-item" title="View available vehicles">
+            <a href="<?= $A ?>manage.php?status=available<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" class="adm-legend-item">
               <span class="adm-legend-left"><span class="adm-legend-dot" style="background:#0a9682"></span> Available Units</span>
               <span class="adm-legend-pct adm-pct-teal"><?= $pctAvail ?>% (<?= $availUnits ?>)</span>
             </a>
-            <a href="<?= $A ?>rentals.php?tab=en_route" class="adm-legend-item" title="View rented vehicles">
+            <a href="<?= $A ?>rentals.php?tab=en_route" class="adm-legend-item">
               <span class="adm-legend-left"><span class="adm-legend-dot" style="background:#0064a0"></span> Rented / En Route</span>
               <span class="adm-legend-pct adm-pct-blue"><?= $pctRented ?>% (<?= $rentedUnits ?>)</span>
             </a>
-            <a href="<?= $A ?>manage.php?status=maintenance<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" class="adm-legend-item" title="View maintenance vehicles">
+            <a href="<?= $A ?>manage.php?status=maintenance<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" class="adm-legend-item">
               <span class="adm-legend-left"><span class="adm-legend-dot" style="background:#be1e1e"></span> Maintenance</span>
               <span class="adm-legend-pct adm-pct-red"><?= $pctMaint ?>% (<?= $maintUnits ?>)</span>
             </a>
-            <a href="<?= $A ?>rentals.php?tab=reserved" class="adm-legend-item" title="View reserved vehicles">
+            <a href="<?= $A ?>rentals.php?tab=reserved" class="adm-legend-item">
               <span class="adm-legend-left"><span class="adm-legend-dot" style="background:#8392a5"></span> Reserved</span>
               <span class="adm-legend-pct adm-pct-grey"><?= $pctRes ?>% (<?= $reservedUnits ?>)</span>
             </a>
@@ -421,13 +464,13 @@ $currentMonthLabel = date('F Y');
   </div>
 </div>
 
-<!-- Modal: View All Most Rented Vehicles (Phase 10) -->
+<!-- Modal: View All Most Rented Vehicles -->
 <div id="rankingsModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.6); z-index:9999; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(3px);">
   <div style="background:#ffffff; width:100%; max-width:860px; max-height:85vh; border-radius:16px; box-shadow:0 20px 40px rgba(0,0,0,0.25); display:flex; flex-direction:column; overflow:hidden;">
     <div style="padding:18px 24px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
       <div>
-        <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a;">Fleet Rental Rankings (All <?= count($allRankedVehicles) ?> Vehicles)</h3>
-        <p style="margin:4px 0 0; font-size:12px; color:#64748b;">Ranked by total completed customer reservations queried directly from MySQL records</p>
+        <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a;">Fleet Rental Rankings (<?= count($allRankedVehicles) ?> Vehicles &middot; <?= e($periodLabels[$period]) ?>)</h3>
+        <p style="margin:4px 0 0; font-size:12px; color:#64748b;">Ranked by completed customer reservations queried directly from MySQL records</p>
       </div>
       <button type="button" onclick="closeRankingsModal()" style="background:transparent; border:none; font-size:20px; color:#64748b; cursor:pointer; padding:4px 8px;">&times;</button>
     </div>
@@ -446,15 +489,13 @@ $currentMonthLabel = date('F Y');
           </tr>
         </thead>
         <tbody>
-          <?php foreach ($allRankedVehicles as $idx => $rv): 
+          <?php foreach ($allRankedVehicles as $idx => $rv):
             $rankNum = $idx + 1;
             $vImg = vehicle_image_url($rv['image_path'] ?: $rv['image_url']);
             $fullName = ($rv['brand'] ?: $rv['make']) . ' ' . $rv['model'];
           ?>
-            <tr style="border-bottom:1px solid #f1f5f9; hover:background:#f8fafc;">
-              <td style="padding:10px; font-weight:800; color:<?= $rankNum <= 3 ? '#0284c7' : '#64748b' ?>;">
-                #<?= $rankNum ?>
-              </td>
+            <tr style="border-bottom:1px solid #f1f5f9;">
+              <td style="padding:10px; font-weight:800; color:<?= $rankNum <= 3 ? '#0284c7' : '#64748b' ?>;">#<?= $rankNum ?></td>
               <td style="padding:10px;">
                 <div style="display:flex; align-items:center; gap:10px;">
                   <img src="<?= e($vImg) ?>" alt="<?= e($fullName) ?>" style="width:46px; height:32px; object-fit:cover; border-radius:6px; background:#f1f5f9;">
@@ -464,12 +505,10 @@ $currentMonthLabel = date('F Y');
                   </div>
                 </div>
               </td>
-              <td style="padding:10px; font-size:12px; color:#475569;">
-                <?= e($rv['branch_name'] ?: 'BGC Hub') ?>
-              </td>
+              <td style="padding:10px; font-size:12px; color:#475569;"><?= e($rv['branch_name'] ?: 'Unassigned') ?></td>
               <td style="padding:10px; text-align:center;">
                 <span style="display:inline-block; background:#f1f5f9; padding:3px 10px; border-radius:12px; font-weight:800; color:#0f172a;">
-                  <?= (int)$rv['rentals_completed'] ?>
+                  <?= (int)$rv[$activeRankCol] ?>
                 </span>
               </td>
               <td style="padding:10px;">
@@ -477,13 +516,9 @@ $currentMonthLabel = date('F Y');
                   <?= e($rv['status']) ?>
                 </span>
               </td>
-              <td style="padding:10px; text-align:right; font-weight:700; color:#0f172a;">
-                ₱<?= number_format($rv['daily_rate'], 0) ?>
-              </td>
+              <td style="padding:10px; text-align:right; font-weight:700; color:#0f172a;">₱<?= number_format($rv['daily_rate'], 0) ?></td>
               <td style="padding:10px; text-align:center;">
-                <a href="<?= $A ?>vehicle_form.php?id=<?= $rv['id'] ?>" style="display:inline-block; padding:4px 10px; background:#f1f5f9; color:#0284c7; text-decoration:none; border-radius:6px; font-size:11px; font-weight:700;">
-                  Manage
-                </a>
+                <a href="<?= $A ?>vehicle_form.php?id=<?= (int)$rv['id'] ?>" style="display:inline-block; padding:4px 10px; background:#f1f5f9; color:#0284c7; text-decoration:none; border-radius:6px; font-size:11px; font-weight:700;">Manage</a>
               </td>
             </tr>
           <?php endforeach; ?>
@@ -491,9 +526,7 @@ $currentMonthLabel = date('F Y');
       </table>
     </div>
     <div style="padding:12px 24px; border-top:1px solid #e2e8f0; background:#f8fafc; text-align:right;">
-      <button type="button" onclick="closeRankingsModal()" style="padding:6px 16px; background:#0f172a; color:#ffffff; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">
-        Close
-      </button>
+      <button type="button" onclick="closeRankingsModal()" style="padding:6px 16px; background:#0f172a; color:#ffffff; border:none; border-radius:6px; font-size:12px; font-weight:700; cursor:pointer;">Close</button>
     </div>
   </div>
 </div>
@@ -509,13 +542,9 @@ function closeRankingsModal() {
 }
 
 document.addEventListener('DOMContentLoaded', function() {
-  // ==========================================
-  // 1. ROLLING WINDOW DROPDOWN & CARD STATS
-  // ==========================================
   const btnRolling = document.getElementById('btnRollingWindow');
   const rollingDropdown = document.getElementById('rollingDropdown');
-  const rollingLabel = document.getElementById('rollingWindowLabel');
-  const rateNumbers = document.querySelectorAll('.adm-rate-number');
+  const monthDropdown = document.getElementById('monthDropdownMenu');
 
   if (btnRolling && rollingDropdown) {
     btnRolling.addEventListener('click', function(e) {
@@ -525,39 +554,11 @@ document.addEventListener('DOMContentLoaded', function() {
       btnRolling.setAttribute('aria-expanded', !isOpen);
       if (monthDropdown) monthDropdown.classList.remove('is-open');
     });
-
-    document.querySelectorAll('.adm-rolling-opt').forEach(function(opt) {
-      opt.addEventListener('click', function(e) {
-        e.stopPropagation();
-        document.querySelectorAll('.adm-rolling-opt').forEach(function(b) { b.classList.remove('is-active'); });
-        opt.classList.add('is-active');
-
-        const period = opt.getAttribute('data-period');
-        const label = opt.getAttribute('data-label');
-        rollingLabel.textContent = label;
-        rollingDropdown.classList.remove('is-open');
-        btnRolling.setAttribute('aria-expanded', 'false');
-
-        // Update card rates smoothly
-        rateNumbers.forEach(function(el) {
-          const newRate = el.getAttribute('data-rate-' + period);
-          if (newRate !== null) {
-            el.style.opacity = '0.3';
-            setTimeout(function() {
-              el.textContent = newRate;
-              el.style.opacity = '1';
-            }, 120);
-          }
-        });
-      });
-    });
   }
 
-  // ==========================================
-  // 2. DYNAMIC DISPATCH CALENDAR ENGINE
-  // ==========================================
+  // DYNAMIC DISPATCH CALENDAR (100% Real DB Counts + Dynamic Months Around Today)
   const todayYear = <?= $nowYear ?>;
-  const todayMonth = <?= $nowMonth - 1 ?>; // 0-indexed
+  const todayMonth = <?= $nowMonth - 1 ?>;
   const todayDay = <?= $nowDay ?>;
 
   let viewYear = todayYear;
@@ -566,44 +567,33 @@ document.addEventListener('DOMContentLoaded', function() {
   let selectedMonth = todayMonth;
   let selectedDay = todayDay;
 
-  const monthNames = [
-    'January', 'February', 'March', 'April', 'May', 'June',
-    'July', 'August', 'September', 'October', 'November', 'December'
-  ];
-  const shortMonths = [
-    'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-    'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
-  ];
+  const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const shortMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-  // Database reservation figures
   const dbPickups = <?= json_encode($pickupCounts) ?>;
   const dbReturns = <?= json_encode($returnCounts) ?>;
 
   const calGrid = document.getElementById('calendarDaysGrid');
   const monthLabel = document.getElementById('lblCalendarMonth');
   const monthBtn = document.getElementById('btnMonthToggle');
-  const monthDropdown = document.getElementById('monthDropdownMenu');
   const prevMonthBtn = document.getElementById('btnCalPrevMonth');
   const nextMonthBtn = document.getElementById('btnCalNextMonth');
   const jumpTodayBtn = document.getElementById('btnJumpToday');
   const pickupsCountEl = document.getElementById('calPickupsCount');
   const returnsCountEl = document.getElementById('calReturnsCount');
 
-  const monthChoices = [
-    { y: 2026, m: 10, label: 'November 2026', tag: 'Current' },
-    { y: 2026, m: 9, label: 'October 2026', tag: 'Previous' },
-    { y: 2026, m: 8, label: 'September 2026', tag: 'Previous' },
-    { y: 2026, m: 7, label: 'August 2026', tag: 'Previous' },
-    { y: 2026, m: 6, label: 'July 2026', tag: 'Previous' },
-    { y: 2026, m: 5, label: 'June 2026', tag: 'Previous' },
-    { y: 2026, m: 4, label: 'May 2026', tag: 'Previous' },
-    { y: 2026, m: 11, label: 'December 2026', tag: 'Upcoming' }
-  ];
+  // Build month choices dynamically around current date (-5 months to +2 months)
+  const monthChoices = [];
+  for (let offset = 2; offset >= -5; offset--) {
+    const dt = new Date(todayYear, todayMonth + offset, 1);
+    const tag = offset === 0 ? 'Current' : (offset > 0 ? 'Upcoming' : 'Previous');
+    monthChoices.push({ y: dt.getFullYear(), m: dt.getMonth(), label: monthNames[dt.getMonth()] + ' ' + dt.getFullYear(), tag: tag });
+  }
 
   function populateMonthDropdown() {
     if (!monthDropdown) return;
     monthDropdown.innerHTML = '';
-    
+
     const h1 = document.createElement('div');
     h1.className = 'adm-month-dropdown-header';
     h1.textContent = 'Select Month / Date Period';
@@ -613,27 +603,19 @@ document.addEventListener('DOMContentLoaded', function() {
       const opt = document.createElement('button');
       opt.type = 'button';
       opt.className = 'adm-month-opt' + (mc.y === viewYear && mc.m === viewMonth ? ' is-active' : '');
-      opt.innerHTML = '<span>' + mc.label + '</span>' + 
-                      (mc.tag ? '<span class="adm-month-opt-tag">' + mc.tag + '</span>' : '');
-
+      opt.innerHTML = '<span>' + mc.label + '</span>' + (mc.tag ? '<span class="adm-month-opt-tag">' + mc.tag + '</span>' : '');
       opt.addEventListener('click', function(e) {
         e.stopPropagation();
         viewYear = mc.y;
         viewMonth = mc.m;
-        if (viewYear === todayYear && viewMonth === todayMonth) {
-          selectedDay = todayDay;
-        } else {
-          selectedDay = 15;
-        }
         selectedYear = viewYear;
         selectedMonth = viewMonth;
-
+        selectedDay = (viewYear === todayYear && viewMonth === todayMonth) ? todayDay : 1;
         renderCalendar(viewYear, viewMonth);
         updateCounters(selectedYear, selectedMonth, selectedDay);
         monthDropdown.classList.remove('is-open');
-        monthBtn.setAttribute('aria-expanded', 'false');
+        if (monthBtn) monthBtn.setAttribute('aria-expanded', 'false');
       });
-
       monthDropdown.appendChild(opt);
     });
   }
@@ -645,37 +627,27 @@ document.addEventListener('DOMContentLoaded', function() {
     const shortM = shortMonths[m];
 
     const isToday = (y === todayYear && m === todayMonth && d === todayDay);
-    const isPast = (y < todayYear) || (y === todayYear && m < todayMonth) || (y === todayYear && m === todayMonth && d < todayDay);
-    const isTomorrow = (y === todayYear && m === todayMonth && d === todayDay + 1);
+    const tomorrowDt = new Date(todayYear, todayMonth, todayDay + 1);
+    const isTomorrow = (y === tomorrowDt.getFullYear() && m === tomorrowDt.getMonth() && d === tomorrowDt.getDate());
+    const isPast = new Date(y, m, d) < new Date(todayYear, todayMonth, todayDay);
 
-    let pickups = dbPickups[dateKey];
-    let returns = dbReturns[dateKey];
-
-    if (pickups === undefined) {
-      if (isToday) pickups = 18;
-      else if (isTomorrow) pickups = 15;
-      else if (isPast) pickups = 10 + ((d * 3) % 9);
-      else pickups = 12 + ((d * 2) % 8);
-    }
-    if (returns === undefined) {
-      if (isToday) returns = 24;
-      else if (isTomorrow) returns = 21;
-      else if (isPast) returns = 12 + ((d * 4) % 13);
-      else returns = 14 + ((d * 3) % 10);
-    }
+    const pickups = parseInt(dbPickups[dateKey] || 0, 10);
+    const returns = parseInt(dbReturns[dateKey] || 0, 10);
+    const pWord = pickups === 1 ? 'Pickup' : 'Pickups';
+    const rWord = returns === 1 ? 'Return' : 'Returns';
 
     if (isToday) {
-      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' Pickups Today';
-      if (returnsCountEl) returnsCountEl.textContent = returns + ' Returns Today';
+      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' ' + pWord + ' Today';
+      if (returnsCountEl) returnsCountEl.textContent = returns + ' ' + rWord + ' Today';
     } else if (isTomorrow) {
-      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' Pickups Tomorrow';
-      if (returnsCountEl) returnsCountEl.textContent = returns + ' Returns Expected Tomorrow';
+      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' ' + pWord + ' Tomorrow';
+      if (returnsCountEl) returnsCountEl.textContent = returns + ' ' + rWord + ' Tomorrow';
     } else if (isPast) {
-      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' Pickups Completed on ' + shortM + ' ' + d;
-      if (returnsCountEl) returnsCountEl.textContent = returns + ' Returns Received on ' + shortM + ' ' + d;
+      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' ' + pWord + ' on ' + shortM + ' ' + d;
+      if (returnsCountEl) returnsCountEl.textContent = returns + ' ' + rWord + ' on ' + shortM + ' ' + d;
     } else {
-      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' Pickups on ' + shortM + ' ' + d;
-      if (returnsCountEl) returnsCountEl.textContent = returns + ' Returns on ' + shortM + ' ' + d;
+      if (pickupsCountEl) pickupsCountEl.textContent = pickups + ' ' + pWord + ' on ' + shortM + ' ' + d;
+      if (returnsCountEl) returnsCountEl.textContent = returns + ' ' + rWord + ' on ' + shortM + ' ' + d;
     }
 
     if (jumpTodayBtn) {
@@ -686,11 +658,9 @@ document.addEventListener('DOMContentLoaded', function() {
   function renderCalendar(y, m) {
     if (!calGrid) return;
     calGrid.innerHTML = '';
-
     if (monthLabel) monthLabel.textContent = monthNames[m] + ' ' + y;
 
-    const weekdays = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
-    weekdays.forEach(function(wd) {
+    ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'].forEach(function(wd) {
       const wEl = document.createElement('div');
       wEl.className = 'adm-cal-weekday';
       wEl.textContent = wd;
@@ -708,10 +678,7 @@ document.addEventListener('DOMContentLoaded', function() {
       prevBtn.className = 'adm-cal-cell is-prev';
       prevBtn.textContent = prevD;
       prevBtn.addEventListener('click', function() {
-        changeMonth(-1);
-        selectedDay = prevD;
-        updateCounters(viewYear, viewMonth, selectedDay);
-        highlightSelectedDay(selectedDay);
+        changeMonth(-1, prevD);
       });
       calGrid.appendChild(prevBtn);
     }
@@ -723,13 +690,13 @@ document.addEventListener('DOMContentLoaded', function() {
       dayBtn.textContent = d;
       dayBtn.setAttribute('data-day', d);
 
-      const isCurrentDay = (y === todayYear && m === todayMonth && d === todayDay);
-      const isTomorrowDay = (y === todayYear && m === todayMonth && d === todayDay + 1);
+      const dateKey = y + '-' + String(m + 1).padStart(2, '0') + '-' + String(d).padStart(2, '0');
+      const hasActivity = (dbPickups[dateKey] > 0) || (dbReturns[dateKey] > 0);
       const isSelected = (y === selectedYear && m === selectedMonth && d === selectedDay);
 
       if (isSelected) {
         dayBtn.classList.add('is-active-solid');
-      } else if (isTomorrowDay && (selectedDay !== d || selectedMonth !== m)) {
+      } else if (hasActivity) {
         dayBtn.classList.add('is-active-sky');
       }
 
@@ -737,47 +704,22 @@ document.addEventListener('DOMContentLoaded', function() {
         selectedYear = y;
         selectedMonth = m;
         selectedDay = d;
-        highlightSelectedDay(d);
+        renderCalendar(viewYear, viewMonth);
         updateCounters(y, m, d);
       });
-
       calGrid.appendChild(dayBtn);
     }
 
     populateMonthDropdown();
   }
 
-  function highlightSelectedDay(d) {
-    document.querySelectorAll('.adm-cal-cell[data-day]').forEach(function(b) {
-      b.classList.remove('is-active-solid');
-      const bDay = parseInt(b.getAttribute('data-day'), 10);
-      if (viewYear === todayYear && viewMonth === todayMonth && bDay === todayDay + 1 && bDay !== d) {
-        b.classList.add('is-active-sky');
-      }
-    });
-    const target = document.querySelector('.adm-cal-cell[data-day="' + d + '"]');
-    if (target) {
-      target.classList.remove('is-active-sky');
-      target.classList.add('is-active-solid');
-    }
-  }
-
-  function changeMonth(delta) {
+  function changeMonth(delta, pickDay) {
     viewMonth += delta;
-    if (viewMonth < 0) {
-      viewMonth = 11;
-      viewYear -= 1;
-    } else if (viewMonth > 11) {
-      viewMonth = 0;
-      viewYear += 1;
-    }
-    if (viewYear === todayYear && viewMonth === todayMonth) {
-      selectedDay = todayDay;
-    } else {
-      selectedDay = 15;
-    }
+    if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
+    else if (viewMonth > 11) { viewMonth = 0; viewYear += 1; }
     selectedYear = viewYear;
     selectedMonth = viewMonth;
+    selectedDay = pickDay || ((viewYear === todayYear && viewMonth === todayMonth) ? todayDay : 1);
     renderCalendar(viewYear, viewMonth);
     updateCounters(selectedYear, selectedMonth, selectedDay);
   }
@@ -788,11 +730,8 @@ document.addEventListener('DOMContentLoaded', function() {
   if (jumpTodayBtn) {
     jumpTodayBtn.addEventListener('click', function(e) {
       e.stopPropagation();
-      viewYear = todayYear;
-      viewMonth = todayMonth;
-      selectedYear = todayYear;
-      selectedMonth = todayMonth;
-      selectedDay = todayDay;
+      viewYear = todayYear; viewMonth = todayMonth;
+      selectedYear = todayYear; selectedMonth = todayMonth; selectedDay = todayDay;
       renderCalendar(viewYear, viewMonth);
       updateCounters(selectedYear, selectedMonth, selectedDay);
     });

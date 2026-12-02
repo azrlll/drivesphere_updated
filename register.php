@@ -77,12 +77,14 @@ if (is_customer()) {
                         <label class="auth-label">PASSWORD <span class="auth-req">*</span></label>
                         <div class="auth-input-wrapper">
                             <input type="password" name="password" id="regPassword" class="auth-input" placeholder="Min. 8 characters" required minlength="8" autocomplete="new-password">
+                            <i class="fa-regular fa-eye auth-eye-icon toggle-pw" title="Toggle password visibility"></i>
                         </div>
                     </div>
                     <div class="auth-field-group" style="margin-bottom: 0;">
                         <label class="auth-label">CONFIRM PASSWORD <span class="auth-req">*</span></label>
                         <div class="auth-input-wrapper">
                             <input type="password" name="confirm_password" id="regConfirmPassword" class="auth-input" placeholder="Repeat password" required minlength="8" autocomplete="new-password">
+                            <i class="fa-regular fa-eye auth-eye-icon toggle-pw" title="Toggle password visibility"></i>
                         </div>
                     </div>
                 </div>
@@ -108,8 +110,9 @@ if (is_customer()) {
 
     <!-- Page Footer -->
     <footer class="auth-page-footer">
-        &copy; 2025 DriveSphere Philippines Inc. All rights reserved. Enterprise Fleet Systems.
+        &copy; 2026 DriveSphere Philippines Inc. All rights reserved. Enterprise Fleet Systems.
     </footer>
 
+    <script src="<?= BASE_URL ?>js/script.js"></script>
 </body>
 </html>

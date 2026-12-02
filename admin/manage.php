@@ -32,6 +32,10 @@ if ($statusFilter === 'posted') {
     $where[] = "v.is_posted = 0";
 } elseif ($statusFilter === 'maintenance') {
     $where[] = "v.status = 'maintenance'";
+} elseif ($statusFilter === 'available') {
+    $where[] = "v.status = 'available'";
+} elseif ($statusFilter === 'unavailable') {
+    $where[] = "v.status IN ('rented', 'maintenance')";
 }
 
 if ($catFilter !== 'all' && $catFilter !== '') {
@@ -107,6 +111,30 @@ $manageBackQuery = http_build_query(array_filter([
     'page'       => $page > 1 ? $page : null,
 ], fn($val) => $val !== null));
 $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manageBackQuery : '');
+
+// Helper to preserve ALL active query params across tabs, dropdowns, and pagination
+$buildManageUrl = function(array $overrides = []) use ($statusFilter, $catFilter, $branchFilter, $q, $perPage) {
+    $p = [
+        'status'   => $statusFilter,
+        'cat'      => $catFilter,
+        'branch'   => $branchFilter > 0 ? $branchFilter : 'all',
+        'q'        => $q,
+        'per_page' => $perPage,
+        'page'     => 1,
+    ];
+    foreach ($overrides as $k => $v) {
+        $p[$k] = $v;
+    }
+    $clean = [];
+    if (($p['status'] ?? 'all') !== 'all') $clean['status'] = $p['status'];
+    if (($p['cat'] ?? 'all') !== 'all') $clean['cat'] = $p['cat'];
+    if (!empty($p['branch']) && $p['branch'] !== 'all') $clean['branch'] = (int)$p['branch'];
+    if (trim((string)($p['q'] ?? '')) !== '') $clean['q'] = $p['q'];
+    if ((int)($p['per_page'] ?? 6) !== 6) $clean['per_page'] = (int)$p['per_page'];
+    if ((int)($p['page'] ?? 1) > 1) $clean['page'] = (int)$p['page'];
+    $qs = http_build_query($clean);
+    return 'manage.php' . ($qs !== '' ? '?' . $qs : '');
+};
 ?>
 
 <!-- 1. Header Section -->
@@ -123,15 +151,15 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
     <input type="text" name="q" id="manageSearchInput" class="manage-search-input" placeholder="Search by vehicle name, plate number, or category..." value="<?= e($q) ?>" autocomplete="off">
   </div>
 
-  <!-- Status Tabs -->
+  <!-- Status Tabs (Preserve cat, branch, q, per_page) -->
   <div class="manage-status-tabs">
-    <a href="manage.php?status=all&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'all' ? 'active' : '' ?>">All (<?= $countAll ?>)</a>
-    <a href="manage.php?status=posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'posted' ? 'active' : '' ?>">Posted (<span id="postedTabCount"><?= $countPosted ?></span>)</a>
-    <a href="manage.php?status=not_posted&per_page=<?= $perPage ?>" class="manage-tab-btn <?= $statusFilter === 'not_posted' ? 'active' : '' ?>">Not Posted (<span id="notPostedTabCount"><?= $countNotPosted ?></span>)</a>
-    <a href="manage.php?status=maintenance&per_page=<?= $perPage ?>" class="manage-tab-btn tab-danger <?= $statusFilter === 'maintenance' ? 'active' : '' ?>"><span class="red-dot"></span> Under Maintenance (<span id="maintTabCount"><?= $countMaint ?></span>)</a>
+    <a href="<?= e($buildManageUrl(['status' => 'all', 'page' => 1])) ?>" class="manage-tab-btn <?= $statusFilter === 'all' ? 'active' : '' ?>">All (<?= $countAll ?>)</a>
+    <a href="<?= e($buildManageUrl(['status' => 'posted', 'page' => 1])) ?>" class="manage-tab-btn <?= $statusFilter === 'posted' ? 'active' : '' ?>">Posted (<span id="postedTabCount"><?= $countPosted ?></span>)</a>
+    <a href="<?= e($buildManageUrl(['status' => 'not_posted', 'page' => 1])) ?>" class="manage-tab-btn <?= $statusFilter === 'not_posted' ? 'active' : '' ?>">Not Posted (<span id="notPostedTabCount"><?= $countNotPosted ?></span>)</a>
+    <a href="<?= e($buildManageUrl(['status' => 'maintenance', 'page' => 1])) ?>" class="manage-tab-btn tab-danger <?= $statusFilter === 'maintenance' ? 'active' : '' ?>"><span class="red-dot"></span> Under Maintenance (<span id="maintTabCount"><?= $countMaint ?></span>)</a>
   </div>
 
-  <!-- Category Quick Filter Dropdown -->
+  <!-- Category Quick Filter Dropdown (All 6 DB categories + preserves filters) -->
   <div style="position:relative;">
     <button type="button" class="btn-filter-icon" id="quickFilterBtn" title="Filter by Vehicle Category" aria-haspopup="true" aria-expanded="false">
       <i class="fa-solid fa-sliders"></i>
@@ -139,18 +167,26 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
     <div id="categoryFilterDropdown" style="display:none;position:absolute;right:0;top:calc(100% + 8px);width:210px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.15);z-index:100;padding:6px 0;">
       <div style="padding:6px 14px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;">
         <span>Filter by Class</span>
-        <?php if ($catFilter !== 'all'): ?><a href="manage.php?status=<?= urlencode($statusFilter) ?>&per_page=<?= $perPage ?>" style="font-size:11px;color:#0284c7;text-decoration:none;">Reset</a><?php endif; ?>
+        <?php if ($catFilter !== 'all'): ?><a href="<?= e($buildManageUrl(['cat' => 'all', 'page' => 1])) ?>" style="font-size:11px;color:#0284c7;text-decoration:none;">Reset</a><?php endif; ?>
       </div>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=all&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === 'all' ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">All Categories</a>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=suv&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === 'suv' ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">SUV &amp; 4x4</a>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=sedan&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === 'sedan' ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">Sedans &amp; Executive</a>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=van&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === 'van' ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">Vans &amp; Shuttles</a>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=hatchback&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === 'hatchback' ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">Compact Hatchbacks</a>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=pickup&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === 'pickup' ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">4x4 Utility Pickups</a>
+      <?php
+      $catMenuItems = [
+          'all'       => 'All Categories',
+          'suv'       => 'SUV & 4x4',
+          'sedan'     => 'Sedans & Executive',
+          'mpv'       => 'MPVs & Family',
+          'van'       => 'Vans & Shuttles',
+          'hatchback' => 'Compact Hatchbacks',
+          'pickup'    => '4x4 Utility Pickups',
+      ];
+      foreach ($catMenuItems as $cSlug => $cLbl):
+      ?>
+        <a href="<?= e($buildManageUrl(['cat' => $cSlug, 'page' => 1])) ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $catFilter === $cSlug ? 'background:#f0f9ff;color:#0284c7;' : '' ?>"><?= e($cLbl) ?></a>
+      <?php endforeach; ?>
     </div>
   </div>
 
-  <!-- Branch Hub Quick Filter Dropdown -->
+  <!-- Branch Hub Quick Filter Dropdown (Preserves status, cat, q, per_page) -->
   <div style="position:relative;">
     <button type="button" class="btn-filter-icon" id="branchFilterBtn" title="Filter by Branch Hub" aria-haspopup="true" aria-expanded="false" style="display:flex; align-items:center; gap:6px; width:auto; padding:0 12px; font-size:12px; font-weight:700;">
       <i class="fa-solid fa-location-dot" style="color:#0284c7;"></i>
@@ -160,11 +196,11 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
     <div id="branchFilterDropdown" style="display:none;position:absolute;right:0;top:calc(100% + 8px);width:270px;background:#fff;border:1px solid #cbd5e1;border-radius:10px;box-shadow:0 12px 28px rgba(15,23,42,0.15);z-index:100;padding:6px 0;">
       <div style="padding:6px 14px;font-size:11px;font-weight:700;color:#64748b;text-transform:uppercase;border-bottom:1px solid #f1f5f9;display:flex;justify-content:space-between;align-items:center;">
         <span>Filter by Hub Location</span>
-        <?php if ($branchFilter > 0): ?><a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=<?= urlencode($catFilter) ?>&per_page=<?= $perPage ?>" style="font-size:11px;color:#0284c7;text-decoration:none;">Reset</a><?php endif; ?>
+        <?php if ($branchFilter > 0): ?><a href="<?= e($buildManageUrl(['branch' => 'all', 'page' => 1])) ?>" style="font-size:11px;color:#0284c7;text-decoration:none;">Reset</a><?php endif; ?>
       </div>
-      <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=<?= urlencode($catFilter) ?>&branch=all&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $branchFilter === 0 ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">All 7 Hubs (Overall Fleet)</a>
+      <a href="<?= e($buildManageUrl(['branch' => 'all', 'page' => 1])) ?>" style="display:block;padding:8px 14px;font-size:13px;font-weight:600;color:#0f172a;text-decoration:none;<?= $branchFilter === 0 ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">All <?= count($allBranches) ?> Hubs (Overall Fleet)</a>
       <?php foreach ($allBranches as $b): ?>
-        <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=<?= urlencode($catFilter) ?>&branch=<?= $b['id'] ?>&per_page=<?= $perPage ?>" style="display:block;padding:8px 14px;font-size:12px;font-weight:600;color:#0f172a;text-decoration:none;<?= $branchFilter == $b['id'] ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">
+        <a href="<?= e($buildManageUrl(['branch' => (int)$b['id'], 'page' => 1])) ?>" style="display:block;padding:8px 14px;font-size:12px;font-weight:600;color:#0f172a;text-decoration:none;<?= $branchFilter == $b['id'] ? 'background:#f0f9ff;color:#0284c7;' : '' ?>">
           <?= e($b['name']) ?> (<?= e($b['city']) ?>)
         </a>
       <?php endforeach; ?>
@@ -297,20 +333,20 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
           </button>
         </div>
 
-        <!-- Actions Footer: Edit Info | Clock History | Post/Unpost -->
+        <!-- Actions Footer: Edit Info | Clock History | Post/Unpost | Delete -->
         <div class="manage-card-actions">
           <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>&back=<?= urlencode($manageBackParam . '#vcard-' . (int)$v['id']) ?>" class="btn-card-edit" title="Edit Vehicle Specs &amp; Photos">
             <i class="fa-solid fa-pencil"></i> Edit Info
           </a>
 
-          <button type="button" class="btn-card-history" 
+          <button type="button" class="btn-card-history" id="vhist-btn-<?= $v['id'] ?>"
                   data-id="<?= $v['id'] ?>" 
                   data-name="<?= e($fullName) ?>" 
                   data-plate="<?= e($plate) ?>"
                   data-odo="<?= number_format($v['odometer']) ?> km"
                   data-pms="<?= e($nextPms) ?>"
                   data-fuel="<?= e($fuelLevel) ?>"
-                  data-cond="<?= e($condStatus) ?>"
+                  data-cond="<?= e($isMaint ? 'Under Maintenance' : $condStatus) ?>"
                   data-status="<?= e($v['status']) ?>"
                   title="Service &amp; Maintenance Log">
             <i class="fa-regular fa-clock"></i>
@@ -327,6 +363,16 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
               </button>
             <?php endif; ?>
           </div>
+
+          <form method="post" action="<?= $A ?>action.php" data-confirm="Delete <?= e($fullName) ?> (<?= e($plate) ?>)? Vehicles with existing rental records cannot be deleted." style="margin:0; display:flex;">
+            <?= csrf_field() ?>
+            <input type="hidden" name="op" value="vehicle_delete">
+            <input type="hidden" name="id" value="<?= (int)$v['id'] ?>">
+            <input type="hidden" name="back" value="<?= e($manageBackParam) ?>">
+            <button type="submit" class="btn-card-delete" style="width:36px; height:36px; border-radius:8px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:#dc2626; border:1px solid #fecaca; background:#fef2f2;" title="Delete vehicle">
+              <i class="fa-solid fa-trash"></i>
+            </button>
+          </form>
         </div>
       </div>
     </div>
@@ -353,7 +399,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
       <?php if ($page <= 1): ?>
         <span class="manage-page-btn disabled"><i class="fa-solid fa-chevron-left"></i> Prev</span>
       <?php else: ?>
-        <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=<?= urlencode($catFilter) ?>&q=<?= urlencode($q) ?>&per_page=<?= $perPage ?>&page=<?= $page - 1 ?>" class="manage-page-btn">
+        <a href="<?= e($buildManageUrl(['page' => $page - 1])) ?>" class="manage-page-btn">
           <i class="fa-solid fa-chevron-left"></i> Prev
         </a>
       <?php endif; ?>
@@ -369,7 +415,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
       }
       
       if ($startPage > 1) {
-          echo '<a href="manage.php?status=' . urlencode($statusFilter) . '&cat=' . urlencode($catFilter) . '&q=' . urlencode($q) . '&per_page=' . $perPage . '&page=1" class="manage-page-btn">1</a>';
+          echo '<a href="' . e($buildManageUrl(['page' => 1])) . '" class="manage-page-btn">1</a>';
           if ($startPage > 2) echo '<span class="manage-page-ellipsis">...</span>';
       }
 
@@ -378,14 +424,14 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
         <?php if ($p === $page): ?>
           <span class="manage-page-btn active"><?= $p ?></span>
         <?php else: ?>
-          <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=<?= urlencode($catFilter) ?>&q=<?= urlencode($q) ?>&per_page=<?= $perPage ?>&page=<?= $p ?>" class="manage-page-btn"><?= $p ?></a>
+          <a href="<?= e($buildManageUrl(['page' => $p])) ?>" class="manage-page-btn"><?= $p ?></a>
         <?php endif; ?>
       <?php endfor; ?>
 
       <?php
       if ($endPage < $totalPages) {
           if ($endPage < $totalPages - 1) echo '<span class="manage-page-ellipsis">...</span>';
-          echo '<a href="manage.php?status=' . urlencode($statusFilter) . '&cat=' . urlencode($catFilter) . '&q=' . urlencode($q) . '&per_page=' . $perPage . '&page=' . $totalPages . '" class="manage-page-btn">' . $totalPages . '</a>';
+          echo '<a href="' . e($buildManageUrl(['page' => $totalPages])) . '" class="manage-page-btn">' . $totalPages . '</a>';
       }
       ?>
 
@@ -393,7 +439,7 @@ $manageBackParam = 'admin/manage.php' . ($manageBackQuery !== '' ? '?' . $manage
       <?php if ($page >= $totalPages): ?>
         <span class="manage-page-btn disabled">Next <i class="fa-solid fa-chevron-right"></i></span>
       <?php else: ?>
-        <a href="manage.php?status=<?= urlencode($statusFilter) ?>&cat=<?= urlencode($catFilter) ?>&q=<?= urlencode($q) ?>&per_page=<?= $perPage ?>&page=<?= $page + 1 ?>" class="manage-page-btn">
+        <a href="<?= e($buildManageUrl(['page' => $page + 1])) ?>" class="manage-page-btn">
           Next <i class="fa-solid fa-chevron-right"></i>
         </a>
       <?php endif; ?>
@@ -677,6 +723,11 @@ document.addEventListener('DOMContentLoaded', function() {
                             ? '<i class="fa-solid fa-wrench" style="font-size:10px;"></i> <span>Under Maintenance</span>'
                             : '<span class="cond-dot"></span> <span>Good Condition</span>';
                     }
+                    const histBtnEl = document.getElementById('vhist-btn-' + vId);
+                    if (histBtnEl) {
+                        histBtnEl.setAttribute('data-cond', isNowMaint ? 'Under Maintenance' : 'Good Condition');
+                        histBtnEl.setAttribute('data-status', data.status);
+                    }
                     const maintCountEl = document.getElementById('maintTabCount');
                     if (maintCountEl && typeof data.maint_count !== 'undefined') {
                         maintCountEl.textContent = data.maint_count;
@@ -728,7 +779,7 @@ document.addEventListener('DOMContentLoaded', function() {
             if (modalOdo) modalOdo.textContent = odo;
             if (modalPms) modalPms.textContent = pms;
             if (modalCond) modalCond.textContent = cond;
-            if (modalMaintLink) modalMaintLink.href = 'maintenance.php?id=' + id;
+            if (modalMaintLink) modalMaintLink.href = 'maintenance.php';
             if (modalEditLink) modalEditLink.href = 'vehicle_form.php?id=' + id + '&back=' + encodeURIComponent(<?= json_encode($manageBackParam) ?> + '#vcard-' + id);
 
             if (historyModal) historyModal.style.display = 'flex';

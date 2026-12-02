@@ -16,10 +16,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$settled) {
     $pdo->prepare("UPDATE reservations SET damage_description=?, damage_severity=?, damage_charge=?, discount=? WHERE id=?")->execute([$desc !== '' ? $desc : null, $sev, $dmg, $disc, $b['id']]);
     $op = $_POST['op'] ?? 'save';
     if ($op === 'settle') {
-        $pdo->prepare("UPDATE reservations SET status='completed', final_total=?, settled_at=NOW() WHERE id=?")->execute([$final, $b['id']]);
+        $pdo->prepare("UPDATE reservations SET status='completed', payment_status='verified', final_total=?, settled_at=NOW() WHERE id=?")->execute([$final, $b['id']]);
         if ($b['user_id']) add_notification($pdo, $b['user_id'], 'customer', 'payment', 'Final charges settled — ' . money($final), 'Rental ' . $b['reference_code'] . ' is complete. Your security deposit is released.', 'customer/charges.php?ref=' . $b['reference_code']);
         flash_set('success', 'Settlement confirmed. Rental completed.');
-        redirect('admin/rentals.php?tab=returned');
+        redirect('admin/rentals.php?tab=completed');
     }
     if ($op === 'send' && $b['user_id']) {
         add_notification($pdo, $b['user_id'], 'customer', 'payment', 'Charges breakdown available', 'See the damage overview and final charges for ' . $b['reference_code'] . '.', 'customer/charges.php?ref=' . $b['reference_code']);

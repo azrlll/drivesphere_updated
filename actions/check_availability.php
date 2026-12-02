@@ -111,6 +111,7 @@ $days = rental_days($pickupSql, $returnSql);
 $dailyRate = (float)$vehicle['daily_rate'];
 $pricing = calc_price($dailyRate, $days);
 
+$ohCfgApi = get_office_hours_config($pdo);
 echo json_encode([
     'available'   => true,
     'message'     => 'Vehicle is verified in fleet stock and open for booking for your selected dates!',
@@ -128,5 +129,5 @@ echo json_encode([
     'return_date' => date('Y-m-d', $returnTimestamp),
     'pickup_time' => date('H:i', $pickupTimestamp),
     'return_time' => date('H:i', $returnTimestamp),
-    'operating_hours' => $vehicle['operating_hours'] ?: '8:00 AM – 8:00 PM'
+    'operating_hours' => $ohCfgApi['label']
 ]);

@@ -53,6 +53,8 @@ $pipeline = (float)$pdo->query("SELECT COALESCE(SUM(total_price),0) FROM reserva
 $pageParams = ['tab' => $tab];
 if ($q !== '') $pageParams['q'] = $q;
 $baseQuery = http_build_query($pageParams);
+$ohCfgReq = get_office_hours_config($pdo);
+$advCfgReq = get_advance_policy_config($pdo);
 ?>
 
 <div class="crumb"><a href="<?= $A ?>rentals.php">Rentals</a> &rsaquo; Rental inflow &amp; authorization requests</div>
@@ -122,7 +124,13 @@ $baseQuery = http_build_query($pageParams);
               <small class="sub"><?= e($r['return_location']) ?></small>
             </td>
             <td><?= (int)$r['days'] ?> d</td>
-            <td><strong><?= money($r['total_price']) ?></strong></td>
+            <td>
+              <strong><?= money($r['total_price']) ?></strong><br>
+              <small class="sub"><?= e($r['payment_method'] ?: 'Cash on Pickup') ?> (<?= e(ucfirst($r['payment_status'] ?: 'pending')) ?>)</small>
+              <?php if (!empty($r['payment_reference'])): ?>
+                <br><small class="sub">Ref: <?= e($r['payment_reference']) ?></small>
+              <?php endif; ?>
+            </td>
             <td>
               <?= status_badge($r['status']) ?>
               <?php if ($r['status'] === 'rejected' && !empty($r['rejection_reason'])): ?>
@@ -194,8 +202,8 @@ $baseQuery = http_build_query($pageParams);
 
 <div class="grid3">
   <div class="card"><b>Mandatory LTFRB compliance</b><p class="sub">Verify each driver's license before approving.</p></div>
-  <div class="card"><b>Operating Hours Validation</b><p class="sub">Bookings verified between 8:00 AM – 8:00 PM PST office hours.</p></div>
-  <div class="card"><b>Automated notifications</b><p class="sub">Customers are notified instantly when you approve or decline.</p></div>
+  <div class="card"><b>Operating Hours Validation</b><p class="sub">Bookings verified within <?= e($ohCfgReq['label']) ?> PST office hours (<?= e($advCfgReq['min']) ?>–<?= e($advCfgReq['max']) ?>h advance).</p></div>
+  <div class="card"><b>Automated notifications</b><p class="sub">Customers are notified and digital payments auto-verify when you approve.</p></div>
 </div>
 
 <!-- Modal: Rejection Reason Dialog (Phase 6) -->
@@ -225,8 +233,8 @@ $baseQuery = http_build_query($pageParams);
           <option value="Vehicle unavailable at the selected location.">Vehicle unavailable at the selected location (Default)</option>
           <option value="Driver license verification failed or incomplete documentation.">Driver license verification failed or incomplete documentation</option>
           <option value="Maintenance conflict or scheduled periodic mechanical service.">Maintenance conflict or scheduled periodic mechanical service</option>
-          <option value="Requested pickup/return schedule outside branch operating hours (8 AM - 8 PM).">Requested pickup/return outside operating hours (8 AM - 8 PM)</option>
-          <option value="Reservation submission outside 48-72 hour advance booking policy.">Reservation submission outside 48-72h advance booking policy</option>
+          <option value="Requested pickup/return schedule outside branch operating hours (<?= e($ohCfgReq['label']) ?>).">Requested pickup/return outside operating hours (<?= e($ohCfgReq['label']) ?>)</option>
+          <option value="Reservation submission outside <?= e($advCfgReq['min']) ?>-<?= e($advCfgReq['max']) ?> hour advance booking policy.">Reservation submission outside <?= e($advCfgReq['min']) ?>-<?= e($advCfgReq['max']) ?>h advance booking policy</option>
           <option value="custom">Other / Custom reason...</option>
         </select>
       </div>

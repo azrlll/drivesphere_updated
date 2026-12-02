@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/config.php';
+require_once __DIR__ . '/ensure_schema.php';
 
 function getDBConnection() {
     static $pdo = null;
@@ -18,6 +19,7 @@ function getDBConnection() {
                 PDO::ATTR_EMULATE_PREPARES   => false,
             ];
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+            ensure_app_schema($pdo);
         } catch (PDOException $e) {
             error_log("DriveSphere Database Connection Error: " . $e->getMessage());
 

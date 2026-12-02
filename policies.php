@@ -107,6 +107,7 @@
                     </article>
 
                     <!-- Article 2 -->
+                    <span id="terms" style="display:block;position:relative;top:-90px;visibility:hidden;"></span>
                     <article id="article-2" class="policy-article">
                         <div class="article-header">
                             <span class="badge badge-light-blue">RENTER RIGHTS &amp; OBLIGATIONS</span>

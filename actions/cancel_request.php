@@ -9,7 +9,7 @@ csrf_check('customer/history.php');
 $pdo = getDBConnection();
 
 $ref = $_POST['ref'] ?? '';
-$st = $pdo->prepare("UPDATE reservations SET status='cancelled' WHERE reference_code = ? AND user_id = ? AND status IN ('pending','reserved')");
+$st = $pdo->prepare("UPDATE reservations SET status='cancelled', payment_status='cancelled' WHERE reference_code = ? AND user_id = ? AND status IN ('pending','reserved')");
 $cUserId = customer_user_id();
 $cUserName = customer_user_name() ?: 'Customer';
 $st->execute([$ref, $cUserId]);
