@@ -19,6 +19,14 @@ function getDBConnection() {
                 PDO::ATTR_EMULATE_PREPARES   => false,
             ];
             $pdo = new PDO($dsn, DB_USER, DB_PASS, $options);
+            // Lock MySQL session timezone to Philippine Time (PHT / UTC+8)
+            // so TIMESTAMP reads and NOW()/CURRENT_TIMESTAMP writes match PHP Asia/Manila
+            // on both local XAMPP and remote hosts (e.g. InfinityFree US servers).
+            try {
+                $pdo->exec("SET time_zone = '+08:00'");
+            } catch (PDOException $tzErr) {
+                error_log("DriveSphere Timezone Warning: " . $tzErr->getMessage());
+            }
             ensure_app_schema($pdo);
         } catch (PDOException $e) {
             error_log("DriveSphere Database Connection Error: " . $e->getMessage());

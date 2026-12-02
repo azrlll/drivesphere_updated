@@ -84,7 +84,7 @@ foreach ($dbRows as $row) {
         'icon'         => $icon,
         'icon_bg'      => $isUnread ? $activeBg : '#94a3b8',
         'title'        => $row['title'],
-        'time'         => date('M j, Y · g:i A', strtotime($row['created_at'])),
+        'time'         => date('M j, Y · g:i A', strtotime($row['created_at'])) . ' PHT',
         'unread'       => $isUnread,
         'desc'         => $row['message'],
         'tag_icon'     => $t === 'payment' ? 'fa-solid fa-receipt' : ($t === 'security' ? 'fa-solid fa-shield' : 'fa-solid fa-ticket'),
