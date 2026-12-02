@@ -512,39 +512,47 @@ document.addEventListener('DOMContentLoaded', function() {
       fd.append('csrf', csrfToken);
       fd.append('back', 'admin/notifications.php');
 
-      // Optimistic UI toggle
       const isCurrentlyChecked = btn.classList.contains('is-checked');
-      btn.classList.toggle('is-checked', !isCurrentlyChecked);
-
-      // Find all elements with this notif ID (both in Needs Attention and Activity Feed)
-      document.querySelectorAll(`[data-id="${id}"]`).forEach(el => {
-        if (el.classList.contains('adm-attn-card-box')) {
-          el.setAttribute('data-read', isCurrentlyChecked ? '0' : '1');
-          el.classList.toggle('is-read-muted', !isCurrentlyChecked);
-        }
-        if (el.classList.contains('adm-feed-card-box')) {
-          el.setAttribute('data-read', isCurrentlyChecked ? '0' : '1');
-        }
-        const check = el.querySelector('.btn-toggle-read');
-        if (check) check.classList.toggle('is-checked', !isCurrentlyChecked);
-      });
+      btn.disabled = true;
 
       fetch('<?= $A ?>action.php', {
         method: 'POST',
         headers: { 'X-Requested-With': 'XMLHttpRequest' },
         body: fd
-      }).then(r => r.json()).then(res => {
-        if (res && res.ok) {
-          const unreadLeft = document.querySelectorAll('.adm-attn-card-box[data-read="0"]').length;
-          const lbl = document.getElementById('pillUnreadLabel');
-          if (lbl) lbl.textContent = `Unread (${unreadLeft})`;
-          const navDot = document.querySelector('#accMenu .dot');
-          if (navDot) {
-            navDot.textContent = unreadLeft;
-            navDot.style.display = unreadLeft > 0 ? '' : 'none';
-          }
+      }).then(r => {
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return r.json();
+      }).then(res => {
+        btn.disabled = false;
+        if (!res || !res.ok) {
+          alert((res && res.error) ? res.error : 'Failed to update notification status. Please try again.');
+          return;
         }
-      }).catch(() => {});
+        const nextChecked = !isCurrentlyChecked;
+        document.querySelectorAll(`[data-id="${id}"]`).forEach(el => {
+          if (el.classList.contains('adm-attn-card-box')) {
+            el.setAttribute('data-read', nextChecked ? '1' : '0');
+            el.classList.toggle('is-read-muted', nextChecked);
+          }
+          if (el.classList.contains('adm-feed-card-box')) {
+            el.setAttribute('data-read', nextChecked ? '1' : '0');
+          }
+          const check = el.querySelector('.btn-toggle-read');
+          if (check) check.classList.toggle('is-checked', nextChecked);
+        });
+        const unreadLeft = document.querySelectorAll('.adm-attn-card-box[data-read="0"]').length;
+        const lbl = document.getElementById('pillUnreadLabel');
+        if (lbl) lbl.textContent = `Unread (${unreadLeft})`;
+        const navDot = document.querySelector('#accMenu .dot');
+        if (navDot) {
+          navDot.textContent = unreadLeft;
+          navDot.style.display = unreadLeft > 0 ? '' : 'none';
+        }
+        applyFilters();
+      }).catch(() => {
+        btn.disabled = false;
+        alert('Network error: could not update notification status.');
+      });
     });
   });
 

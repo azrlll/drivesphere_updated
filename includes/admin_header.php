@@ -3,6 +3,10 @@
 // admin page checks for an administrator session before showing anything.
 require_once __DIR__ . '/functions.php';
 require_admin();
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+}
 $pdo = getDBConnection();
 $unread = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE audience='admin' AND is_read=0")->fetchColumn();
 $merchant = $pdo->query("SELECT * FROM merchant_profile WHERE id=1")->fetch() ?: ['merchant_name' => 'DriveSphere Mobility'];

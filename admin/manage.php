@@ -551,6 +551,7 @@ document.addEventListener('DOMContentLoaded', function() {
             const vId = targetBtn.getAttribute('data-id');
             const isUnposting = !!unpostBtn;
 
+            const origHtml = targetBtn.innerHTML;
             targetBtn.disabled = true;
             targetBtn.innerHTML = '<i class="fa-solid fa-spinner fa-spin"></i> Processing...';
 
@@ -583,11 +584,13 @@ document.addEventListener('DOMContentLoaded', function() {
                         showManageToast('Vehicle unpublished from customer catalog.');
                     }
                 } else {
+                    targetBtn.innerHTML = origHtml;
                     showManageToast('Failed to update status.', false);
                 }
             })
             .catch(err => {
                 targetBtn.disabled = false;
+                targetBtn.innerHTML = origHtml;
                 showManageToast('Error updating vehicle.', false);
             });
         }
