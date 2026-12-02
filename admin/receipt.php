@@ -39,7 +39,33 @@ $payRefAdm = $b['payment_reference'] ?? '';
   </div>
   <div>
     <div class="card"><h3>Customer</h3><p style="margin:0"><b><?= e($b['cust_name']) ?></b><br><?= e($b['cust_email'] ?? '') ?><br><?= e($b['driver_phone'] ?: $b['cust_phone']) ?><br>License: <?= e($b['driver_license'] ?: '—') ?></p></div>
-    <div class="card"><h3>Vehicle checklist</h3><div class="line"><span>Odometer out</span><b><?= $b['odometer_out'] ? number_format($b['odometer_out']) . ' km' : '—' ?></b></div><div class="line"><span>Odometer in</span><b><?= $b['odometer_in'] ? number_format($b['odometer_in']) . ' km' : '—' ?></b></div><div class="line"><span>Fuel level in</span><b><?= e($b['fuel_level'] ?: '—') ?></b></div></div>
+    <?php if (!in_array($st, ['rejected', 'cancelled'], true)): ?>
+    <div class="card"><h3>Vehicle checklist</h3>
+      <?php if (in_array($st, ['pending', 'reserved'], true)): ?>
+        <div class="line"><span>Current odometer</span><b><?= number_format((int)($b['v_odometer'] ?? 0)) ?> km</b></div>
+        <div class="line"><span>Odometer out</span><span style="color:#64748b;font-size:12.5px;font-style:italic">Recorded on dispatch</span></div>
+        <div class="line"><span>Odometer in</span><span style="color:#64748b;font-size:12.5px;font-style:italic">Recorded on return</span></div>
+        <div class="line"><span>Fuel level in</span><span style="color:#64748b;font-size:12.5px;font-style:italic">Recorded on return</span></div>
+      <?php elseif ($st === 'en_route'): ?>
+        <?php $odoOutDisp = !empty($b['odometer_out']) ? (int)$b['odometer_out'] : (int)($b['v_odometer'] ?? 0); ?>
+        <div class="line"><span>Odometer out</span><b><?= number_format($odoOutDisp) ?> km</b></div>
+        <div class="line"><span>Odometer in</span><span style="color:#64748b;font-size:12.5px;font-style:italic">Pending return check-in</span></div>
+        <div class="line"><span>Fuel level in</span><span style="color:#64748b;font-size:12.5px;font-style:italic">Pending return check-in</span></div>
+      <?php else: ?>
+        <?php
+          $odoOutVal = !empty($b['odometer_out']) ? (int)$b['odometer_out'] : null;
+          $odoInVal  = !empty($b['odometer_in']) ? (int)$b['odometer_in'] : null;
+          $distDriven = ($odoOutVal !== null && $odoInVal !== null && $odoInVal >= $odoOutVal) ? ($odoInVal - $odoOutVal) : null;
+        ?>
+        <div class="line"><span>Odometer out</span><b><?= $odoOutVal !== null ? number_format($odoOutVal) . ' km' : '—' ?></b></div>
+        <div class="line"><span>Odometer in</span><b><?= $odoInVal !== null ? number_format($odoInVal) . ' km' : '—' ?></b></div>
+        <?php if ($distDriven !== null): ?>
+          <div class="line"><span>Distance driven</span><b><?= number_format($distDriven) ?> km</b></div>
+        <?php endif; ?>
+        <div class="line"><span>Fuel level in</span><b><?= e($b['fuel_level'] ?: '—') ?></b></div>
+      <?php endif; ?>
+    </div>
+    <?php endif; ?>
   </div>
 </div>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>
