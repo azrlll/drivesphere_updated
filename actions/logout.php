@@ -1,11 +1,16 @@
 <?php
-// Logs out whoever is logged in and destroys the session.
+// Customer logout endpoint (keeps separate admin session isolated if both portals are open).
 require_once __DIR__ . '/../includes/functions.php';
-$wasAdmin = is_admin();
-logout_user();
-if ($wasAdmin) {
-    header('Location: ' . BASE_URL . 'admin/login.php');
-} else {
+if (is_customer()) {
+    logout_customer();
     header('Location: ' . BASE_URL . 'index.php');
+    exit;
 }
+if (is_admin()) {
+    logout_admin();
+    header('Location: ' . BASE_URL . 'admin/login.php');
+    exit;
+}
+logout_user();
+header('Location: ' . BASE_URL . 'index.php');
 exit;

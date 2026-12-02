@@ -5,9 +5,12 @@
 // ---------------------------------------------------------------
 date_default_timezone_set('Asia/Manila');
 
-// Determine HTTPS scheme (handles Cloudflare and reverse proxies)
+// Determine HTTPS scheme (handles Cloudflare, InfinityFree, and reverse proxies)
 $isHttps = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-    || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
+    || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+    || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower($_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
+    || (isset($_SERVER['HTTP_CF_VISITOR']) && stripos($_SERVER['HTTP_CF_VISITOR'], '"https"') !== false)
+    || (isset($_SERVER['REQUEST_SCHEME']) && strtolower($_SERVER['REQUEST_SCHEME']) === 'https')
     || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
 
 if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
@@ -21,6 +24,16 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
         'samesite' => 'Lax'
     ]);
     session_start();
+    // Sliding 30-day session cookie refresh so active users do not experience sudden timeouts
+    if (!empty($_COOKIE[session_name()])) {
+        setcookie(session_name(), session_id(), [
+            'expires'  => time() + 2592000,
+            'path'     => '/',
+            'secure'   => $isHttps,
+            'httponly' => true,
+            'samesite' => 'Lax',
+        ]);
+    }
 }
 
 // Buffer output so pages can still redirect after the layout is included.

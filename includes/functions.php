@@ -124,6 +124,13 @@ function csrf_check($redirectFallback = null) {
 
     if (!$valid) {
         $_SESSION['csrf'] = bin2hex(random_bytes(16));
+        $isAjax = !empty($_POST['ajax']) || (!empty($_SERVER['HTTP_X_REQUESTED_WITH']) && strtolower($_SERVER['HTTP_X_REQUESTED_WITH']) === 'xmlhttprequest');
+        if ($isAjax) {
+            http_response_code(403);
+            header('Content-Type: application/json; charset=UTF-8');
+            echo json_encode(['success' => false, 'ok' => false, 'error' => 'Your security token expired. Please refresh the page and try again.']);
+            exit;
+        }
         flash_set('error', 'Your session or security token expired. Please try again.');
 
         if ($redirectFallback !== null) {
@@ -145,7 +152,10 @@ function csrf_check($redirectFallback = null) {
 /* ---------- persistent remember-me tokens ---------- */
 function is_https_request() {
     return (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off')
-        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && $_SERVER['HTTP_X_FORWARDED_PROTO'] === 'https')
+        || (isset($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower($_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https')
+        || (isset($_SERVER['HTTP_X_FORWARDED_SSL']) && strtolower($_SERVER['HTTP_X_FORWARDED_SSL']) === 'on')
+        || (isset($_SERVER['HTTP_CF_VISITOR']) && stripos($_SERVER['HTTP_CF_VISITOR'], '"https"') !== false)
+        || (isset($_SERVER['REQUEST_SCHEME']) && strtolower($_SERVER['REQUEST_SCHEME']) === 'https')
         || (isset($_SERVER['SERVER_PORT']) && (int)$_SERVER['SERVER_PORT'] === 443);
 }
 
@@ -191,18 +201,21 @@ function ensure_auth_tokens_schema($pdo) {
 
 function issue_persistent_token($pdo, $userId, $role, $days = 30) {
     $role = ($role === 'admin') ? 'admin' : 'customer';
+    $days = max(1, (int)$days);
     if (!ensure_auth_tokens_schema($pdo)) return false;
     try {
         $pdo->exec("DELETE FROM auth_tokens WHERE expires_at <= NOW()");
         $selector = bin2hex(random_bytes(16));
         $validator = bin2hex(random_bytes(32));
         $hashed = hash('sha256', $validator);
-        $expiresAt = date('Y-m-d H:i:s', time() + ($days * 86400));
 
-        $st = $pdo->prepare("INSERT INTO auth_tokens (user_id, role, selector, hashed_validator, expires_at) VALUES (?, ?, ?, ?, ?)");
-        $st->execute([(int)$userId, $role, $selector, $hashed, $expiresAt]);
+        // Use MySQL NOW() + INTERVAL so token expiry never mismatches PHP vs DB server timezone
+        $st = $pdo->prepare("INSERT INTO auth_tokens (user_id, role, selector, hashed_validator, expires_at) VALUES (?, ?, ?, ?, DATE_ADD(NOW(), INTERVAL ? DAY))");
+        $st->execute([(int)$userId, $role, $selector, $hashed, $days]);
 
-        set_remember_cookie(remember_cookie_name($role), $selector . ':' . $validator, time() + ($days * 86400));
+        $cookieVal = $selector . ':' . $validator;
+        $_COOKIE[remember_cookie_name($role)] = $cookieVal;
+        set_remember_cookie(remember_cookie_name($role), $cookieVal, time() + ($days * 86400));
         return true;
     } catch (Exception $e) {
         error_log('DriveSphere Issue Persistent Token Error: ' . $e->getMessage());
@@ -272,17 +285,22 @@ function restore_persistent_login($role) {
             return false;
         }
 
-        // Valid persistent token: restore session & rotate token
+        // Valid persistent token: restore session safely without breaking concurrent requests
         if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
-            session_regenerate_id(true);
+            session_regenerate_id(false);
         }
         if ($role === 'admin') {
             login_admin($row);
         } else {
             login_customer($row);
         }
-        $pdo->prepare("DELETE FROM auth_tokens WHERE id = ?")->execute([(int)$row['token_id']]);
-        issue_persistent_token($pdo, (int)$row['user_id'], $role, 30);
+        // Only rotate when headers can still be sent; keep the prior token alive for a 60s grace window
+        // so simultaneous background requests (e.g. live_state / AJAX) never race and wipe the cookie.
+        if (!headers_sent()) {
+            $pdo->prepare("UPDATE auth_tokens SET expires_at = LEAST(expires_at, DATE_ADD(NOW(), INTERVAL 60 SECOND)) WHERE id = ?")
+                ->execute([(int)$row['token_id']]);
+            issue_persistent_token($pdo, (int)$row['user_id'], $role, 30);
+        }
         return true;
     } catch (Exception $e) {
         error_log('DriveSphere Restore Persistent Login Error: ' . $e->getMessage());
@@ -292,22 +310,20 @@ function restore_persistent_login($role) {
 
 /* ---------- roles ---------- */
 function is_admin() {
-    if (($_SESSION['user_role'] ?? '') === 'customer') {
-        return false;
+    if (!empty($_SESSION['admin_user_id']) && ($_SESSION['admin_user_role'] ?? '') === 'admin') {
+        return true;
     }
-    if ((!empty($_SESSION['admin_user_id']) && ($_SESSION['admin_user_role'] ?? '') === 'admin')
-        || (!empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'admin')) {
+    if (empty($_SESSION['customer_user_id']) && !empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'admin') {
         return true;
     }
     return restore_persistent_login('admin');
 }
 
 function is_customer() {
-    if (($_SESSION['user_role'] ?? '') === 'admin') {
-        return false;
+    if (!empty($_SESSION['customer_user_id']) && ($_SESSION['customer_user_role'] ?? '') === 'customer') {
+        return true;
     }
-    if ((!empty($_SESSION['customer_user_id']) && ($_SESSION['customer_user_role'] ?? '') === 'customer')
-        || (!empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'customer')) {
+    if (empty($_SESSION['admin_user_id']) && !empty($_SESSION['user_id']) && ($_SESSION['user_role'] ?? '') === 'customer') {
         return true;
     }
     return restore_persistent_login('customer');
@@ -365,7 +381,13 @@ function get_safe_redirect($param = 'redirect', $default = 'customer/dashboard.p
     if (preg_match('#^https?://#i', $target) || str_starts_with($target, '//') || str_starts_with($target, '\\')) {
         return $default;
     }
-    return ltrim($target, '/');
+    $clean = ltrim($target, '/');
+    // Prevent login/logout redirect loops
+    $pathOnly = strtolower(parse_url($clean, PHP_URL_PATH) ?? $clean);
+    if (in_array($pathOnly, ['login.php', 'admin/login.php', 'logout.php', 'admin/logout.php', 'actions/logout.php'], true)) {
+        return $default;
+    }
+    return $clean;
 }
 
 // Customer pages: only logged-in customers.
@@ -390,9 +412,11 @@ function require_admin() {
     }
 }
 
-// Start a fresh login session (prevents session fixation).
+// Start a fresh login session (prevents session fixation without killing concurrent requests).
 function login_user($user) {
-    session_regenerate_id(true);
+    if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+        session_regenerate_id(false);
+    }
     if (($user['role'] ?? '') === 'admin') {
         login_admin($user);
     } else {
@@ -401,26 +425,25 @@ function login_user($user) {
 }
 
 function login_admin($user) {
-    unset($_SESSION['customer_user_id'], $_SESSION['customer_user_name'], $_SESSION['customer_user_email'], $_SESSION['customer_user_role']);
     $_SESSION['admin_user_id']    = (int)$user['id'];
     $_SESSION['admin_user_name']  = $user['first_name'] . ' ' . $user['last_name'];
     $_SESSION['admin_user_email'] = $user['email'];
     $_SESSION['admin_user_role']  = 'admin';
 
-    $_SESSION['user_id']    = (int)$user['id'];
-    $_SESSION['user_name']  = $user['first_name'] . ' ' . $user['last_name'];
-    $_SESSION['user_email'] = $user['email'];
-    $_SESSION['user_role']  = 'admin';
+    if (empty($_SESSION['customer_user_id'])) {
+        $_SESSION['user_id']    = (int)$user['id'];
+        $_SESSION['user_name']  = $user['first_name'] . ' ' . $user['last_name'];
+        $_SESSION['user_email'] = $user['email'];
+        $_SESSION['user_role']  = 'admin';
+    }
 }
 
 function login_customer($user) {
-    unset($_SESSION['admin_user_id'], $_SESSION['admin_user_name'], $_SESSION['admin_user_email'], $_SESSION['admin_user_role']);
     $_SESSION['customer_user_id']    = (int)$user['id'];
     $_SESSION['customer_user_name']  = $user['first_name'] . ' ' . $user['last_name'];
     $_SESSION['customer_user_email'] = $user['email'];
     $_SESSION['customer_user_role']  = 'customer';
 
-    // Primary user session points to customer
     $_SESSION['user_id']    = (int)$user['id'];
     $_SESSION['user_name']  = $user['first_name'] . ' ' . $user['last_name'];
     $_SESSION['user_email'] = $user['email'];

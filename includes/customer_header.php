@@ -2,6 +2,10 @@
 // Customer dashboard layout (top). Set $pageTitle and $nav before including.
 require_once __DIR__ . '/functions.php';
 require_customer();
+if (!headers_sent()) {
+    header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+    header('Pragma: no-cache');
+}
 $pdo = getDBConnection();
 $customerId = customer_user_id();
 $me = null;
