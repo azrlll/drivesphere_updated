@@ -4802,6 +4802,23 @@ table.tbl{width:100%;border-collapse:collapse}
   background: #1e293b;
 }
 
+.btn-cancel-booking {
+  background: #dc2626 !important;
+  color: #ffffff !important;
+  border: 1px solid #b91c1c !important;
+  box-shadow: 0 2px 6px rgba(220, 38, 38, 0.25);
+  transition: background 0.15s ease, box-shadow 0.15s ease, transform 0.1s ease;
+}
+.btn-cancel-booking:hover {
+  background: #b91c1c !important;
+  border-color: #991b1b !important;
+  box-shadow: 0 4px 10px rgba(185, 28, 28, 0.35);
+}
+.btn-cancel-booking:active {
+  background: #991b1b !important;
+  transform: translateY(1px);
+}
+
 /* PDF Export State (html2pdf generator) */
 body.rcpt-exporting-pdf header.p-nav,
 body.rcpt-exporting-pdf footer.p-foot,

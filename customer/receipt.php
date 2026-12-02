@@ -439,7 +439,7 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                     <form method="post" action="<?= BASE_URL ?>actions/cancel_request.php" data-confirm="Cancel booking <?= e($b['reference_code']) ?>? This action cannot be undone." style="margin:0; <?= $b['status'] === 'pending' ? 'width:100%;' : '' ?>">
                         <?= csrf_field() ?>
                         <input type="hidden" name="ref" value="<?= e($b['reference_code']) ?>">
-                        <button type="submit" class="btn-rcpt-confirm" style="width:100%; background:#fef2f2; color:#dc2626; border:1px solid #fecaca;">
+                        <button type="submit" class="btn-rcpt-confirm btn-cancel-booking" style="width:100%;">
                             <i class="fa-solid fa-xmark"></i> Cancel Booking
                         </button>
                     </form>

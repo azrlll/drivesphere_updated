@@ -180,7 +180,7 @@ $paginatedHistory = array_slice($historyList, $offset, $perPage);
                                         <form method="post" action="<?= BASE_URL ?>actions/cancel_request.php" data-confirm="Cancel booking <?= e($h['ref']) ?>? This action cannot be undone." style="margin:0; width:100%;">
                                             <?= csrf_field() ?>
                                             <input type="hidden" name="ref" value="<?= e($h['ref']) ?>">
-                                            <button type="submit" class="btn-hist-action" style="width:100%; background:#fef2f2; color:#dc2626; border:1px solid #fecaca; cursor:pointer;">
+                                            <button type="submit" class="btn-hist-action btn-cancel-booking" style="width:100%; justify-content:center; cursor:pointer;">
                                                 <i class="fa-solid fa-xmark"></i> Cancel Booking
                                             </button>
                                         </form>
