@@ -14,13 +14,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $email   = trim($_POST['email'] ?? '');
         $address = trim($_POST['address'] ?? '');
 
-        $phoneDigits = preg_replace('/\D/', '', $phone);
-        $isPhoneValid = ($phone !== '') && preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone) && strlen($phoneDigits) >= 10 && strlen($phoneDigits) <= 15;
+        $isPhoneValid = is_valid_ph_phone($phone);
 
         if ($name === '' || $contact === '' || $phone === '' || $email === '' || $address === '') {
             flash_set('error', 'All Legal Entity & Contact Details fields (Merchant name, Contact person, Business phone, Business email, and Address) are required and cannot be blank.');
         } elseif (!$isPhoneValid) {
-            flash_set('error', 'Please enter a valid business phone number (10–15 digits, e.g., +63 2 8888 3748 or +63 917 123 4567).');
+            flash_set('error', 'Please enter a valid Philippine business phone number (e.g., +63 917 123 4567, 09171234567, or (02) 8888-3748).');
         } elseif (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
             flash_set('error', 'Please enter a valid business email address.');
         } else {
@@ -126,7 +125,7 @@ $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
 </form>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="merchant"><h3>Legal entity &amp; contact details</h3>
   <div class="field"><label>Merchant name <span style="color:#dc2626">*</span></label><input name="merchant_name" required value="<?= e($m['merchant_name']) ?>"></div>
-  <div class="row2"><div class="field"><label>Contact person <span style="color:#dc2626">*</span></label><input name="contact_name" required value="<?= e($m['contact_name'] ?? '') ?>"></div><div class="field"><label>Business phone <span style="color:#dc2626">*</span></label><input type="tel" name="phone" required pattern="^\+?[0-9\s\-\(\)]{7,20}$" title="10–15 digits, e.g. +63 2 8888 3748" value="<?= e($m['phone'] ?? '') ?>"></div></div>
+  <div class="row2"><div class="field"><label>Contact person <span style="color:#dc2626">*</span></label><input name="contact_name" required value="<?= e($m['contact_name'] ?? '') ?>"></div><div class="field"><label>Business phone <span style="color:#dc2626">*</span></label><input type="tel" name="phone" id="merchantPhoneInput" required pattern="^(\+?63[\s\-]?(?:9\d{2}|2|[3-8]\d)[\s\-\(\)]?\d{3,4}[\s\-]?\d{4}|0(?:9\d{2}|2|[3-8]\d)[\s\-\(\)]?\d{3,4}[\s\-]?\d{4}|\(0(?:2|[3-8]\d)\)[\s\-]?\d{3,4}[\s\-]?\d{4})$" title="Enter a valid Philippine phone number, e.g. +63 917 123 4567, 09171234567, or (02) 8888-3748" placeholder="+63 917 123 4567" value="<?= e($m['phone'] ?? '') ?>"></div></div>
   <div class="field"><label>Business email <span style="color:#dc2626">*</span></label><input type="email" name="email" required value="<?= e($m['email'] ?? '') ?>"></div>
   <div class="field"><label>Address <span style="color:#dc2626">*</span></label><input name="address" required value="<?= e($m['address'] ?? '') ?>"></div>
   <button class="btn-d">Save merchant profile</button></form>

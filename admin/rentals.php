@@ -5,7 +5,7 @@ $tabs = ['en_route' => 'En Route', 'returned' => 'Returned', 'reserved' => 'Rese
 $tab = $_GET['tab'] ?? 'en_route'; if (!isset($tabs[$tab])) $tab = 'en_route';
 $cust = (int)($_GET['customer'] ?? 0); $q = trim($_GET['q'] ?? '');
 
-$sql = "SELECT r.*, v.make, v.model, v.plate_number, u.first_name, u.last_name FROM reservations r JOIN vehicles v ON r.vehicle_id=v.id LEFT JOIN users u ON r.user_id=u.id WHERE r.status NOT IN ('pending')";
+$sql = "SELECT r.*, v.make, v.model, v.plate_number, u.first_name, u.last_name, u.phone AS cust_phone, u.license_number AS cust_license FROM reservations r JOIN vehicles v ON r.vehicle_id=v.id LEFT JOIN users u ON r.user_id=u.id WHERE r.status NOT IN ('pending')";
 $args = [];
 if ($tab === 'all') { /* every non-pending rental */ } elseif ($tab === 'returned') { $sql .= " AND r.status IN ('returned','completed')"; } else { $sql .= " AND r.status = ?"; $args[] = $tab; }
 if ($cust) { $sql .= " AND r.user_id = ?"; $args[] = $cust; }
@@ -31,7 +31,7 @@ $pendingN = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status='pe
   <?php if ($cust): ?><p class="sub">Filtered by one customer. <a href="<?= $A ?>rentals.php?tab=all">Clear filter</a></p><?php endif; ?>
   <div class="tbl-wrap"><table class="tbl"><tr><th>Customer</th><th>Vehicle</th><th>Pick-up</th><th>Return</th><th>Days</th><th>Status</th><th>Actions</th></tr>
   <?php foreach ($rows as $r): ?><tr>
-    <td><b><?= e(trim($r['first_name'] . ' ' . $r['last_name']) ?: $r['driver_name']) ?></b><br><small class="sub"><?= e($r['reference_code']) ?></small></td>
+    <td><b><?= e(trim($r['first_name'] . ' ' . $r['last_name']) ?: $r['driver_name']) ?></b><br><small class="sub"><?= e($r['reference_code']) ?></small><br><small class="sub">Phone: <?= e($r['driver_phone'] ?: ($r['cust_phone'] ?: '—')) ?></small><br><small class="sub">License: <?= e($r['driver_license'] ?: ($r['cust_license'] ?: '—')) ?></small></td>
     <td><?= e($r['make'] . ' ' . $r['model']) ?><br><small class="sub"><?= e($r['plate_number']) ?></small></td>
     <td><?= date('M j, g:i A', strtotime($r['pickup_date'])) ?></td><td><?= date('M j, g:i A', strtotime($r['return_date'])) ?></td><td><?= (int)$r['days'] ?></td><td><?= status_badge($r['status']) ?></td>
     <td><div class="act"><a class="btn-o btn-sm" href="<?= $A ?>receipt.php?id=<?= (int)$r['id'] ?>">Open Receipt</a>

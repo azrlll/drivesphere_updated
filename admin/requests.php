@@ -33,7 +33,7 @@ $totalPages = max(1, (int)ceil($totalRequests / $perPage));
 $page = max(1, min($totalPages, (int)($_GET['page'] ?? 1)));
 $offset = ($page - 1) * $perPage;
 
-$sql = "SELECT r.*, v.brand, v.make, v.model, v.plate_number, b.name AS branch_name, u.first_name, u.last_name 
+$sql = "SELECT r.*, v.brand, v.make, v.model, v.plate_number, b.name AS branch_name, u.first_name, u.last_name, u.phone AS cust_phone, u.license_number AS cust_license 
         FROM reservations r 
         JOIN vehicles v ON r.vehicle_id=v.id 
         LEFT JOIN branches b ON r.branch_id=b.id
@@ -103,7 +103,8 @@ $baseQuery = http_build_query($pageParams);
             <td>
               <b><?= e(trim(($r['first_name'] ?? '') . ' ' . ($r['last_name'] ?? '')) ?: $r['driver_name']) ?></b><br>
               <span class="badge b-slate" style="font-size:10px; margin-top:2px;"><?= e($r['reference_code']) ?></span><br>
-              <small class="sub">License: <?= e($r['driver_license'] ?: '—') ?></small>
+              <small class="sub">Phone: <?= e($r['driver_phone'] ?: ($r['cust_phone'] ?: '—')) ?></small><br>
+              <small class="sub">License: <?= e($r['driver_license'] ?: ($r['cust_license'] ?: '—')) ?></small>
             </td>
             <td>
               <strong><?= e($vehName) ?></strong><br>

@@ -16,6 +16,25 @@ function money($amount) {
     return '₱' . number_format((float)$amount, 2);
 }
 
+/**
+ * Validate a Philippine mobile or landline phone number.
+ * Accepts 09XXXXXXXXX, +639XXXXXXXXX, (02) XXXX-XXXX, +63 2 XXXX XXXX, or regional 0XX-XXX-XXXX.
+ */
+function is_valid_ph_phone($phone) {
+    $phone = trim((string)$phone);
+    if ($phone === '' || !preg_match('/^\+?[0-9\s\-\(\)]{7,20}$/', $phone)) {
+        return false;
+    }
+    $digits = preg_replace('/\D/', '', $phone);
+    if (preg_match('/^(09\d{9}|639\d{9})$/', $digits)) {
+        return true;
+    }
+    if (preg_match('/^(02\d{8}|632\d{8}|0[3-8]\d{7,8}|63[3-8]\d{7,8})$/', $digits)) {
+        return true;
+    }
+    return false;
+}
+
 /* ---------- flash messages ---------- */
 function flash_set($type, $message) {
     $_SESSION['flash'] = ['type' => $type, 'msg' => $message];
