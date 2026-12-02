@@ -431,9 +431,51 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
             <!-- Action Buttons (Add to Calendar ONLY for Reserved; Cancel for Pending/Reserved) -->
             <div class="noprint" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
                 <?php if ($b['status'] === 'reserved'): ?>
-                    <button type="button" class="btn-rcpt-confirm" style="flex:1;" onclick="addToCalendar();">
-                        <i class="fa-regular fa-calendar-check"></i> Add Reservation to Calendar (.ics)
-                    </button>
+                    <?php
+                        $calTitle = 'DriveSphere Rental: ' . trim(($b['brand'] ?: $b['make']) . ' ' . $b['model']);
+                        $calLocation = trim($b['pickup_location'] . ($pickupBranchAddr ? ' — ' . $pickupBranchAddr : ''));
+                        $calDetails = "Reservation Reference: " . $b['reference_code'] . "\n"
+                            . "Vehicle: " . trim(($b['brand'] ?: $b['make']) . ' ' . $b['model']) . " (" . ($b['plate_number'] ?? '') . ")\n"
+                            . "Pick-up Hub: " . $calLocation . "\n"
+                            . "Operating Hours: " . $rcptHoursLabel . " PHT";
+                        $gcalUrl = 'https://calendar.google.com/calendar/render?' . http_build_query([
+                            'action'   => 'TEMPLATE',
+                            'text'     => $calTitle,
+                            'dates'    => date('Ymd\THis', $pickupTime) . '/' . date('Ymd\THis', $returnTime),
+                            'ctz'      => 'Asia/Manila',
+                            'details'  => $calDetails,
+                            'location' => $calLocation,
+                        ]);
+                        $outlookUrl = 'https://outlook.live.com/calendar/0/deeplink/compose?' . http_build_query([
+                            'path'     => '/calendar/action/compose',
+                            'rru'      => 'addevent',
+                            'subject'  => $calTitle,
+                            'startdt'  => date('Y-m-d\TH:i:s+08:00', $pickupTime),
+                            'enddt'    => date('Y-m-d\TH:i:s+08:00', $returnTime),
+                            'body'     => $calDetails,
+                            'location' => $calLocation,
+                        ]);
+                    ?>
+                    <div class="rcpt-cal-wrap" style="position:relative; flex:1; min-width:220px;">
+                        <button type="button" id="calMenuBtn" class="btn-rcpt-confirm" style="width:100%; justify-content:center;" onclick="toggleCalendarMenu(event);" aria-expanded="false" aria-haspopup="true">
+                            <i class="fa-regular fa-calendar-check"></i> Add Reservation to Calendar
+                            <i class="fa-solid fa-chevron-down" style="font-size:11px; margin-left:4px; opacity:0.85;"></i>
+                        </button>
+                        <div id="calDropdownMenu" style="display:none; position:absolute; bottom:calc(100% + 8px); left:0; right:0; background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; box-shadow:0 12px 30px rgba(15,23,42,0.16); padding:6px; z-index:60;">
+                            <a href="<?= e($gcalUrl) ?>" target="_blank" rel="noopener" onclick="closeCalendarMenu();" style="display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:7px; color:#0f172a; text-decoration:none; font-size:13px; font-weight:600;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                                <i class="fa-brands fa-google" style="color:#ea4335; width:18px; text-align:center;"></i>
+                                <span>Google Calendar</span>
+                            </a>
+                            <a href="<?= e($outlookUrl) ?>" target="_blank" rel="noopener" onclick="closeCalendarMenu();" style="display:flex; align-items:center; gap:10px; padding:10px 12px; border-radius:7px; color:#0f172a; text-decoration:none; font-size:13px; font-weight:600;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                                <i class="fa-brands fa-microsoft" style="color:#0078d4; width:18px; text-align:center;"></i>
+                                <span>Outlook / Windows Calendar</span>
+                            </a>
+                            <button type="button" onclick="closeCalendarMenu(); addToCalendar();" style="display:flex; align-items:center; gap:10px; width:100%; padding:10px 12px; border-radius:7px; border:none; background:transparent; color:#0f172a; font-size:13px; font-weight:600; cursor:pointer; text-align:left;" onmouseover="this.style.background='#f1f5f9'" onmouseout="this.style.background='transparent'">
+                                <i class="fa-brands fa-apple" style="color:#334155; width:18px; text-align:center;"></i>
+                                <span>Apple / Device Calendar</span>
+                            </button>
+                        </div>
+                    </div>
                 <?php endif; ?>
                 <?php if (in_array($b['status'], ['pending', 'reserved'], true)): ?>
                     <form method="post" action="<?= BASE_URL ?>actions/cancel_request.php" data-confirm="Cancel booking <?= e($b['reference_code']) ?>? This action cannot be undone." style="margin:0; <?= $b['status'] === 'pending' ? 'width:100%;' : '' ?>">
@@ -510,34 +552,68 @@ function exportReceiptPDF() {
         });
 }
 
+function toggleCalendarMenu(e) {
+    if (e) e.stopPropagation();
+    const menu = document.getElementById('calDropdownMenu');
+    const btn = document.getElementById('calMenuBtn');
+    if (!menu) return;
+    const isOpen = menu.style.display === 'block';
+    menu.style.display = isOpen ? 'none' : 'block';
+    if (btn) btn.setAttribute('aria-expanded', isOpen ? 'false' : 'true');
+}
+
+function closeCalendarMenu() {
+    const menu = document.getElementById('calDropdownMenu');
+    const btn = document.getElementById('calMenuBtn');
+    if (menu) menu.style.display = 'none';
+    if (btn) btn.setAttribute('aria-expanded', 'false');
+}
+
+document.addEventListener('click', function(e) {
+    const wrap = document.querySelector('.rcpt-cal-wrap');
+    if (wrap && !wrap.contains(e.target)) closeCalendarMenu();
+});
+document.addEventListener('keydown', function(e) {
+    if (e.key === 'Escape') closeCalendarMenu();
+});
+
 function addToCalendar() {
-    const title = 'DriveSphere Rental: <?= addslashes(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?>';
-    const description = 'Reservation Reference: <?= addslashes($b['reference_code']) ?>\\nPick-up Location: <?= addslashes($b['pickup_location']) ?>';
-    const location = '<?= addslashes($b['pickup_location']) ?>';
+    const title = <?= json_encode('DriveSphere Rental: ' . trim(($b['brand'] ?: $b['make']) . ' ' . $b['model'])) ?>;
+    const description = <?= json_encode('Reservation Reference: ' . $b['reference_code'] . '\nPick-up Location: ' . $b['pickup_location']) ?>;
+    const location = <?= json_encode(trim($b['pickup_location'] . (!empty($pickupBranchAddr) ? ' — ' . $pickupBranchAddr : ''))) ?>;
+    const uid = <?= json_encode($b['reference_code'] . '@drivesphere.local') ?>;
+    const dtstamp = '<?= gmdate('Ymd\THis\Z') ?>';
     const start = '<?= date('Ymd\THis', $pickupTime) ?>';
     const end = '<?= date('Ymd\THis', $returnTime) ?>';
 
-    const icsContent =
-`BEGIN:VCALENDAR
-VERSION:2.0
-PRODID:-//DriveSphere Philippines//Rental Booking//EN
-BEGIN:VEVENT
-SUMMARY:${title}
-DESCRIPTION:${description}
-LOCATION:${location}
-DTSTART:${start}
-DTEND:${end}
-STATUS:CONFIRMED
-END:VEVENT
-END:VCALENDAR`;
+    const icsContent = [
+        'BEGIN:VCALENDAR',
+        'VERSION:2.0',
+        'PRODID:-//DriveSphere Philippines//Rental Booking//EN',
+        'CALSCALE:GREGORIAN',
+        'METHOD:PUBLISH',
+        'BEGIN:VEVENT',
+        'UID:' + uid,
+        'DTSTAMP:' + dtstamp,
+        'DTSTART;TZID=Asia/Manila:' + start,
+        'DTEND;TZID=Asia/Manila:' + end,
+        'SUMMARY:' + title,
+        'DESCRIPTION:' + description,
+        'LOCATION:' + location,
+        'STATUS:CONFIRMED',
+        'END:VEVENT',
+        'END:VCALENDAR'
+    ].join('\r\n');
 
     const blob = new Blob([icsContent], { type: 'text/calendar;charset=utf-8' });
+    const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
-    link.href = window.URL.createObjectURL(blob);
+    link.href = url;
     link.setAttribute('download', 'DriveSphere_Reservation_<?= e($b['reference_code']) ?>.ics');
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    setTimeout(function() { window.URL.revokeObjectURL(url); }, 1000);
 }
 </script>
 
