@@ -109,7 +109,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="auth-label">ADMINISTRATOR USERNAME OR WORKSTATION ID <span class="auth-req">*</span></label>
                     <div class="admin-input-wrapper">
                         <i class="fa-regular fa-id-badge auth-input-icon"></i>
-                        <input type="email" name="email" id="adminEmailInput" class="auth-input" placeholder="admin.dispatch@drivesphere.ph" value="admin@drivesphere.ph" required autocomplete="email">
+                        <input type="email" name="email" id="adminEmailInput" class="auth-input" placeholder="admin.dispatch@drivesphere.ph" required autocomplete="email">
                     </div>
                 </div>
 
@@ -120,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                     <div class="admin-input-wrapper">
                         <i class="fa-solid fa-lock auth-input-icon"></i>
-                        <input type="password" name="password" id="adminPasswordInput" class="auth-input" placeholder="EnterpriseSecret2025!" value="password123" required autocomplete="current-password">
+                        <input type="password" name="password" id="adminPasswordInput" class="auth-input" placeholder="Enter your password" required autocomplete="current-password">
                         <i class="fa-regular fa-eye auth-eye-icon" id="toggleAdminPwIcon" title="Toggle password visibility"></i>
                     </div>
                 </div>

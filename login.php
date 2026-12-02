@@ -1,7 +1,7 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
 $redirectTarget = get_safe_redirect('redirect', 'customer/dashboard.php');
-$defaultEmail = $_SESSION['registered_email'] ?? 'carlos@drivesphere.ph';
+$defaultEmail = $_SESSION['registered_email'] ?? '';
 if (isset($_SESSION['registered_email'])) {
     unset($_SESSION['registered_email']);
 }
@@ -131,7 +131,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="auth-label">PASSWORD <span class="auth-req">*</span></label>
                     <div class="auth-input-wrapper">
                         <i class="fa-solid fa-lock auth-input-icon"></i>
-                        <input type="password" name="password" id="passwordInput" class="auth-input" placeholder="Enter your password" value="password123" required autocomplete="current-password">
+                        <input type="password" name="password" id="passwordInput" class="auth-input" placeholder="Enter your password" required autocomplete="current-password">
                         <i class="fa-regular fa-eye auth-eye-icon" id="togglePwIcon" title="Toggle password visibility"></i>
                     </div>
                 </div>
