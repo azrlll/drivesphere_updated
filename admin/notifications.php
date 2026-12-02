@@ -92,6 +92,20 @@ function get_notif_meta($n) {
         'tag2' => $tag2,
     ];
 }
+
+function resolve_notif_url($n, $meta) {
+    if (!empty($n['link'])) {
+        return str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/');
+    }
+    return BASE_URL . match ($meta['category'] ?? '') {
+        'Fleet Ops'     => 'admin/manage.php?status=maintenance',
+        'Damage Audit'  => 'admin/rentals.php?tab=returned',
+        'Booking'       => 'admin/requests.php',
+        'Compliance'    => 'admin/customers.php',
+        'Customer Care' => 'admin/notifications.php#inquiriesTable',
+        default         => 'admin/rentals.php',
+    };
+}
 ?>
 
 <div class="adm-notif-wrap">
@@ -146,8 +160,7 @@ function get_notif_meta($n) {
         <?php foreach ($needsAttention as $idx => $n): 
           $meta = get_notif_meta($n);
           $isOlder = ($idx >= 3);
-          $fallbackUrl = BASE_URL . ($meta['category'] === 'Fleet Ops' ? 'admin/manage.php?status=maintenance' : ($meta['category'] === 'Damage Audit' ? 'admin/damage.php' : ($meta['category'] === 'Booking' ? 'admin/requests.php' : 'admin/rentals.php')));
-          $targetUrl = !empty($n['link']) ? (str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/')) : $fallbackUrl;
+          $targetUrl = resolve_notif_url($n, $meta);
         ?>
           <div class="adm-attn-card-box <?= $isOlder ? 'adm-older-attn-item' : '' ?>" 
                id="notif-card-<?= (int)$n['id'] ?>"
@@ -234,8 +247,7 @@ function get_notif_meta($n) {
         <?php foreach ($activityFeed as $idx => $n): 
           $meta = get_notif_meta($n);
           $isOlder = ($idx >= 3);
-          $fallbackUrl = BASE_URL . ($meta['category'] === 'Fleet Ops' ? 'admin/manage.php?status=maintenance' : ($meta['category'] === 'Damage Audit' ? 'admin/damage.php' : ($meta['category'] === 'Booking' ? 'admin/requests.php' : 'admin/rentals.php')));
-          $targetUrl = !empty($n['link']) ? (str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/')) : $fallbackUrl;
+          $targetUrl = resolve_notif_url($n, $meta);
         ?>
           <div class="adm-feed-card-box <?= $isOlder ? 'adm-older-feed-item' : '' ?>" 
                id="feed-card-<?= (int)$n['id'] ?>"
