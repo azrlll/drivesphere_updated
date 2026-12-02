@@ -59,26 +59,48 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $status = in_array($_POST['status'], ['available', 'maintenance', 'rented']) ? $_POST['status'] : 'available';
     $description = trim($_POST['description'] ?? '');
     $odometer = (int)($_POST['odometer'] ?? 0);
-    $imagePath = trim($_POST['image_path'] ?? $_POST['image_url'] ?? '');
+    // Preserve current DB photo when editing unless a new image file is uploaded
+    $imagePath = $id ? trim((string)($v['image_path'] ?: $v['image_url'] ?? '')) : '';
+    $uploadError = '';
 
     // Handle uploaded file if present
-    if (!empty($_FILES['vehicle_image']['name']) && $_FILES['vehicle_image']['error'] === UPLOAD_ERR_OK) {
-        $ext = strtolower(pathinfo($_FILES['vehicle_image']['name'], PATHINFO_EXTENSION));
-        if (in_array($ext, ['jpg', 'jpeg', 'png', 'webp'])) {
-            $slug = preg_replace('/[^a-z0-9\-]/', '-', strtolower($brand . '-' . $model));
-            $filename = $slug . '-' . time() . '.' . $ext;
-            $dest1 = __DIR__ . '/../assets/images/vehicles/' . $filename;
-            $dest2 = __DIR__ . '/../images/vehicles/' . $filename;
-            if (move_uploaded_file($_FILES['vehicle_image']['tmp_name'], $dest1)) {
-                @copy($dest1, $dest2);
-                $imagePath = 'assets/images/vehicles/' . $filename;
+    if (!empty($_FILES['vehicle_image']['name'])) {
+        $fErr = (int)($_FILES['vehicle_image']['error'] ?? UPLOAD_ERR_NO_FILE);
+        if ($fErr !== UPLOAD_ERR_OK) {
+            $uploadError = 'Image upload failed (error code ' . $fErr . '). Please choose a valid JPG, PNG, or WebP image under 5 MB.';
+        } elseif ((int)($_FILES['vehicle_image']['size'] ?? 0) > 5 * 1024 * 1024) {
+            $uploadError = 'Image file is too large. Maximum allowed size is 5 MB.';
+        } else {
+            $ext = strtolower(pathinfo($_FILES['vehicle_image']['name'], PATHINFO_EXTENSION));
+            $imgInfo = @getimagesize($_FILES['vehicle_image']['tmp_name']);
+            $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+            if (!in_array($ext, ['jpg', 'jpeg', 'png', 'webp'], true) || !$imgInfo || !in_array($imgInfo['mime'] ?? '', $allowedMimes, true)) {
+                $uploadError = 'Invalid image format. Please upload a valid JPG, PNG, or WebP photo.';
+            } else {
+                $dir1 = __DIR__ . '/../assets/images/vehicles';
+                $dir2 = __DIR__ . '/../images/vehicles';
+                if (!is_dir($dir1)) { @mkdir($dir1, 0755, true); }
+                if (!is_dir($dir2)) { @mkdir($dir2, 0755, true); }
+
+                $slug = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($brand . '-' . $model)), '-') ?: 'vehicle';
+                $filename = $slug . '-' . time() . '-' . bin2hex(random_bytes(3)) . '.' . $ext;
+                $dest1 = $dir1 . '/' . $filename;
+                $dest2 = $dir2 . '/' . $filename;
+                if (move_uploaded_file($_FILES['vehicle_image']['tmp_name'], $dest1)) {
+                    @copy($dest1, $dest2);
+                    $imagePath = 'assets/images/vehicles/' . $filename;
+                } else {
+                    $uploadError = 'Could not save the uploaded image to the server. Please check folder permissions.';
+                }
             }
         }
     }
     $imageUrl = $imagePath;
 
-    if ($brand === '' || $model === '' || $plate === '' || $dailyRate <= 0 || $seats < 1 || $imagePath === '') {
-        flash_set('error', 'Please fill in brand, model, plate, a daily rate above 0, seats and an image path or upload.');
+    if ($uploadError !== '') {
+        flash_set('error', $uploadError);
+    } elseif ($brand === '' || $model === '' || $plate === '' || $dailyRate <= 0 || $seats < 1 || $imagePath === '') {
+        flash_set('error', 'Please fill in brand, model, plate, daily rate above 0, seats, and upload a vehicle photo.');
     } else {
         $dup = $pdo->prepare("SELECT id FROM vehicles WHERE plate_number=? AND id<>?"); $dup->execute([$plate, $id]);
         if ($dup->fetch()) { 
@@ -107,15 +129,13 @@ $categoryOptions = ['Sedan', 'Hatchback', 'SUV', 'MPV', 'Van', 'Pickup'];
   <input type="hidden" name="back" value="<?= e($back) ?>">
   <h1 class="t"><?= $id ? 'Edit Vehicle' : 'Add Vehicle' ?></h1>
 
-  <?php if (!empty($v['image_path'])): ?>
-    <div style="margin-bottom: 20px; display: flex; align-items: center; gap: 16px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;">
-      <img src="<?= e(vehicle_image_url($v['image_path'])) ?>" alt="Vehicle Photo" style="width: 120px; height: 80px; object-fit: cover; border-radius: 6px;">
-      <div>
-        <strong>Current Vehicle Photo:</strong><br>
-        <span style="font-size: 12px; color: #64748b;"><?= e($v['image_path']) ?></span>
-      </div>
+  <div id="vehiclePhotoPreviewWrap" style="margin-bottom: 20px; display: <?= !empty($v['image_path']) ? 'flex' : 'none' ?>; align-items: center; gap: 16px; background: #f8fafc; padding: 12px; border-radius: 8px; border: 1px solid #e2e8f0;">
+    <img id="vehiclePhotoPreviewImg" src="<?= !empty($v['image_path']) ? e(vehicle_image_url($v['image_path'])) : '' ?>" alt="Vehicle Photo" style="width: 120px; height: 80px; object-fit: cover; border-radius: 6px;">
+    <div>
+      <strong id="vehiclePhotoPreviewLabel">Current Vehicle Photo</strong><br>
+      <span id="vehiclePhotoPreviewName" style="font-size: 12px; color: #64748b;"><?= !empty($v['image_path']) ? e(basename($v['image_path'])) : '' ?></span>
     </div>
-  <?php endif; ?>
+  </div>
 
   <div class="row2">
     <div class="field"><label>Brand / Manufacturer</label><input name="brand" required value="<?= e($v['brand'] ?: $v['make']) ?>" placeholder="e.g. Toyota, Honda"></div>
@@ -162,16 +182,37 @@ $categoryOptions = ['Sedan', 'Hatchback', 'SUV', 'MPV', 'Van', 'Pickup'];
   </div>
 
   <div class="field" style="margin-top: 8px;">
-    <label>Upload Vehicle Image (Local Folder: /assets/images/vehicles/)</label>
-    <input type="file" name="vehicle_image" accept="image/jpeg,image/png,image/webp">
-  </div>
-
-  <div class="field">
-    <label>Or Local Image Path / Filename</label>
-    <input name="image_path" required value="<?= e($v['image_path'] ?: $v['image_url']) ?>" placeholder="assets/images/vehicles/toyota-vios.jpg">
+    <label>Upload Vehicle Image (JPG, PNG, or WebP &mdash; max 5 MB)<?= !$id ? ' <span style="color:#dc2626">*</span>' : '' ?></label>
+    <input type="file" name="vehicle_image" id="vehicleImageInput" accept="image/jpeg,image/png,image/webp" <?= !$id ? 'required' : '' ?>>
+    <?php if ($id): ?>
+      <small style="font-size: 11.5px; color: #64748b;">Leave empty to keep the current vehicle photo, or choose a new image file to replace it.</small>
+    <?php endif; ?>
   </div>
 
   <div class="field"><label>Short Description</label><textarea name="description" rows="3"><?= e($v['description']) ?></textarea></div>
   <button class="btn-d">Save Vehicle</button> <a class="btn-o" href="<?= e($backUrlFull) ?>">Cancel</a>
 </form>
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+  var inp = document.getElementById('vehicleImageInput');
+  var wrap = document.getElementById('vehiclePhotoPreviewWrap');
+  var img = document.getElementById('vehiclePhotoPreviewImg');
+  var lbl = document.getElementById('vehiclePhotoPreviewLabel');
+  var nm = document.getElementById('vehiclePhotoPreviewName');
+  if (inp && wrap && img) {
+    inp.addEventListener('change', function() {
+      var file = inp.files && inp.files[0];
+      if (!file) return;
+      var reader = new FileReader();
+      reader.onload = function(e) {
+        img.src = e.target.result;
+        if (lbl) lbl.textContent = 'New Photo Selected (Save to Apply)';
+        if (nm) nm.textContent = file.name;
+        wrap.style.display = 'flex';
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+});
+</script>
 <?php require __DIR__ . '/../includes/admin_footer.php'; ?>
