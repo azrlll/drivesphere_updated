@@ -205,12 +205,12 @@ $avatarMeta = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file chosen 
             </div>
             <div class="settings-input-group">
                 <div class="settings-input-box">
-                    <input type="tel" name="phone" id="inputPhone" value="<?= e($userPhone) ?>" maxlength="16" autocomplete="tel" placeholder="+639171234567" title="Philippine mobile number in +639XXXXXXXXX format (10 digits after +63)">
+                    <input type="tel" name="phone" id="inputPhone" value="<?= e($userPhone) ?>" maxlength="16" autocomplete="tel" placeholder="Enter +639XXXXXXXXX" title="Philippine mobile number in +639XXXXXXXXX format (10 digits after +63)">
                     <i class="fa-solid fa-mobile-screen"></i>
                 </div>
                 <button type="button" class="<?= $phoneVerified ? 'badge-verified' : 'badge-action-unverified' ?>" id="btnVerifyPhone" title="Click to verify or view status">
                     <i class="fa-solid <?= $phoneVerified ? 'fa-circle-check' : 'fa-shield-halved' ?>" id="phoneVerifyIcon"></i> 
-                    <span id="phoneVerifyText"><?= $phoneVerified ? 'Verified' : ($userPhone !== '' ? 'Verify Now' : 'Not Provided') ?></span>
+                    <span id="phoneVerifyText"><?= $phoneVerified ? 'Verified' : ($userPhone !== '' ? 'Verify Now' : 'Not Verified') ?></span>
                 </button>
             </div>
         </div>
@@ -315,7 +315,7 @@ $avatarMeta = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file chosen 
                 </div>
                 <div>
                     <h3 id="modalTitle" style="font-size:17px;font-weight:700;color:#0f172a;margin:0 0 2px;">Verification Status</h3>
-                    <span id="modalTarget" style="font-size:12px;color:#64748b;">+63 917 123 4567</span>
+                    <span id="modalTarget" style="font-size:12px;color:#64748b;"></span>
                 </div>
             </div>
             <button type="button" id="modalCloseBtn" style="background:none;border:none;color:#94a3b8;font-size:18px;cursor:pointer;padding:4px;">
@@ -543,7 +543,7 @@ document.addEventListener('DOMContentLoaded', function () {
                             phoneVerifyIcon.className = 'fa-solid fa-circle-check';
                         } else {
                             btnVerifyPhone.className = 'badge-action-unverified';
-                            phoneVerifyText.textContent = (data.phone && data.phone !== '') ? 'Verify Now' : 'Not Provided';
+                            phoneVerifyText.textContent = (data.phone && data.phone !== '') ? 'Verify Now' : 'Not Verified';
                             phoneVerifyIcon.className = 'fa-solid fa-shield-halved';
                         }
                     }
@@ -867,7 +867,7 @@ document.addEventListener('DOMContentLoaded', function () {
         inputPhone.addEventListener('input', function () {
             phoneVerifiedInput.value = '0';
             btnVerifyPhone.className = 'badge-action-unverified';
-            phoneVerifyText.textContent = this.value.trim() !== '' ? 'Verify Now' : 'Not Provided';
+            phoneVerifyText.textContent = this.value.trim() !== '' ? 'Verify Now' : 'Not Verified';
             phoneVerifyIcon.className = 'fa-solid fa-shield-halved';
         });
     }
