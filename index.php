@@ -180,7 +180,7 @@ $pdo = getDBConnection();
         $fTag = $fv['tag_label'] ?: (strtoupper($fv['category']) . ' • ' . $fv['year']);
         $fTarget = 'customer/vehicle.php?id=' . (int)$fv['id'];
         $fLoginLink = is_customer() ? BASE_URL . $fTarget : BASE_URL . 'login.php?redirect=' . urlencode($fTarget);
-        $revInfo = $revMapHome[strtolower($fTitle)] ?? $revMapHome[strtolower($fv['model'])] ?? null;
+        $revInfo = find_vehicle_review_stat($revMapHome, (int)$fv['id'], $fTitle, $fv['model']);
     ?>
         <div class="fleet-card">
             <a href="<?= e($fLoginLink) ?>" class="card-image-placeholder" title="View details of <?= e($fTitle) ?>">

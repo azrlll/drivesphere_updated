@@ -331,22 +331,33 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
             </div>
 
             <!-- Section: Customer Reviews (Shopee-style E-Commerce Layout) -->
-            <div id="vehicleReviews" style="margin-top: 32px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px;">
-                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; padding-bottom:16px; border-bottom:1px solid #f1f5f9;">
-                    <div>
-                        <h2 class="v-section-title" style="margin:0 0 4px;">Customer Reviews</h2>
-                        <div style="font-size:13px; color:#64748b;">Verified feedback from DriveSphere renters</div>
-                    </div>
-                    <div style="display:flex; align-items:center; gap:10px; background:#fffbeb; border:1px solid #fde68a; padding:8px 14px; border-radius:10px;">
-                        <span style="font-size:20px; font-weight:800; color:#b45309;"><?= $revCount > 0 ? e($revAvg) : '—' ?></span>
-                        <div>
-                            <div style="color:#f59e0b; font-size:12px;">
+            <?php
+                $starCounts = [5 => 0, 4 => 0, 3 => 0, 2 => 0, 1 => 0];
+                foreach ($vehicleReviews as $rvItem) {
+                    $rs = max(1, min(5, (int)round((float)$rvItem['rating'])));
+                    $starCounts[$rs]++;
+                }
+            ?>
+            <div id="vehicleReviews" style="margin-top: 32px; background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 22px; scroll-margin-top: 84px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:14px; padding:16px; background:#fffbeb; border:1px solid #fde68a; border-radius:12px;">
+                    <div style="display:flex; align-items:center; gap:14px;">
+                        <div style="text-align:center;">
+                            <div style="font-size:28px; font-weight:800; color:#b45309; line-height:1;">
+                                <?= $revCount > 0 ? number_format((float)$revAvg, 1) : '—' ?> <span style="font-size:13px; font-weight:600; color:#92400e;">out of 5</span>
+                            </div>
+                            <div style="color:#f59e0b; font-size:14px; margin-top:4px; letter-spacing:1px;">
                                 <?php for ($s = 1; $s <= 5; $s++): ?>
                                     <i class="fa-<?= ($revCount > 0 && $s <= round($revAvg)) ? 'solid' : 'regular' ?> fa-star"></i>
                                 <?php endfor; ?>
                             </div>
-                            <div style="font-size:11px; color:#92400e; font-weight:600;"><?= $revCount ?> Review<?= $revCount === 1 ? '' : 's' ?></div>
+                            <div style="font-size:11.5px; color:#92400e; font-weight:600; margin-top:3px;"><?= $revCount ?> Verified Review<?= $revCount === 1 ? '' : 's' ?></div>
                         </div>
+                    </div>
+                    <div id="reviewStarFilters" style="display:flex; flex-wrap:wrap; gap:6px; align-items:center;">
+                        <button type="button" class="rev-star-tab active" data-star="all" style="padding:6px 12px; border-radius:8px; border:1px solid #f59e0b; background:#f59e0b; color:#ffffff; font-size:12px; font-weight:700; cursor:pointer;">All (<?= $revCount ?>)</button>
+                        <?php for ($s = 5; $s >= 1; $s--): ?>
+                            <button type="button" class="rev-star-tab" data-star="<?= $s ?>" style="padding:6px 10px; border-radius:8px; border:1px solid #fde68a; background:#ffffff; color:#78716c; font-size:12px; font-weight:600; cursor:pointer;"><?= $s ?> Star (<?= $starCounts[$s] ?>)</button>
+                        <?php endfor; ?>
                     </div>
                 </div>
 
@@ -374,27 +385,40 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     </form>
                 <?php endif; ?>
 
-                <div style="margin-top:16px; display:flex; flex-direction:column; gap:14px;">
+                <div id="reviewCardsList" style="margin-top:16px; display:flex; flex-direction:column; gap:14px;">
                     <?php if ($vehicleReviews): ?>
-                        <?php foreach ($vehicleReviews as $rv): ?>
-                            <div style="padding:14px; border:1px solid #f1f5f9; border-radius:10px; background:#fafafa;">
-                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:6px;">
-                                    <div>
-                                        <div style="font-weight:700; font-size:13.5px; color:#0f172a;"><?= e($rv['reviewer_name']) ?></div>
-                                        <div style="font-size:11px; color:#64748b;"><?= e($rv['reviewer_title']) ?> &bull; <?= e($rv['location_tag']) ?></div>
+                        <?php foreach ($vehicleReviews as $rv):
+                            $rvStar = max(1, min(5, (int)round((float)$rv['rating'])));
+                            $rvNameParts = preg_split('/\s+/', trim($rv['reviewer_name']));
+                            $rvInitials = strtoupper(substr($rvNameParts[0] ?? 'R', 0, 1) . substr($rvNameParts[1] ?? '', 0, 1));
+                        ?>
+                            <div class="vehicle-review-item" data-star="<?= $rvStar ?>" style="padding:14px; border:1px solid #f1f5f9; border-radius:10px; background:#fafafa;">
+                                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:10px; margin-bottom:6px; flex-wrap:wrap;">
+                                    <div style="display:flex; align-items:center; gap:10px;">
+                                        <span style="width:34px; height:34px; border-radius:50%; background:#0f172a; color:#ffffff; display:inline-flex; align-items:center; justify-content:center; font-size:12px; font-weight:800; flex-shrink:0;"><?= e($rvInitials) ?></span>
+                                        <div>
+                                            <div style="font-weight:700; font-size:13.5px; color:#0f172a; display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                                                <?= e($rv['reviewer_name']) ?>
+                                                <span style="font-size:10px; font-weight:700; background:#ecfdf5; color:#059669; border:1px solid #a7f3d0; padding:1px 6px; border-radius:999px;"><i class="fa-solid fa-circle-check"></i> Verified Renter</span>
+                                            </div>
+                                            <div style="font-size:11px; color:#64748b;"><?= e($rv['reviewer_title']) ?> &bull; <?= e($rv['location_tag']) ?></div>
+                                        </div>
                                     </div>
                                     <div style="text-align:right;">
                                         <div style="color:#f59e0b; font-size:12px;">
                                             <?php for ($s = 1; $s <= 5; $s++): ?>
-                                                <i class="fa-<?= $s <= round((float)$rv['rating']) ? 'solid' : 'regular' ?> fa-star"></i>
+                                                <i class="fa-<?= $s <= $rvStar ? 'solid' : 'regular' ?> fa-star"></i>
                                             <?php endfor; ?>
                                         </div>
                                         <div style="font-size:11px; color:#94a3b8;"><?= date('M j, Y', strtotime($rv['review_date'])) ?></div>
                                     </div>
                                 </div>
-                                <p style="margin:6px 0 0; font-size:13px; line-height:1.55; color:#334155;"><?= e($rv['review_text']) ?></p>
+                                <p style="margin:8px 0 0; font-size:13px; line-height:1.55; color:#334155;"><?= e($rv['review_text']) ?></p>
                             </div>
                         <?php endforeach; ?>
+                        <div id="reviewFilterEmpty" style="display:none; text-align:center; padding:18px 12px; color:#64748b; font-size:13px;">
+                            No reviews match this star rating filter.
+                        </div>
                     <?php else: ?>
                         <div style="text-align:center; padding:24px 12px; color:#64748b; font-size:13px;">
                             <i class="fa-regular fa-comment-dots" style="font-size:24px; color:#cbd5e1; display:block; margin-bottom:6px;"></i>
@@ -403,6 +427,32 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <?php endif; ?>
                 </div>
             </div>
+            <script>
+            document.addEventListener('DOMContentLoaded', function() {
+                const tabs = document.querySelectorAll('#reviewStarFilters .rev-star-tab');
+                const items = document.querySelectorAll('#reviewCardsList .vehicle-review-item');
+                const emptyMsg = document.getElementById('reviewFilterEmpty');
+                tabs.forEach(tab => {
+                    tab.addEventListener('click', function() {
+                        const targetStar = this.getAttribute('data-star');
+                        tabs.forEach(t => {
+                            const isAct = t === this;
+                            t.classList.toggle('active', isAct);
+                            t.style.background = isAct ? '#f59e0b' : '#ffffff';
+                            t.style.borderColor = isAct ? '#f59e0b' : '#fde68a';
+                            t.style.color = isAct ? '#ffffff' : '#78716c';
+                        });
+                        let shown = 0;
+                        items.forEach(it => {
+                            const match = (targetStar === 'all') || (it.getAttribute('data-star') === targetStar);
+                            it.style.display = match ? '' : 'none';
+                            if (match) shown++;
+                        });
+                        if (emptyMsg) emptyMsg.style.display = (items.length > 0 && shown === 0) ? 'block' : 'none';
+                    });
+                });
+            });
+            </script>
         </div>
 
         <!-- ================= RIGHT COLUMN: MERGED PRICE OVERVIEW & RESERVATION ================= -->

@@ -200,7 +200,7 @@ foreach ($dbFeatured as $row) {
     $bId = (int)($row['branch_id'] ?: 1);
     $est = $travelEstimates[$userOrigin][$bId] ?? ['time' => '15–30 mins', 'dist' => '7 km'];
     $vFullName = ($row['brand'] ?: $row['make']) . ' ' . $row['model'];
-    $rInfo = $revStatsBrowse['id_' . (int)$row['id']] ?? $revStatsBrowse[strtolower($vFullName)] ?? $revStatsBrowse[strtolower($row['model'])] ?? null;
+    $rInfo = find_vehicle_review_stat($revStatsBrowse, (int)$row['id'], $vFullName, $row['model']);
 
     $featuredVehicles[] = [
         'id' => (int)$row['id'],
@@ -214,6 +214,8 @@ foreach ($dbFeatured as $row) {
         'distance' => $est['dist'],
         'rating' => $rInfo ? $rInfo['avg_r'] : null,
         'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,
+        'latest_review_text' => $rInfo ? ($rInfo['latest_text'] ?? '') : '',
+        'latest_reviewer' => $rInfo ? ($rInfo['latest_reviewer'] ?? '') : '',
         'image' => vehicle_image_url($row['image_path'] ?: $row['image_url']),
         'specs' => [
             ['icon' => 'fa-solid fa-dharmachakra', 'title' => $row['transmission'], 'sub' => 'Drivetrain'],
@@ -308,13 +310,6 @@ foreach ($dbFeatured as $row) {
             <div class="featured-card-body">
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:2px;">
                     <h3 class="featured-card-title"><?= e($v['name']) ?></h3>
-                    <?php if (!empty($v['rating'])): ?>
-                        <span style="font-size:12px; font-weight:700; color:#f59e0b; white-space:nowrap;">
-                            <i class="fa-solid fa-star"></i> <?= e($v['rating']) ?> <small style="color:#64748b; font-weight:500;">(<?= (int)$v['review_count'] ?>)</small>
-                        </span>
-                    <?php else: ?>
-                        <span style="font-size:11px; color:#94a3b8; white-space:nowrap;"><i class="fa-regular fa-star"></i> No reviews</span>
-                    <?php endif; ?>
                 </div>
                 <div style="font-size:11px; color:#0284c7; font-weight:600; margin-bottom:6px; display:flex; justify-content:space-between; align-items:center;">
                     <span><i class="fa-solid fa-building"></i> <?= e($v['branch_name']) ?></span>
@@ -333,6 +328,35 @@ foreach ($dbFeatured as $row) {
                             <span class="f-spec-sub"><?= e($spec['sub']) ?></span>
                         </div>
                     <?php endforeach; ?>
+                </div>
+
+                <!-- Shopee-Style Customer Review Preview Strip -->
+                <div class="card-review-strip" style="margin:12px 0; padding:10px 12px; background:#fffbeb; border:1px solid #fde68a; border-radius:10px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                            <span style="color:#f59e0b; font-size:12px; letter-spacing:1px;">
+                                <?php $filled = !empty($v['rating']) ? (int)round((float)$v['rating']) : 0; ?>
+                                <?php for ($s = 1; $s <= 5; $s++): ?>
+                                    <i class="fa-<?= $s <= $filled ? 'solid' : 'regular' ?> fa-star"></i>
+                                <?php endfor; ?>
+                            </span>
+                            <?php if (!empty($v['rating'])): ?>
+                                <strong style="font-size:12.5px; color:#92400e;"><?= e($v['rating']) ?></strong>
+                                <span style="font-size:11.5px; color:#78716c;">(<?= (int)$v['review_count'] ?> review<?= (int)$v['review_count'] === 1 ? '' : 's' ?>)</span>
+                            <?php else: ?>
+                                <span style="font-size:11.5px; color:#78716c; font-weight:600;">No reviews yet</span>
+                            <?php endif; ?>
+                        </div>
+                        <a href="<?= $C ?>vehicle.php?id=<?= (int)$v['id'] ?>#vehicleReviews" style="font-size:11.5px; font-weight:700; color:#0284c7; text-decoration:none; white-space:nowrap;">
+                            See Reviews &rarr;
+                        </a>
+                    </div>
+                    <?php if (!empty($v['latest_review_text'])): ?>
+                        <?php $snip = mb_strlen($v['latest_review_text']) > 85 ? mb_substr($v['latest_review_text'], 0, 82) . '...' : $v['latest_review_text']; ?>
+                        <div style="margin-top:6px; font-size:11.5px; color:#475569; line-height:1.4; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;">
+                            &ldquo;<?= e($snip) ?>&rdquo; <span style="color:#64748b; font-weight:600;">&mdash; <?= e($v['latest_reviewer']) ?></span>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Footer: Daily Rate & Rent Now Button -->

@@ -649,46 +649,100 @@ function ensure_reviews_schema($pdo) {
     }
 }
 
+function normalize_vehicle_review_key($name) {
+    $s = mb_strtolower(trim((string)$name), 'UTF-8');
+    $s = str_replace(['×', '✕'], 'x', $s);
+    $s = preg_replace('/(\d(?:\.\d+)?)l\b/u', '$1', $s);
+    $s = preg_replace('/[^a-z0-9]+/u', ' ', $s);
+    return trim($s);
+}
+
 function get_vehicle_review_stats($pdo) {
     $stats = [];
     try {
         ensure_reviews_schema($pdo);
-        $rows = $pdo->query("SELECT vehicle_model, vehicle_id, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model, vehicle_id")->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as $rr) {
-            if (!empty($rr['vehicle_id'])) {
-                $stats['id_' . (int)$rr['vehicle_id']] = $rr;
-            }
-            $stats[strtolower($rr['vehicle_model'])] = $rr;
-        }
+        $rows = $pdo->query("SELECT id, vehicle_id, vehicle_model, reviewer_name, rating, review_text, review_date FROM reviews ORDER BY review_date DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
         try {
-            $rows = $pdo->query("SELECT vehicle_model, COUNT(*) AS cnt, ROUND(AVG(rating), 1) AS avg_r FROM reviews GROUP BY vehicle_model")->fetchAll(PDO::FETCH_ASSOC);
-            foreach ($rows as $rr) {
-                $stats[strtolower($rr['vehicle_model'])] = $rr;
-            }
+            $rows = $pdo->query("SELECT id, NULL AS vehicle_id, vehicle_model, reviewer_name, rating, review_text, review_date FROM reviews ORDER BY review_date DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
         } catch (PDOException $e2) {
             error_log('DriveSphere Review Stats Error: ' . $e2->getMessage());
+            return [];
         }
     }
+
+    $buckets = [];
+    foreach ($rows as $r) {
+        $keys = [];
+        if (!empty($r['vehicle_id'])) {
+            $keys[] = 'id_' . (int)$r['vehicle_id'];
+        }
+        $norm = normalize_vehicle_review_key($r['vehicle_model'] ?? '');
+        if ($norm !== '') {
+            $keys[] = 'norm_' . $norm;
+            $keys[] = strtolower(trim((string)$r['vehicle_model']));
+        }
+        foreach (array_unique($keys) as $k) {
+            if (!isset($buckets[$k])) {
+                $buckets[$k] = [
+                    'sum' => 0.0,
+                    'cnt' => 0,
+                    'latest_text' => trim((string)($r['review_text'] ?? '')),
+                    'latest_reviewer' => trim((string)($r['reviewer_name'] ?? '')),
+                ];
+            }
+            $buckets[$k]['sum'] += (float)$r['rating'];
+            $buckets[$k]['cnt']++;
+        }
+    }
+    foreach ($buckets as $k => $b) {
+        $stats[$k] = [
+            'cnt' => $b['cnt'],
+            'avg_r' => number_format($b['sum'] / max(1, $b['cnt']), 1),
+            'latest_text' => $b['latest_text'],
+            'latest_reviewer' => $b['latest_reviewer'],
+        ];
+    }
     return $stats;
+}
+
+function find_vehicle_review_stat($stats, $vehicleId, $fullName, $model = '') {
+    $idKey = 'id_' . (int)$vehicleId;
+    if (isset($stats[$idKey])) return $stats[$idKey];
+    $normFull = 'norm_' . normalize_vehicle_review_key($fullName);
+    if (isset($stats[$normFull])) return $stats[$normFull];
+    if ($model !== '') {
+        $normModel = 'norm_' . normalize_vehicle_review_key($model);
+        if (isset($stats[$normModel])) return $stats[$normModel];
+    }
+    return $stats[strtolower(trim((string)$fullName))] ?? $stats[strtolower(trim((string)$model))] ?? null;
 }
 
 function get_vehicle_reviews($pdo, $vehicleId, $fullName, $model) {
     try {
         ensure_reviews_schema($pdo);
-        $st = $pdo->prepare("SELECT * FROM reviews WHERE vehicle_id = ? OR LOWER(vehicle_model) = LOWER(?) OR LOWER(vehicle_model) = LOWER(?) ORDER BY review_date DESC, id DESC");
-        $st->execute([$vehicleId, $fullName, $model]);
-        return $st->fetchAll(PDO::FETCH_ASSOC);
+        $rows = $pdo->query("SELECT * FROM reviews ORDER BY review_date DESC, id DESC")->fetchAll(PDO::FETCH_ASSOC);
     } catch (PDOException $e) {
-        try {
-            $st = $pdo->prepare("SELECT * FROM reviews WHERE LOWER(vehicle_model) = LOWER(?) OR LOWER(vehicle_model) = LOWER(?) ORDER BY review_date DESC, id DESC");
-            $st->execute([$fullName, $model]);
-            return $st->fetchAll(PDO::FETCH_ASSOC);
-        } catch (PDOException $e2) {
-            error_log('DriveSphere Vehicle Reviews Error: ' . $e2->getMessage());
-            return [];
+        error_log('DriveSphere Vehicle Reviews Error: ' . $e->getMessage());
+        return [];
+    }
+    $normFull = normalize_vehicle_review_key($fullName);
+    $normModel = normalize_vehicle_review_key($model);
+    $matched = [];
+    foreach ($rows as $r) {
+        $rVid = isset($r['vehicle_id']) && $r['vehicle_id'] !== null ? (int)$r['vehicle_id'] : 0;
+        if ($rVid > 0) {
+            if ($rVid === (int)$vehicleId) {
+                $matched[] = $r;
+            }
+            continue;
+        }
+        $rNorm = normalize_vehicle_review_key($r['vehicle_model'] ?? '');
+        if ($rNorm !== '' && ($rNorm === $normFull || ($normModel !== '' && $rNorm === $normModel))) {
+            $matched[] = $r;
         }
     }
+    return $matched;
 }
 
 function customer_can_review_vehicle($pdo, $userId, $vehicleId) {

@@ -78,7 +78,7 @@ foreach ($dbVehicles as $v) {
 
     $image = vehicle_image_url($v['image_path'] ?: $v['image_url']);
     $fullName = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
-    $rInfo = $revStatsDash['id_' . (int)$v['id']] ?? $revStatsDash[strtolower($fullName)] ?? $revStatsDash[strtolower($v['model'])] ?? null;
+    $rInfo = find_vehicle_review_stat($revStatsDash, (int)$v['id'], $fullName, $v['model']);
     $categories[$slug]['vehicles'][] = [
         'id' => (int)$v['id'],
         'branch_id' => (int)($v['branch_id'] ?? 0),
@@ -91,6 +91,8 @@ foreach ($dbVehicles as $v) {
         'badge' => $v['tag_label'] ?: $v['category'],
         'rating' => $rInfo ? $rInfo['avg_r'] : null,
         'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,
+        'latest_review_text' => $rInfo ? ($rInfo['latest_text'] ?? '') : '',
+        'latest_reviewer' => $rInfo ? ($rInfo['latest_reviewer'] ?? '') : '',
         'specs' => [
             ['icon' => 'fa-solid fa-dharmachakra', 'title' => $v['transmission'], 'sub' => 'Transmission'],
             ['icon' => 'fa-solid fa-user-group', 'title' => $v['seating_capacity'] . ' Seats', 'sub' => 'Capacity'],
@@ -336,6 +338,22 @@ unset($catData);
                                     <span class="spec-secondary"><?= e($spec['sub']) ?></span>
                                 </div>
                             <?php endforeach; ?>
+                        </div>
+
+                        <!-- Compact Shopee-Style Review Strip -->
+                        <div class="dash-review-strip" style="display:flex;justify-content:space-between;align-items:center;gap:6px;margin:8px 0 10px;padding:7px 10px;background:#fffbeb;border:1px solid #fde68a;border-radius:8px;font-size:11.5px;">
+                            <span style="display:inline-flex;align-items:center;gap:4px;color:#92400e;font-weight:700;">
+                                <span style="color:#f59e0b;letter-spacing:0.5px;">
+                                    <?php $dStars = !empty($v['rating']) ? (int)round((float)$v['rating']) : 0; ?>
+                                    <?php for ($s = 1; $s <= 5; $s++): ?><i class="fa-<?= $s <= $dStars ? 'solid' : 'regular' ?> fa-star" style="font-size:10px;"></i><?php endfor; ?>
+                                </span>
+                                <?php if (!empty($v['rating'])): ?>
+                                    <?= e($v['rating']) ?> <small style="color:#78716c;font-weight:500;">(<?= (int)$v['review_count'] ?>)</small>
+                                <?php else: ?>
+                                    <small style="color:#78716c;font-weight:500;">No reviews</small>
+                                <?php endif; ?>
+                            </span>
+                            <a href="<?= $C ?>vehicle.php?id=<?= (int)$v['id'] ?>#vehicleReviews" style="color:#0284c7;font-weight:700;text-decoration:none;white-space:nowrap;">Reviews &rarr;</a>
                         </div>
 
                         <!-- Card Footer: Rate & Action Button -->
