@@ -536,6 +536,22 @@ function vehicle_image_url($pathOrUrl, $brandModel = '') {
 }
 
 /* ---------- availability ---------- */
+// Returns map [vehicle_id => true] for vehicles with any active (pending/reserved/en_route)
+// ongoing or upcoming reservation so catalog cards match vehicle details 1:1.
+function get_currently_booked_vehicle_ids($pdo) {
+    try {
+        $rows = $pdo->query("
+            SELECT DISTINCT vehicle_id
+            FROM reservations
+            WHERE status IN ('pending', 'reserved', 'en_route')
+              AND return_date >= NOW()
+        ")->fetchAll(PDO::FETCH_COLUMN);
+        return array_fill_keys(array_map('intval', $rows), true);
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
 // A vehicle is free when it is not in maintenance, is posted, and no active
 // (pending / reserved / en_route) rental overlaps the requested dates.
 function vehicle_is_available($pdo, $vehicleId, $pickup, $return, $ignoreReservationId = 0) {

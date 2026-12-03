@@ -215,7 +215,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         </span>
                     <?php else: ?>
                         <span class="v-status-pill <?= $isInitiallyAvailable ? '' : 'reserved' ?>" id="vehicleLeftStatusPill">
-                            <span class="dot"></span> <?= $isInitiallyAvailable ? 'Available' : 'Reserved' ?>
+                            <span class="dot"></span> <?= $isInitiallyAvailable ? 'Available' : ($isScheduleValid ? 'Reserved' : 'Policy Notice') ?>
                         </span>
                     <?php endif; ?>
                 </div>
@@ -515,7 +515,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <div class="merged-v-top-row">
                         <span class="merged-card-label">VEHICLE NAME</span>
                         <span class="merged-avail-badge <?= $isInitiallyAvailable ? 'available' : 'unavailable' ?>" id="topAvailBadge">
-                            <span class="dot"></span> <span id="topAvailText"><?= $isMaintenance ? 'Under Maintenance' : ($isInitiallyAvailable ? 'Available' : 'Reserved') ?></span>
+                            <span class="dot"></span> <span id="topAvailText"><?= $isMaintenance ? 'Under Maintenance' : ($isInitiallyAvailable ? 'Available' : ($isScheduleValid ? 'Reserved' : 'Policy Notice')) ?></span>
                         </span>
                     </div>
                     <div class="merged-v-bottom-row">

@@ -205,6 +205,7 @@ if ($userOrigin !== 'makati') $pageParams['origin'] = $userOrigin;
 $pageBase = http_build_query($pageParams);
 
 $revStatsBrowse = get_vehicle_review_stats($pdo);
+$bookedVehicleIdsBrowse = get_currently_booked_vehicle_ids($pdo);
 
 $featuredVehicles = [];
 foreach ($dbFeatured as $row) {
@@ -212,11 +213,15 @@ foreach ($dbFeatured as $row) {
     $est = $travelEstimates[$userOrigin][$bId] ?? ['time' => '15–30 mins', 'dist' => '7 km'];
     $vFullName = ($row['brand'] ?: $row['make']) . ' ' . $row['model'];
     $rInfo = find_vehicle_review_stat($revStatsBrowse, (int)$row['id'], $vFullName, $row['model']);
+    $effStatus = $row['status'] ?? 'available';
+    if ($effStatus !== 'maintenance' && ($effStatus === 'rented' || isset($bookedVehicleIdsBrowse[(int)$row['id']]))) {
+        $effStatus = 'reserved';
+    }
 
     $featuredVehicles[] = [
         'id' => (int)$row['id'],
         'name' => $vFullName,
-        'status' => $row['status'] ?? 'available',
+        'status' => $effStatus,
         'desc' => $row['description'],
         'branch_id' => $bId,
         'branch_name' => $row['branch_name'] ?: 'Metro Manila - BGC Central Hub',
@@ -227,7 +232,7 @@ foreach ($dbFeatured as $row) {
         'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,
         'latest_review_text' => $rInfo ? ($rInfo['latest_text'] ?? '') : '',
         'latest_reviewer' => $rInfo ? ($rInfo['latest_reviewer'] ?? '') : '',
-        'image' => vehicle_image_url($row['image_path'] ?: $row['image_url']),
+        'image' => vehicle_image_url($row['image_path'] ?: $row['image_url'], $vFullName),
         'specs' => [
             ['icon' => 'fa-solid fa-dharmachakra', 'title' => $row['transmission'], 'sub' => 'Drivetrain'],
             ['icon' => 'fa-solid fa-gas-pump', 'title' => $row['fuel_type'], 'sub' => 'Fuel Type'],
@@ -326,6 +331,21 @@ foreach ($dbFeatured as $row) {
                 <div style="position:absolute; top:10px; left:10px; background:rgba(15,23,42,0.85); backdrop-filter:blur(4px); color:#ffffff; font-size:11px; font-weight:700; padding:4px 8px; border-radius:6px; display:inline-flex; align-items:center; gap:5px;">
                     <i class="fa-solid fa-location-dot" style="color:#38bdf8;"></i> <?= e($v['branch_city']) ?> Hub
                 </div>
+
+                <!-- Live Status Badge -->
+                <?php if ($v['status'] === 'maintenance'): ?>
+                    <span class="v-status-badge" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;">
+                        <span class="status-dot" style="background:#dc2626;"></span> Maintenance
+                    </span>
+                <?php elseif ($v['status'] === 'available'): ?>
+                    <span class="v-status-badge available">
+                        <span class="status-dot"></span> Available
+                    </span>
+                <?php else: ?>
+                    <span class="v-status-badge reserved">
+                        <span class="status-dot"></span> Reserved
+                    </span>
+                <?php endif; ?>
 
                 <!-- Manual Travel Time Estimate (Phase 4) -->
                 <div style="position:absolute; bottom:10px; left:10px; background:rgba(255,255,255,0.92); backdrop-filter:blur(4px); color:#1e293b; font-size:10.5px; font-weight:600; padding:3px 8px; border-radius:6px; border:1px solid rgba(226,232,240,0.8);">

@@ -60,6 +60,7 @@ $dbVehicles = $pdo->query("SELECT v.*, c.slug AS category_slug, c.name AS catego
                         ORDER BY v.daily_rate ASC")->fetchAll(PDO::FETCH_ASSOC);
 
 $revStatsDash = get_vehicle_review_stats($pdo);
+$bookedVehicleIds = get_currently_booked_vehicle_ids($pdo);
 
 $categories = [];
 foreach ($categoryMeta as $slug => $meta) {
@@ -79,6 +80,10 @@ foreach ($dbVehicles as $v) {
     $fullName = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
     $image = vehicle_image_url($v['image_path'] ?: $v['image_url'], $fullName);
     $rInfo = find_vehicle_review_stat($revStatsDash, (int)$v['id'], $fullName, $v['model']);
+    $effectiveStatus = $v['status'];
+    if ($effectiveStatus !== 'maintenance' && ($effectiveStatus === 'rented' || isset($bookedVehicleIds[(int)$v['id']]))) {
+        $effectiveStatus = 'reserved';
+    }
     $categories[$slug]['vehicles'][] = [
         'id' => (int)$v['id'],
         'branch_id' => (int)($v['branch_id'] ?? 0),
@@ -87,7 +92,7 @@ foreach ($dbVehicles as $v) {
         'name' => $fullName,
         'class' => 'Class: ' . $v['category'] . ' • ' . $v['year'],
         'image' => $image,
-        'status' => $v['status'],
+        'status' => $effectiveStatus,
         'badge' => $v['tag_label'] ?: $v['category'],
         'rating' => $rInfo ? $rInfo['avg_r'] : null,
         'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,

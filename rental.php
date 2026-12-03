@@ -275,9 +275,9 @@ $query = $baseQuery;
                 </div>
             <?php endif; ?>
             <?php foreach ($pagedVehicles as $v): 
-                $cardImg = vehicle_image_url($v['image_path'] ?: $v['image_url']);
                 $division = strtoupper($v['brand'] ?: $v['make']) . ' PHILIPPINES';
                 $title = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
+                $cardImg = vehicle_image_url($v['image_path'] ?: $v['image_url'], $title);
                 $revInfo = find_vehicle_review_stat($revStats, (int)$v['id'], $title, $v['model']);
                 $rating = $revInfo ? $revInfo['avg_r'] : null;
                 $reviews = $revInfo ? ((int)$revInfo['cnt'] . ' review' . ((int)$revInfo['cnt'] > 1 ? 's' : '')) : 'No reviews yet';
@@ -286,7 +286,7 @@ $query = $baseQuery;
                 $specFuel = $v['fuel_type'];
                 $specSeats = ($v['seating_capacity'] ?: $v['seats']) . ' Passengers';
                 $specLuggage = (($v['seating_capacity'] ?: $v['seats']) >= 7 ? '4 Large Luggage' : '2 Luggage Bags');
-                $perks = ['Insurance Included', 'Free Unlimited KM', 'Deep Sanitized'];
+                $perks = ['12% VAT-Inclusive', 'Free Unlimited KM', 'Deep Sanitized'];
                 $dailyRate = (float)$v['daily_rate'];
                 $weeklyRate = $v['weekly_rate'] ? (float)$v['weekly_rate'] : round($dailyRate * 6.2);
                 $savePct = 10;
@@ -343,7 +343,7 @@ $query = $baseQuery;
                             <?php if ($isMaint): ?>
                                 <span class="btn full-width" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;cursor:not-allowed;text-align:center;font-weight:700;"><i class="fa-solid fa-wrench"></i> Under Maintenance</span>
                             <?php elseif (!$isAvail): ?>
-                                <span class="btn full-width" style="background:#f1f5f9;color:#64748b;border:1px solid #cbd5e1;cursor:not-allowed;text-align:center;font-weight:700;"><i class="fa-regular fa-calendar-xmark"></i> Unavailable</span>
+                                <span class="btn full-width" style="background:#fee2e2;color:#b91c1c;border:1px solid #fca5a5;cursor:not-allowed;text-align:center;font-weight:700;"><i class="fa-regular fa-calendar-xmark"></i> Reserved</span>
                             <?php else: ?>
                                 <a href="<?= e($vehicleLink) ?>" class="btn btn-primary full-width">Rent Now <i class="fa-solid fa-arrow-right"></i></a>
                             <?php endif; ?>
