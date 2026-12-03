@@ -144,7 +144,7 @@ function resolve_notif_url($n, $meta) {
     <div class="adm-notif-pills-group" id="notifFilterPills">
       <button type="button" class="adm-notif-pill-btn active" data-filter="all">All</button>
       <button type="button" class="adm-notif-pill-btn" data-filter="unread">
-        <span class="adm-dot-indicator-red"></span>
+        <?php if ($unreadCount > 0): ?><span class="adm-dot-indicator-red"></span><?php endif; ?>
         <span id="pillUnreadLabel">Unread (<?= $unreadCount ?>)</span>
       </button>
       <button type="button" class="adm-notif-pill-btn" data-filter="booking">Bookings</button>
