@@ -133,9 +133,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </button>
             </form>
 
-            <div class="auth-card-footer">
-                Don't have a registered Fleet Administrator account? 
-                <a href="<?= BASE_URL ?>admin/register.php<?= $redirectTarget !== 'admin/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '' ?>" style="font-weight: 700; color: #0284c7; text-decoration: none;">Register Account</a>
+            <div class="auth-card-footer" style="font-size: 12px; color: #64748b;">
+                <i class="fa-solid fa-shield-halved" style="color: #0284c7; margin-right: 4px;"></i>
+                Restricted Enterprise Access &middot; Authorized DriveSphere Fleet Administrators only.
             </div>
         </div>
     </main>

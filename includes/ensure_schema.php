@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 4;
+    $schemaVersion = 5;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -223,6 +223,16 @@ function ensure_app_schema(PDO $pdo): void {
                 if ($newCatId !== (int)$vr['category_id'] || abs($newRate - (float)$vr['daily_rate']) > 0.001 || $newImg !== $currImg) {
                     $updVeh->execute([$newCatId, $newRate, $newImg, $newImg, $vId]);
                 }
+            }
+        }
+
+        // 9. Ensure default pre-provisioned Admin account exists (never overwrites existing credentials)
+        if ($hasTable('users')) {
+            $admExists = $pdo->prepare("SELECT id FROM `users` WHERE email = ? LIMIT 1");
+            $admExists->execute(['admin@drivesphere.ph']);
+            if (!$admExists->fetch()) {
+                $pdo->prepare("INSERT INTO `users` (first_name, last_name, email, phone, password, role) VALUES (?, ?, ?, ?, ?, 'admin')")
+                    ->execute(['System', 'Admin', 'admin@drivesphere.ph', '+63 917 888 0000', '$2b$12$i3p0RX.uiFmcDFt.0xxGy.Or1So83VNHhlKdUHE4OR9G5DRdaAzbq']);
             }
         }
 
