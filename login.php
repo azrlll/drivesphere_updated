@@ -124,7 +124,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     <label class="auth-label">USERNAME OR REGISTERED EMAIL <span class="auth-req">*</span></label>
                     <div class="auth-input-wrapper">
                         <i class="fa-regular fa-user auth-input-icon"></i>
-                        <input type="email" name="email" id="emailInput" class="auth-input" placeholder="c.alvarez@enterprise.ph" value="<?= e($defaultEmail) ?>" required autocomplete="email">
+                        <input type="email" name="email" id="emailInput" class="auth-input" placeholder="you@example.com" value="<?= e($defaultEmail) ?>" required autocomplete="email">
                     </div>
                 </div>
 
@@ -137,11 +137,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     </div>
                 </div>
 
-                <div class="auth-remember-row" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;font-size:13px;color:#475569;">
+                <div class="auth-remember-row" style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;font-size:13px;color:#475569;gap:10px;flex-wrap:wrap;">
                     <label style="display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-weight:500;">
                         <input type="checkbox" name="remember_me" value="1" checked style="width:15px;height:15px;accent-color:#0f172a;cursor:pointer;">
                         <span>Keep me signed in for 30 days</span>
                     </label>
+                    <a href="<?= BASE_URL ?>contact.php" style="font-size:12.5px;font-weight:600;color:#0284c7;text-decoration:none;" title="Contact support@drivesphere.ph for password assistance">Forgot password?</a>
                 </div>
 
                 <button type="submit" class="auth-btn-dark">
@@ -152,13 +153,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             <div class="auth-card-footer">
                 Don't have a personal or client account? 
                 <a href="<?= BASE_URL ?>register.php<?= $redirectTarget !== 'customer/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '' ?>" class="auth-link">Register Account</a>
+                <div style="margin-top:8px;font-size:12px;color:#64748b;">Need password assistance? Contact <a href="<?= BASE_URL ?>contact.php" style="color:#0284c7;font-weight:600;text-decoration:none;">support@drivesphere.ph</a>.</div>
             </div>
         </div>
     </main>
 
     <!-- Page Footer -->
     <footer class="auth-page-footer">
-        &copy; 2025 DriveSphere Philippines Inc. All rights reserved. Enterprise Fleet Systems.
+        &copy; <?= date('Y') ?> DriveSphere Philippines Inc. All rights reserved. Enterprise Fleet Systems.
     </footer>
 
     <script>

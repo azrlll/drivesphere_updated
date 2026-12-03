@@ -116,7 +116,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 <div class="auth-field-group" style="margin-bottom: 16px;">
                     <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
                         <label class="auth-label" style="margin-bottom: 0;">PASSWORD <span class="auth-req">*</span></label>
-                        <a href="<?= BASE_URL ?>help.php" style="font-size: 11px; font-weight: 600; color: #0284c7; text-decoration: none;">Forgot Credentials?</a>
+                        <a href="<?= BASE_URL ?>contact.php" style="font-size: 11px; font-weight: 600; color: #0284c7; text-decoration: none;" title="Contact support@drivesphere.ph for password assistance">Forgot Credentials?</a>
                     </div>
                     <div class="admin-input-wrapper">
                         <i class="fa-solid fa-lock auth-input-icon"></i>
@@ -153,7 +153,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 </div>
             </div>
             <div style="border-top: 1px solid #e2e8f0; padding-top: 20px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; font-size: 11px; color: #64748b;">
-                <div>&copy; 2025 DriveSphere Philippines Inc. All rights reserved. Registered Enterprise Fleet Portal.</div>
+                <div>&copy; <?= date('Y') ?> DriveSphere Philippines Inc. All rights reserved. Registered Enterprise Fleet Portal.</div>
                 <div style="display: flex; gap: 20px;">
                     <a href="<?= BASE_URL ?>policies.php" style="color: #64748b; text-decoration: none; font-weight: 600;">Privacy Policy</a>
                     <a href="<?= BASE_URL ?>help.php" style="color: #64748b; text-decoration: none; font-weight: 600;">Help Center</a>
