@@ -210,7 +210,7 @@ function resolve_notif_url($n, $meta) {
                 Details
               </button>
               
-              <a href="<?= e($targetUrl) ?>" class="adm-btn-card-pri" title="Open target page">
+              <a href="<?= e($targetUrl) ?>" class="adm-btn-card-pri btn-notif-cta-read" data-notif-id="<?= (int)$n['id'] ?>" title="Open target page and mark as read">
                 <span><?= $meta['ctaText'] ?></span>
               </a>
 
@@ -582,8 +582,32 @@ document.addEventListener('DOMContentLoaded', function() {
       if (ndOpenLink) {
         const url = detBtn.getAttribute('data-url') || '<?= $A ?>requests.php';
         ndOpenLink.href = url;
+        ndOpenLink.setAttribute('data-notif-id', detBtn.getAttribute('data-id') || '');
       }
       detailsModal.style.display = 'flex';
+    }
+
+    // 7. Clicking primary CTA ("Approve Now →", etc.) or modal "Open Target Page" marks notification as read before navigating
+    const ctaLink = e.target.closest('.btn-notif-cta-read, #ndModalOpenLink');
+    if (ctaLink) {
+      const nid = ctaLink.getAttribute('data-notif-id');
+      const targetHref = ctaLink.getAttribute('href');
+      if (nid && targetHref && targetHref !== '#') {
+        e.preventDefault();
+        const fd = new FormData();
+        fd.append('op', 'notif_dismiss');
+        fd.append('id', nid);
+        fd.append('csrf', csrfToken);
+        fd.append('back', 'admin/notifications.php');
+        fetch('<?= $A ?>action.php', {
+          method: 'POST',
+          headers: { 'X-Requested-With': 'XMLHttpRequest' },
+          body: fd,
+          keepalive: true
+        }).catch(() => {}).finally(() => {
+          window.location.href = targetHref;
+        });
+      }
     }
   });
 

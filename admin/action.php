@@ -32,6 +32,7 @@ switch ($op) {
         } else {
             $pdo->prepare("UPDATE reservations SET status='reserved', approved_at=NOW() WHERE id=?")->execute([$id]);
         }
+        $pdo->prepare("UPDATE notifications SET is_read=1 WHERE audience='admin' AND is_read=0 AND (message LIKE ? OR title LIKE ?)")->execute(['%' . $r['reference_code'] . '%', '%' . $r['reference_code'] . '%']);
         $vehName = trim(($r['brand'] ?: $r['make']) . ' ' . $r['model']);
         if ($r['user_id']) add_notification($pdo, $r['user_id'], 'customer', 'booking', 'Booking Confirmed — ' . $vehName,
             'Your rental ' . $r['reference_code'] . ' has been approved by DriveSphere Fleet Command.' . ($isDigitalPay ? ' Your ' . $r['payment_method'] . ' payment has been verified.' : ''), 'customer/receipt.php?ref=' . $r['reference_code']);
@@ -44,6 +45,7 @@ switch ($op) {
         if (!$r || $r['status'] !== 'pending') { flash_set('error', 'Only pending requests can be rejected.'); break; }
         $finalReason = $reason !== '' ? $reason : 'Vehicle unavailable at the selected location.';
         $pdo->prepare("UPDATE reservations SET status='rejected', payment_status='cancelled', rejection_reason=? WHERE id=?")->execute([$finalReason, $id]);
+        $pdo->prepare("UPDATE notifications SET is_read=1 WHERE audience='admin' AND is_read=0 AND (message LIKE ? OR title LIKE ?)")->execute(['%' . $r['reference_code'] . '%', '%' . $r['reference_code'] . '%']);
         $vehName = trim(($r['brand'] ?: $r['make']) . ' ' . $r['model']);
         if ($r['user_id']) add_notification($pdo, $r['user_id'], 'customer', 'booking', 'Reservation Declined — ' . $vehName,
             'Your reservation for ' . $vehName . ' (' . $r['reference_code'] . ') has been declined. Reason: ' . $finalReason, 'customer/receipt.php?ref=' . $r['reference_code']);
