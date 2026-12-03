@@ -137,7 +137,6 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <div class="rcpt-itinerary-card">
                     <div class="rcpt-itinerary-header">
                         <span>PICK-UP DETAILS</span>
-                        <i class="fa-solid fa-plane-departure"></i>
                     </div>
                     <div class="rcpt-itinerary-date"><?= date('M d, Y', $pickupTime) ?></div>
                     <div class="rcpt-itinerary-time"><?= date('h:i A', $pickupTime) ?> PHT</div>
@@ -148,7 +147,6 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <div class="rcpt-itinerary-card">
                     <div class="rcpt-itinerary-header">
                         <span>EXPECTED RETURN</span>
-                        <i class="fa-solid fa-plane-arrival"></i>
                     </div>
                     <div class="rcpt-itinerary-date"><?= date('M d, Y', $returnTime) ?></div>
                     <div class="rcpt-itinerary-time"><?= date('h:i A', $returnTime) ?> PHT (Duration: <?= $days ?> Day<?= $days === 1 ? '' : 's' ?>)</div>

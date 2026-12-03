@@ -252,7 +252,7 @@ $vanMin   = $catStats['van']['min_rate'] ?? 0;
                             
                             <div class="vertical-features-stack">
                                 <div class="v-feat-item">
-                                    <div class="v-feat-icon"><i class="fa-solid fa-plane-departure"></i></div>
+                                    <div class="v-feat-icon"><i class="fa-solid fa-car-side"></i></div>
                                     <div class="v-feat-text">
                                         <strong>NAIA &amp; Clark Airport Seamless Handover</strong>
                                         <p>Dedicated curbside pickup clearance and streamlined self-drive key handover.</p>

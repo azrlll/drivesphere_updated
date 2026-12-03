@@ -181,7 +181,7 @@ if ($uid > 0) {
                                     <span class="hub-tag">T1 / T2 / T3</span>
                                 </div>
                                 <p>Terminal 3 Arrival Flight Gate Bays &amp; Self-Drive Handover Counter, Pasay City</p>
-                                <span class="hub-link"><i class="fa-solid fa-plane-arrival"></i> Express Handover &amp; Key Turnover (<?= e($ohContact['label']) ?> PHT)</span>
+                                <span class="hub-link"><i class="fa-solid fa-key"></i> Express Handover &amp; Key Turnover (<?= e($ohContact['label']) ?> PHT)</span>
                             </div>
 
                             <div class="hub-item">
