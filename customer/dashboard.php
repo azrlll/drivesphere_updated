@@ -557,7 +557,7 @@ document.addEventListener('DOMContentLoaded', function() {
         alpha: true,
         powerPreference: 'high-performance'
     });
-    renderer.setSize(width, height);
+    renderer.setSize(width, height, false);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.35;
@@ -831,7 +831,7 @@ document.addEventListener('DOMContentLoaded', function() {
     });
 
     // Resize handler for perfect clarity and responsive layout
-    window.addEventListener('resize', function() {
+    function syncCanvasSize() {
         const newW = container.clientWidth;
         const newH = container.clientHeight;
         if (newW && newH && (newW !== width || newH !== height)) {
@@ -839,9 +839,13 @@ document.addEventListener('DOMContentLoaded', function() {
             height = newH;
             camera.aspect = width / height;
             camera.updateProjectionMatrix();
-            renderer.setSize(width, height);
+            renderer.setSize(width, height, false);
         }
-    });
+    }
+    window.addEventListener('resize', syncCanvasSize);
+    if (typeof ResizeObserver !== 'undefined') {
+        new ResizeObserver(syncCanvasSize).observe(container);
+    }
 
     function animate() {
         requestAnimationFrame(animate);

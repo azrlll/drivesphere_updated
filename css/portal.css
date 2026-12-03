@@ -8593,3 +8593,371 @@ body.rcpt-exporting-pdf .rcpt-main-card {
     padding: 18px 14px;
   }
 }
+
+/* ==========================================================================
+   COMPREHENSIVE PHONE / MOBILE RESPONSIVE OVERRIDES (ALL PORTAL PAGES)
+   Ensures zero horizontal overflow on iPhone SE (375px) & all mobile viewports
+   ========================================================================== */
+html,
+body.portal {
+  overflow-x: hidden;
+  max-width: 100%;
+}
+
+.assurance-left,
+.assurance-right,
+.hero-diag-card,
+.fleet-360-stage {
+  min-width: 0;
+  max-width: 100%;
+}
+
+#webglFleetCanvas {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100% !important;
+  display: block;
+}
+
+.tbl-wrap {
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+}
+
+@media (max-width: 900px) {
+  .p-links {
+    z-index: 60;
+    box-shadow: 0 12px 28px rgba(13, 27, 46, 0.35);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .p-menu {
+    max-width: calc(100vw - 24px);
+    z-index: 70;
+  }
+
+  /* Dashboard Assurance Hero & 3D Card */
+  .assurance-hero {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 24px 20px !important;
+    gap: 20px !important;
+  }
+  .assurance-title {
+    font-size: 26px;
+    line-height: 1.2;
+    word-break: break-word;
+  }
+  .assurance-desc {
+    max-width: 100%;
+    margin-bottom: 16px;
+  }
+
+  /* Browse, History, Admin Dashboard grids */
+  .dash-fleet-grid,
+  .hist-split-layout,
+  .adm-bottom-grid,
+  .dmg-top-2col,
+  .dmg-3col-row,
+  .notif-bottom-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .v-card-exact,
+  .featured-card,
+  .card,
+  .adm-card,
+  .adm-panel-card {
+    min-width: 0;
+    max-width: 100%;
+  }
+}
+
+@media (max-width: 768px) {
+  .p-wrap {
+    padding: 0 14px;
+  }
+  .p-main {
+    padding: 18px 0 44px;
+  }
+  h1.t {
+    font-size: 22px;
+    line-height: 1.25;
+  }
+
+  /* Search & Filter bar on Dashboard & Browse */
+  .browse-search-bar {
+    padding: 10px !important;
+    gap: 8px !important;
+    margin: 12px 0 18px !important;
+  }
+  .browse-search-bar .location-chip-wrap,
+  .browse-search-bar .location-chip,
+  .browse-search-bar select {
+    max-width: 100%;
+    min-width: 0;
+  }
+  .browse-search-bar .btn-filter-outline,
+  .browse-search-bar .btn-find-vehicles {
+    flex: 1 1 auto;
+    justify-content: center;
+  }
+
+  /* Category headers & pagination arrows */
+  .section-cat-header {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+  .cat-header-left {
+    min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  /* Vehicle Details */
+  .v-top-bar,
+  .v-title-row,
+  .merged-v-bottom-row,
+  .merged-period-head,
+  .merged-res-head,
+  .merged-total-banner {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .v-title-main {
+    font-size: 22px;
+  }
+  .v-visual-card {
+    height: auto;
+    min-height: 210px;
+  }
+  .v-key-specs-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+  .v-overview-grid,
+  .v-features-grid,
+  .w-dates-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .merged-hub-row,
+  .merged-hub-select {
+    max-width: 100%;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Customer History */
+  .hist-card-main {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 12px !important;
+  }
+  .hist-card-img,
+  .hist-img-wrap {
+    width: 100% !important;
+    height: 160px !important;
+  }
+  .hist-card-actions {
+    width: 100%;
+    align-items: stretch !important;
+  }
+
+  /* Customer Settings */
+  .settings-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 8px !important;
+    padding: 14px 0 !important;
+  }
+  .settings-card {
+    padding: 18px 14px !important;
+  }
+
+  /* Customer Receipt, Return Record & Charges */
+  .rcpt-top-bar,
+  .rcpt-bottom-actions {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .rcpt-fleet-card,
+  .rcpt-specimen-dual-grid,
+  .rcpt-itinerary-2col,
+  .rcpt-specs-4grid,
+  .req-features-strip {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .rcpt-breakdown-row {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .ret-grid-4,
+  .ret-metrics-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Admin Notifications & Manage Vehicles */
+  .adm-notif-header-row,
+  .adm-notif-filter-bar,
+  .adm-attn-card-box,
+  .adm-feed-row,
+  .manage-filter-bar {
+    flex-direction: column;
+    align-items: stretch !important;
+    gap: 10px;
+  }
+  .adm-notif-search-container,
+  .manage-search-wrap {
+    min-width: 0 !important;
+    width: 100% !important;
+  }
+  .adm-notif-pills-group {
+    flex-wrap: wrap;
+  }
+  .adm-attn-card-actions {
+    width: 100%;
+    flex-wrap: wrap;
+    justify-content: flex-start !important;
+  }
+  .manage-v-grid {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .total {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 14px;
+  }
+  .total b {
+    font-size: 20px;
+  }
+}
+
+@media (max-width: 480px) {
+  /* Compact Navbar for 375px iPhone SE */
+  .p-nav .p-wrap {
+    gap: 8px;
+    height: 58px;
+    padding: 0 12px;
+  }
+  .p-links {
+    top: 58px;
+  }
+  .p-brand {
+    gap: 7px;
+    min-width: 0;
+  }
+  .p-brand img {
+    height: 28px;
+  }
+  .p-brand b {
+    font-size: 14.5px;
+  }
+  .p-brand small {
+    font-size: 7.5px;
+    letter-spacing: 0.08em;
+  }
+  .p-acc-btn {
+    padding: 4px 6px 4px 10px;
+    gap: 6px;
+    font-size: 12px;
+    max-width: 165px;
+  }
+  .p-acc-btn .av {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+  }
+  .p-acc-name,
+  .p-acc-sub {
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    display: block;
+  }
+  .p-burger {
+    font-size: 20px;
+    padding: 4px;
+  }
+
+  /* Dashboard Assurance Hero at 375px */
+  .assurance-hero {
+    padding: 18px 14px !important;
+    border-radius: 14px;
+    margin-bottom: 22px;
+  }
+  .assurance-pill {
+    font-size: 9px;
+    padding: 4px 10px;
+    max-width: 100%;
+    white-space: normal;
+  }
+  .assurance-title {
+    font-size: 21px !important;
+    line-height: 1.22;
+  }
+  .assurance-desc {
+    font-size: 12.5px;
+  }
+  .assurance-perks {
+    gap: 8px 12px;
+    font-size: 11px;
+  }
+  .hero-diag-card {
+    height: 170px;
+    padding: 4px;
+  }
+  .fleet-hud-tag,
+  .fleet-hud-bottom,
+  .fleet-status-pill {
+    font-size: 9px !important;
+    padding: 3px 7px !important;
+  }
+
+  /* Tight 3-col spec strips on small phones */
+  .v-specs-row,
+  .featured-specs-row,
+  .manage-metrics-box {
+    gap: 6px;
+  }
+  .spec-primary,
+  .f-spec-val {
+    font-size: 11px;
+    word-break: break-word;
+  }
+  .v-card-footer {
+    flex-wrap: wrap;
+    gap: 10px;
+  }
+
+  /* Return/Charges 1-col on narrow phones */
+  .ret-grid-4,
+  .ret-metrics-grid,
+  .rcpt-summary-grid,
+  .merged-dates-grid,
+  .req-dates-grid,
+  .price-inputs-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .pill-options-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+
+  /* Admin Dispatch Calendar compact 7-col fit */
+  .adm-cal-grid {
+    gap: 3px !important;
+  }
+  .adm-cal-cell,
+  .adm-cal-day {
+    padding: 4px 2px !important;
+    min-height: 44px !important;
+    font-size: 10.5px !important;
+  }
+  .adm-cal-dow {
+    font-size: 9.5px !important;
+  }
+
+  /* Filter & Generic Modals */
+  .modal {
+    padding: 10px;
+  }
+  .modal .box,
+  .filter-modal-box {
+    padding: 16px 14px !important;
+    max-height: 92vh;
+  }
+}

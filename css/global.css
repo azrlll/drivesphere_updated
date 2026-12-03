@@ -4351,3 +4351,193 @@
     color: #b45309;
     border: 1px solid #fde68a;
 }
+
+/* ==========================================================================
+   COMPREHENSIVE PHONE / MOBILE RESPONSIVE OVERRIDES (ALL PUBLIC & AUTH PAGES)
+   Ensures zero horizontal overflow on iPhone SE (375px) & all mobile viewports
+   ========================================================================== */
+html,
+body {
+    overflow-x: hidden;
+    max-width: 100%;
+}
+
+img,
+video,
+canvas,
+svg {
+    max-width: 100%;
+}
+
+@media (max-width: 900px) {
+    .footer-top,
+    .ef-container,
+    .cf-container,
+    .mission-card-white,
+    .contact-grid,
+    .network-grid,
+    .portal-channels-grid,
+    .portal-vehicles-grid,
+    .ars-metrics {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .timeline-line,
+    .timeline-node {
+        display: none !important;
+    }
+    .timeline-col {
+        width: 100% !important;
+        max-width: 100% !important;
+        padding: 0 !important;
+        text-align: left !important;
+    }
+    .register-card-wrapper {
+        flex-direction: column !important;
+    }
+    .register-card-wrapper > * {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+}
+
+@media (max-width: 768px) {
+    .container {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    /* Public Navbar & Account Dropdown */
+    .account-dropdown {
+        max-width: calc(100vw - 24px);
+    }
+
+    /* Rental Listing Horizontal Cards -> Stacked Mobile Cards */
+    .vehicle-card-horizontal {
+        flex-direction: column !important;
+        gap: 0 !important;
+    }
+    .vehicle-card-horizontal .card-img-col,
+    .vehicle-card-horizontal .card-info-col,
+    .vehicle-card-horizontal .card-price-col {
+        width: 100% !important;
+        max-width: 100% !important;
+        min-width: 0 !important;
+        flex: none !important;
+    }
+    .vehicle-card-horizontal .card-img-col {
+        height: 200px;
+    }
+    .vehicle-card-horizontal .card-price-col {
+        border-left: none !important;
+        border-top: 1px solid #e2e8f0;
+        padding: 16px !important;
+    }
+    .vehicle-list.grid-view {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .search-grid-bottom {
+        flex-direction: column !important;
+        align-items: stretch !important;
+        gap: 14px;
+    }
+    .budget-slider-box,
+    .btn-search-submit {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+
+    /* Contact, Help, Policies & Forms */
+    .support-form .form-row,
+    .form-row-2col,
+    .auth-2col-row,
+    .dc-subgrid {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .dc-subitem.border-right {
+        border-right: none !important;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+        padding-bottom: 10px;
+    }
+    .file-upload-box {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 10px;
+    }
+    .acc-content-split {
+        flex-direction: column !important;
+        gap: 12px;
+    }
+    .acc-side-box {
+        width: 100% !important;
+        max-width: 100% !important;
+    }
+    .cf-header {
+        flex-direction: column;
+        align-items: flex-start !important;
+        gap: 10px;
+    }
+
+    /* Auth Header & Cards */
+    .auth-header {
+        flex-wrap: wrap;
+        gap: 10px;
+        padding: 12px 14px !important;
+    }
+    .auth-nav-right {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .auth-card,
+    .login-card-wrapper,
+    .confirm-card-wrapper {
+        padding: 24px 16px !important;
+        max-width: 100% !important;
+    }
+}
+
+@media (max-width: 480px) {
+    .logo-text {
+        font-size: 17px;
+    }
+    .hero {
+        padding: 36px 0 42px;
+    }
+    .hero-content h1,
+    .fleet-hero-content h1,
+    .contact-title,
+    .help-hero h1 {
+        font-size: 26px !important;
+        line-height: 1.2;
+        word-break: break-word;
+    }
+    .hero-buttons {
+        flex-direction: column;
+        width: 100%;
+    }
+    .hero-buttons .btn {
+        width: 100%;
+        justify-content: center;
+    }
+    .hero-cat-pills-row,
+    .faq-pills,
+    .ph-meta-tags {
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+    .specs-grid,
+    .specs-grid-2col,
+    .v-specs-grid,
+    .v-actions-row {
+        grid-template-columns: minmax(0, 1fr) !important;
+    }
+    .footer-bottom {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 10px;
+    }
+    .footer-contact-bar {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 8px;
+    }
+}
