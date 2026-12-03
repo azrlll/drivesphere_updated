@@ -851,13 +851,13 @@ document.addEventListener('DOMContentLoaded', function() {
         requestAnimationFrame(animate);
 
         if (autoRotate) {
-            turntable.rotation.y += 0.015;
+            turntable.rotation.y += 0.005;
             if (turntable.rotation.y >= Math.PI * 2) {
                 turntable.rotation.y -= Math.PI * 2;
             }
         }
 
-        angle += 0.02;
+        angle += 0.01;
         updateRadarTexture(angle);
         radarTex.needsUpdate = true;
 
