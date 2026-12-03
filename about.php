@@ -93,7 +93,7 @@ $aboutAvgRating   = round((float)$pdo->query("SELECT COALESCE(AVG(rating), 5.0) 
             <div class="container split-row">
                 <div class="split-col img-col">
                     <div class="split-image-card">
-                        <img src="<?= BASE_URL ?>images/about_sanitization_bay.png" alt="Hospital-Grade Sanitization" class="split-img-fluid">
+                        <img src="<?= BASE_URL ?>images/about_sanitization_bay.png?v=<?= filemtime(__DIR__ . '/images/about_sanitization_bay.png') ?>" alt="Hospital-Grade Sanitization" class="split-img-fluid">
                     </div>
                 </div>
                 <div class="split-col text-col padding-left">
@@ -103,7 +103,7 @@ $aboutAvgRating   = round((float)$pdo->query("SELECT COALESCE(AVG(rating), 5.0) 
                     <ul class="custom-bullets">
                         <li><i class="fa-solid fa-circle-check"></i> Real-time tire pressure &amp; brake pad monitoring synced to dispatch systems.</li>
                         <li><i class="fa-solid fa-circle-check"></i> Contactless lockbox or white-glove airport curb handovers across NAIA Terminals &amp; Clark.</li>
-                        <li><i class="fa-solid fa-circle-check"></i> Transparent zero-surprise fuel and comprehensive CDW insurance policies.</li>
+                        <li><i class="fa-solid fa-circle-check"></i> Transparent zero-surprise fuel, documented return audit, and 12% VAT-inclusive rates.</li>
                     </ul>
                 </div>
             </div>
@@ -122,7 +122,7 @@ $aboutAvgRating   = round((float)$pdo->query("SELECT COALESCE(AVG(rating), 5.0) 
                 </div>
                 <div class="split-col img-col">
                     <div class="split-image-card">
-                        <img src="<?= BASE_URL ?>images/about_showroom.png" alt="Strategic Mobility Hubs" class="split-img-fluid">
+                        <img src="<?= BASE_URL ?>images/about_showroom.png?v=<?= filemtime(__DIR__ . '/images/about_showroom.png') ?>" alt="Strategic Mobility Hubs" class="split-img-fluid">
                     </div>
                 </div>
             </div>

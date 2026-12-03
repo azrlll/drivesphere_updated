@@ -62,7 +62,7 @@ require_once __DIR__ . '/../includes/customer_header.php';
                 <!-- Intro Banner -->
                 <div class="policy-intro-banner">
                     <div class="pi-image">
-                        <img src="<?= BASE_URL ?>images/about_showroom.png" alt="DriveSphere Headquarters" style="width:100%; height:100%; object-fit:cover; display:block;">
+                        <img src="<?= BASE_URL ?>images/about_showroom.png?v=<?= filemtime(__DIR__ . '/../images/about_showroom.png') ?>" alt="DriveSphere Headquarters" style="width:100%; height:100%; object-fit:cover; display:block;">
                     </div>
                     <div class="pi-text">
                         <span class="badge-text-gray"><i class="fa-solid fa-file-contract"></i> PHILIPPINE REGULATORY MANDATE</span>
