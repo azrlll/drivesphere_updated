@@ -28,23 +28,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = $stmt->fetch();
 
     if ($user && password_verify($password, $user['password'])) {
+        if (($user['role'] ?? '') === 'admin') {
+            flash_set('error', 'Administrator accounts cannot sign in on the Customer Login page. Please use the Administrator Portal.');
+            redirect($redirectFallback);
+        }
         login_user($user);
-        $role = (($user['role'] ?? '') === 'admin') ? 'admin' : 'customer';
         $rememberMe = !empty($_POST['remember_me']);
         if ($rememberMe) {
-            issue_persistent_token($pdo, (int) $user['id'], $role);
+            issue_persistent_token($pdo, (int) $user['id'], 'customer');
         } else {
-            clear_persistent_token($pdo, $role);
+            clear_persistent_token($pdo, 'customer');
         }
-        if (($user['role'] ?? '') === 'admin') {
-            flash_set('info', 'Welcome, Administrator.');
-            $adminTarget = get_safe_redirect('redirect', 'admin/dashboard.php');
-            if (!str_starts_with($adminTarget, 'admin/')) { $adminTarget = 'admin/dashboard.php'; }
-            redirect($adminTarget);
-        } else {
-            $confirmUrl = 'login_confirm.php' . ($redirectTarget !== 'customer/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '');
-            redirect($confirmUrl);
-        }
+        $confirmUrl = 'login_confirm.php' . ($redirectTarget !== 'customer/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '');
+        redirect($confirmUrl);
     }
 
     flash_set('error', 'Incorrect email or password.');

@@ -28,20 +28,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $user = $stmt->fetch();
 
     if ($user && password_verify($password, $user['password'])) {
+        if (($user['role'] ?? '') !== 'admin') {
+            flash_set('error', 'This account does not have administrator privileges. Please sign in through the Customer Portal.');
+            redirect($adminFallback);
+        }
         login_user($user);
-        $role = (($user['role'] ?? '') === 'admin') ? 'admin' : 'customer';
         if (!empty($_POST['remember_me'])) {
-            issue_persistent_token($pdo, (int)$user['id'], $role, 30);
+            issue_persistent_token($pdo, (int)$user['id'], 'admin', 30);
         } else {
-            clear_persistent_token($pdo, $role);
+            clear_persistent_token($pdo, 'admin');
         }
-        if ($role === 'admin') {
-            $confirmUrl = 'admin/login_confirm.php' . ($redirectTarget !== 'admin/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '');
-            redirect($confirmUrl);
-        } else {
-            flash_set('info', 'Welcome. You have been directed to your Customer Portal.');
-            redirect('customer/dashboard.php');
-        }
+        $confirmUrl = 'admin/login_confirm.php' . ($redirectTarget !== 'admin/dashboard.php' ? '?redirect=' . urlencode($redirectTarget) : '');
+        redirect($confirmUrl);
     }
     flash_set('error', 'Incorrect administrator email or password.');
     redirect($adminFallback);
