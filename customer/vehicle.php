@@ -753,40 +753,19 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         </div>
                     </div>
 
-                    <!-- Payment Method Selection (Phase 8) -->
+                    <!-- Payment Method Selection -->
                     <div class="req-field" style="margin-top: 14px;">
                         <div class="req-field-head">
-                            <label class="req-field-label">Preferred Payment Method</label>
-                            <span class="req-field-badge">Secured Settlement</span>
+                            <label class="req-field-label">Payment Method</label>
+                            <span class="req-field-badge">Pay at Hub</span>
                         </div>
-                        <div class="pay-method-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
-                            <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; background: #f8fafc; font-size: 12px; font-weight: 600;">
-                                <input type="radio" name="payment_method" value="Cash on Pickup" checked onchange="togglePaymentRef(this.value)">
-                                <span><i class="fa-solid fa-money-bill-wave" style="color:#16a34a"></i> Cash on Pickup</span>
-                            </label>
-                            <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; background: #f8fafc; font-size: 12px; font-weight: 600;">
-                                <input type="radio" name="payment_method" value="GCash" onchange="togglePaymentRef(this.value)">
-                                <span><i class="fa-solid fa-mobile-screen" style="color:#0284c7"></i> GCash</span>
-                            </label>
-                            <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; background: #f8fafc; font-size: 12px; font-weight: 600;">
-                                <input type="radio" name="payment_method" value="Maya" onchange="togglePaymentRef(this.value)">
-                                <span><i class="fa-solid fa-wallet" style="color:#059669"></i> Maya</span>
-                            </label>
-                            <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; background: #f8fafc; font-size: 12px; font-weight: 600;">
-                                <input type="radio" name="payment_method" value="Bank Transfer" onchange="togglePaymentRef(this.value)">
-                                <span><i class="fa-solid fa-building-columns" style="color:#475569"></i> Bank Transfer</span>
-                            </label>
-                        </div>
-
-                        <!-- Dynamic digital payment reference field -->
-                        <div id="digitalPaymentInfoBox" style="display: none; background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 8px; padding: 10px 12px; font-size: 11.5px; color: #166534; margin-top: 8px;">
-                            <div style="font-weight: 700; margin-bottom: 4px;" id="digitalPayTitle">GCash E-Wallet Payment:</div>
-                            <div style="margin-bottom: 6px;" id="digitalPayAccount">Account: <strong>0917-554-9021</strong> (DriveSphere Fleet Inc.)</div>
-                            <div class="req-input-box" style="margin-top: 4px;">
-                                <i class="fa-solid fa-receipt"></i>
-                                <input type="text" name="payment_reference" id="paymentReferenceInput" maxlength="30" pattern="(?=(?:.*\d){4,})[A-Za-z0-9\-]{6,30}" title="6–30 alphanumeric characters with at least 4 digits (no repeated single characters)" placeholder="Enter valid Reference / Transaction No. (min 6 chars, 4+ digits)">
-                            </div>
-                        </div>
+                        <label style="border: 1.5px solid #0284c7; border-radius: 8px; padding: 10px 12px; display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; background: #f0f9ff; font-size: 12.5px; font-weight: 700; color: #0f172a;">
+                            <span style="display: inline-flex; align-items: center; gap: 8px;">
+                                <input type="radio" name="payment_method" value="Cash on Pickup" checked style="accent-color:#0284c7;">
+                                <i class="fa-solid fa-money-bill-wave" style="color:#16a34a"></i> Cash on Pickup
+                            </span>
+                            <span style="font-size: 11px; font-weight: 500; color: #475569;">Settled upon vehicle handover</span>
+                        </label>
                     </div>
 
                     <!-- Request to Book Primary CTA -->
@@ -805,52 +784,9 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
     </div>
 </div>
 
-<!-- Interactive Date, Time, Payment & Live Availability Script -->
+<!-- Interactive Date, Time & Live Availability Script -->
 <script>
-function togglePaymentRef(val) {
-    const box = document.getElementById('digitalPaymentInfoBox');
-    const title = document.getElementById('digitalPayTitle');
-    const acc = document.getElementById('digitalPayAccount');
-    const refInput = document.getElementById('paymentReferenceInput');
-    if (!box) return;
-
-    if (val === 'Cash on Pickup') {
-        box.style.display = 'none';
-        if (refInput) {
-            refInput.required = false;
-            refInput.value = '';
-        }
-    } else {
-        box.style.display = 'block';
-        if (refInput) {
-            refInput.required = true;
-        }
-        if (val === 'GCash') {
-            title.textContent = 'GCash E-Wallet Payment:';
-            acc.innerHTML = 'Account: <strong>0917-554-9021</strong> (DriveSphere Inc.)';
-        } else if (val === 'Maya') {
-            title.textContent = 'Maya E-Wallet Payment:';
-            acc.innerHTML = 'Account: <strong>0918-888-3748</strong> (DriveSphere Inc.)';
-        } else if (val === 'Bank Transfer') {
-            title.textContent = 'BDO / BPI Commercial Bank Transfer:';
-            acc.innerHTML = 'BDO Account: <strong>0012-3849-2018</strong> | BPI Account: <strong>4820-1928-33</strong>';
-        }
-    }
-}
-
 document.addEventListener('DOMContentLoaded', function() {
-    const payRefInput = document.getElementById('paymentReferenceInput');
-    if (payRefInput) {
-        payRefInput.addEventListener('input', function() {
-            const val = payRefInput.value.trim();
-            const clean = val.replace(/-/g, '');
-            if (val !== '' && /^(.)\1+$/.test(clean)) {
-                payRefInput.setCustomValidity('Please enter a real payment reference number (repeated single characters are not allowed).');
-            } else {
-                payRefInput.setCustomValidity('');
-            }
-        });
-    }
     const pickupInput = document.getElementById('pickupDateInput');
     const returnInput = document.getElementById('returnDateInput');
     const pickupTimeInput = document.getElementById('pickupTimeSelect');

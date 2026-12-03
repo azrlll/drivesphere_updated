@@ -40,10 +40,9 @@ $driver = trim($_POST['driver_name'] ?? '');
 $phone  = trim($_POST['driver_phone'] ?? '');
 $licNo  = strtoupper(trim($_POST['driver_license'] ?? ''));
 
-// Payment method & reference validation
-$allowedPayments = ['Cash on Pickup', 'GCash', 'Maya', 'Bank Transfer'];
-$paymentMethod = in_array($_POST['payment_method'] ?? '', $allowedPayments, true) ? $_POST['payment_method'] : '';
-$paymentRef = trim($_POST['payment_reference'] ?? '');
+// Payment method (Cash on Pickup only)
+$paymentMethod = 'Cash on Pickup';
+$paymentRef = '';
 
 $vehicle = $pdo->prepare("SELECT * FROM vehicles WHERE id = ?");
 $vehicle->execute([$vehicleId]);
@@ -51,23 +50,12 @@ $vehicle = $vehicle->fetch();
 
 $isPhoneValid = is_valid_ph_phone($phone);
 $isLicenseValid = preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licNo);
-$isDigitalPay = in_array($paymentMethod, ['GCash', 'Maya', 'Bank Transfer'], true);
-$cleanPayRef = str_replace('-', '', $paymentRef);
-$isPayRefValid = !$isDigitalPay || (
-    preg_match('/^[A-Za-z0-9\-]{6,30}$/', $paymentRef)
-    && preg_match_all('/\d/', $paymentRef) >= 4
-    && !preg_match('/^(.)\1+$/', $cleanPayRef)
-);
 
 $error = '';
 if (!$vehicle) {
     $error = 'Vehicle not found.';
 } elseif (($vehicle['status'] ?? '') === 'maintenance' || empty($vehicle['is_posted'])) {
     $error = 'This vehicle is currently under maintenance or unavailable for reservation.';
-} elseif ($paymentMethod === '') {
-    $error = 'Please select a valid payment method.';
-} elseif (!$isPayRefValid) {
-    $error = 'Please enter a valid ' . $paymentMethod . ' reference/transaction number (6–30 alphanumeric characters with at least 4 digits).';
 } elseif ($driver === '' || $phone === '' || $licNo === '' || $pLoc === '') {
     $error = 'Please complete all driver, license, and pick-up location fields.';
 } elseif (!$isPhoneValid) {
@@ -77,9 +65,6 @@ if (!$vehicle) {
 } elseif (empty($_POST['agree'])) {
     $error = 'You must agree to the Terms of Rental and Driver Requirements.';
 } else {
-    if (!$isDigitalPay) {
-        $paymentRef = '';
-    }
     // Branch lookup
     $branch = get_branch_by_id_or_code($pdo, $pLoc) ?: get_branch_by_id_or_code($pdo, $vehicle['branch_id'] ?? 1);
     $branchId = $branch ? (int)$branch['id'] : (int)($vehicle['branch_id'] ?? 1);
