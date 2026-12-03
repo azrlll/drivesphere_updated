@@ -759,7 +759,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                             <label class="req-field-label">Preferred Payment Method</label>
                             <span class="req-field-badge">Secured Settlement</span>
                         </div>
-                        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
+                        <div class="pay-method-grid" style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 8px;">
                             <label style="border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px 10px; display: flex; align-items: center; gap: 8px; cursor: pointer; background: #f8fafc; font-size: 12px; font-weight: 600;">
                                 <input type="radio" name="payment_method" value="Cash on Pickup" checked onchange="togglePaymentRef(this.value)">
                                 <span><i class="fa-solid fa-money-bill-wave" style="color:#16a34a"></i> Cash on Pickup</span>

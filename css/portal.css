@@ -8657,8 +8657,23 @@ body.portal {
   .adm-bottom-grid,
   .dmg-top-2col,
   .dmg-3col-row,
-  .notif-bottom-grid {
+  .notif-bottom-grid,
+  .mission-card-white {
     grid-template-columns: minmax(0, 1fr) !important;
+  }
+  .mission-card-white {
+    gap: 24px !important;
+    padding: 24px 18px !important;
+  }
+  .mission-left,
+  .mission-right {
+    min-width: 0 !important;
+    max-width: 100% !important;
+    width: 100% !important;
+  }
+  .policies-sidebar {
+    width: 100% !important;
+    position: static !important;
   }
   .v-card-exact,
   .featured-card,
@@ -8930,7 +8945,8 @@ body.portal {
   .rcpt-summary-grid,
   .merged-dates-grid,
   .req-dates-grid,
-  .price-inputs-row {
+  .price-inputs-row,
+  .pay-method-grid {
     grid-template-columns: minmax(0, 1fr) !important;
   }
   .pill-options-grid {

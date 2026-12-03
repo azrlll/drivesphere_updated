@@ -38,7 +38,7 @@ $C = BASE_URL . 'customer/';
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="<?= BASE_URL ?>css/portal.css?v=<?= filemtime(__DIR__ . '/../css/portal.css') ?>">
 <?php if (!empty($includeGlobalCss)): ?>
-<link rel="stylesheet" href="<?= BASE_URL ?>css/global.css">
+<link rel="stylesheet" href="<?= BASE_URL ?>css/global.css?v=<?= filemtime(__DIR__ . '/../css/global.css') ?>">
 <?php endif; ?>
 </head>
 <body class="portal">
