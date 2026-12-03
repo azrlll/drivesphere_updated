@@ -22,7 +22,7 @@ $parts = [];
 $unread = 0;
 
 try {
-    $nRow = $pdo->query("SELECT COUNT(*) c, COALESCE(SUM(is_read=0),0) u, COALESCE(MAX(id),0) m FROM notifications WHERE audience='admin'")->fetch(PDO::FETCH_ASSOC);
+    $nRow = $pdo->query("SELECT COUNT(*) c, COALESCE(SUM(is_read=0 AND (type IS NULL OR type != 'inquiry') AND LOWER(title) NOT LIKE '%inquiry%'),0) u, COALESCE(MAX(id),0) m FROM notifications WHERE audience='admin'")->fetch(PDO::FETCH_ASSOC);
     $unread = (int)($nRow['u'] ?? 0);
     $parts[] = 'n:' . ($nRow['c'] ?? 0) . ':' . $unread . ':' . ($nRow['m'] ?? 0);
 } catch (Throwable $e) {

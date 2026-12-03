@@ -106,7 +106,7 @@ require_once __DIR__ . '/../includes/customer_header.php';
                 <div class="accordion-body" id="faq-ans-02">
                     <div class="acc-content-split">
                         <div class="acc-text">
-                            <p>Security deposits are held temporarily on your credit card and vary based on the vehicle category (₱5,000 for Sedans, ₱8,000 for SUVs, ₱12,000 for VIP Vans). They are automatically released within 3-5 business days upon a clean vehicle return inspection, assuming zero toll violations or damage.</p>
+                            <p>A flat refundable security deposit of ₱<?= number_format(SECURITY_DEPOSIT, 0) ?> is pre-authorized upon vehicle pickup across all vehicle categories. It is released upon a clean vehicle return check-in and final settlement confirming zero damage or unpaid charges.</p>
                         </div>
                     </div>
                 </div>
@@ -135,14 +135,14 @@ require_once __DIR__ . '/../includes/customer_header.php';
                 <div class="accordion-header" role="button" tabindex="0" aria-expanded="false" aria-controls="faq-ans-04">
                     <div class="acc-title">
                         <span class="q-num">04</span>
-                        <h3>What collision damage coverage and insurance options are included in standard bookings?</h3>
+                        <h3>How are vehicle return inspections and damage charges handled?</h3>
                     </div>
                     <button class="toggle-icon" type="button" tabindex="-1" aria-hidden="true" aria-label="Toggle answer"><i class="fa-solid fa-plus"></i></button>
                 </div>
                 <div class="accordion-body" id="faq-ans-04">
                     <div class="acc-content-split">
                         <div class="acc-text">
-                            <p>Every booking includes standard Compulsory Third-Party Liability (CTPL) and Collision Damage Waiver (CDW) with standard excess caps. You can upgrade to our Premium ₱0 Deductible Protection during checkout for complete indemnity.</p>
+                            <p>Every vehicle undergoes a documented odometer, fuel level, and visual condition check-in upon return. If no damage is found, your booking is settled immediately at the original 12% VAT-inclusive rate and your ₱<?= number_format(SECURITY_DEPOSIT, 0) ?> deposit is released. Any verified damage is itemized transparently in your Final Charges summary by our fleet admin.</p>
                         </div>
                     </div>
                 </div>
@@ -206,7 +206,7 @@ require_once __DIR__ . '/../includes/customer_header.php';
         <div class="action-card">
             <div class="ac-icon"><i class="fa-solid fa-headset"></i></div>
             <h3>Contact Direct Support</h3>
-            <p>Connect with our 24/7 reservation desk via live chat, call our hotline (02) 8888-DRIVE, or send an urgent ticket to support@drivesphere.ph.</p>
+            <p>Submit a support ticket with attachments online, call our hotline (02) 8888-DRIVE, or email support@drivesphere.ph for urgent assistance.</p>
             <a href="<?= BASE_URL ?>customer/contact.php" class="btn-card-action">Contact Support <i class="fa-regular fa-message"></i></a>
         </div>
         <div class="action-card">

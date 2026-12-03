@@ -385,11 +385,30 @@ document.addEventListener('DOMContentLoaded', () => {
     const regConfirmPw = document.getElementById('regConfirmPassword');
 
     if (registerForm && regPw && regConfirmPw) {
+        const getPwErrEl = () => {
+            let el = document.getElementById('regPwMismatchMsg');
+            if (!el) {
+                el = document.createElement('div');
+                el.id = 'regPwMismatchMsg';
+                el.style.cssText = 'color:#dc2626;font-size:12px;font-weight:600;margin-top:6px;';
+                const host = regConfirmPw.closest('.form-group') || regConfirmPw.parentElement;
+                if (host) host.appendChild(el);
+            }
+            return el;
+        };
+        const clearPwErr = () => {
+            const el = document.getElementById('regPwMismatchMsg');
+            if (el) el.textContent = '';
+            regConfirmPw.style.borderColor = '';
+        };
+        regPw.addEventListener('input', clearPwErr);
+        regConfirmPw.addEventListener('input', clearPwErr);
+
         registerForm.addEventListener('submit', (e) => {
             if (regPw.value !== regConfirmPw.value) {
-                e.preventDefault(); 
-                alert('Passwords do not match. Please check your spelling and try again.');
-                regConfirmPw.value = '';
+                e.preventDefault();
+                getPwErrEl().textContent = 'Passwords do not match. Please check your spelling and try again.';
+                regConfirmPw.style.borderColor = '#dc2626';
                 regConfirmPw.focus();
             }
         });

@@ -192,7 +192,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
             <i class="fa-solid fa-arrow-left"></i> <?= $backLabel ?>
         </a>
         <div class="v-top-actions">
-            <button type="button" class="btn-v-action" id="shareBtn" onclick="navigator.clipboard.writeText(window.location.href); alert('Link copied to clipboard!');">
+            <button type="button" class="btn-v-action" id="shareBtn" onclick="(function(btn){ var url = window.location.href; var done = function(){ var orig = btn.innerHTML; btn.innerHTML = '<i class=&quot;fa-solid fa-check&quot; style=&quot;color:#16a34a;&quot;></i> Link Copied!'; btn.disabled = true; setTimeout(function(){ btn.innerHTML = orig; btn.disabled = false; }, 2000); }; if (navigator.clipboard && navigator.clipboard.writeText) { navigator.clipboard.writeText(url).then(done).catch(done); } else { var ta = document.createElement('textarea'); ta.value = url; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); } catch(e){} document.body.removeChild(ta); done(); } })(this);">
                 <i class="fa-solid fa-share-nodes"></i> Share
             </button>
         </div>
@@ -542,7 +542,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <!-- Policy & Operating Hours Notice Banner (Dynamic from system_settings) -->
                     <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; line-height: 1.5; color: #1e40af;">
                         <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 2px;">
-                            <i class="fa-solid fa-clock"></i> Official Office Hours: <?= e($branchOpHours) ?> (PST)
+                            <i class="fa-solid fa-clock"></i> Official Office Hours: <?= e($branchOpHours) ?> (PHT)
                         </div>
                         <div>
                             <strong>Advance Booking Policy:</strong> Reservations must be made <?= e($advCfg['min']) ?> to <?= e($advCfg['max']) ?> hours before the scheduled pickup time. (Same-day pickup and return durations supported).

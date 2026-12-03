@@ -16,12 +16,12 @@ require_once __DIR__ . '/../includes/customer_header.php';
             
             <div class="ph-top-bar">
                 <div class="ph-title-area">
-                    <div class="badge badge-light-blue"><i class="fa-solid fa-shield-halved"></i> GOVERNANCE FRAMEWORK 2025</div>
+                    <div class="badge badge-light-blue"><i class="fa-solid fa-shield-halved"></i> GOVERNANCE FRAMEWORK <?= date('Y') ?></div>
                     <h1>Policies</h1>
                     <p>Official regulatory terms, customer guidelines, operational safety protocols, and governance standards governing DriveSphere vehicle rentals and fleet solutions in the Philippines.</p>
                     
                     <div class="ph-meta-tags">
-                        <span class="meta-tag"><i class="fa-regular fa-calendar"></i> Effective Date: January 1, 2025</span>
+                        <span class="meta-tag"><i class="fa-regular fa-calendar"></i> Effective Date: January 1, <?= date('Y') ?></span>
                         <span class="meta-tag"><i class="fa-solid fa-code-branch"></i> Version 2.4</span>
                         <span class="meta-tag"><i class="fa-solid fa-scale-balanced"></i> Applicable across Philippine Jurisdictions</span>
                     </div>
@@ -166,8 +166,8 @@ require_once __DIR__ . '/../includes/customer_header.php';
                             <p>For passenger and asset safety, speeds exceeding 120 km/h on expressways or travel outside approved island boundaries trigger real-time dispatch safety advisory alerts. Renter is notified via SMS/Mobile App to regulate velocity within lawful Philippine speed restrictions.</p>
                         </div>
                         <div class="p-item">
-                            <h4>4.2 Comprehensive Insurance &amp; CDW Guidelines</h4>
-                            <p>Mandatory basic collision damage coverage applies to all trips. Willful negligence, off-roading with non-4x4 vehicles, unauthorized sub-leasing, or driving under intoxication immediately voids insurance coverage, placing full mechanical liability upon the renter.</p>
+                            <h4>4.2 Vehicle Damage &amp; Return Assessment Guidelines</h4>
+                            <p>Every returned vehicle is inspected for odometer, fuel level, and exterior/interior condition. Renters are liable for verified repair charges resulting from collision damage, willful negligence, unauthorized off-roading, or sub-leasing, which are itemized transparently during Admin final settlement before releasing the refundable ₱<?= number_format(SECURITY_DEPOSIT, 0) ?> security deposit.</p>
                         </div>
                         <div class="p-item border-none">
                             <h4>4.3 Severe Weather &amp; Typhoons Protocol</h4>

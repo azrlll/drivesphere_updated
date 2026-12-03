@@ -8,7 +8,7 @@ if (!headers_sent()) {
     header('Pragma: no-cache');
 }
 $pdo = getDBConnection();
-$unread = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE audience='admin' AND is_read=0")->fetchColumn();
+$unread = (int)$pdo->query("SELECT COUNT(*) FROM notifications WHERE audience='admin' AND is_read=0 AND (type IS NULL OR type != 'inquiry') AND LOWER(title) NOT LIKE '%inquiry%'")->fetchColumn();
 $merchant = $pdo->query("SELECT * FROM merchant_profile WHERE id=1")->fetch() ?: ['merchant_name' => 'DriveSphere Mobility'];
 $nav = $nav ?? '';
 $A = BASE_URL . 'admin/';

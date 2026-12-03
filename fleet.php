@@ -1,5 +1,34 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
+$pdo = getDBConnection();
+$fleetTotal = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE is_posted = 1")->fetchColumn();
+$fleetBranches = (int)$pdo->query("SELECT COUNT(*) FROM branches WHERE is_active = 1")->fetchColumn();
+$avgYear = (int)round((float)$pdo->query("SELECT COALESCE(AVG(year), 2024) FROM vehicles WHERE is_posted = 1")->fetchColumn());
+$ohFleet = get_office_hours_config($pdo);
+
+// Live starting daily rates and active exemplars per category from DB
+$catStats = [];
+$stCat = $pdo->query("
+    SELECT LOWER(COALESCE(c.slug, v.category)) AS slug,
+           MIN(v.daily_rate) AS min_rate,
+           COUNT(*) AS unit_count,
+           GROUP_CONCAT(DISTINCT CONCAT(COALESCE(NULLIF(v.brand,''), v.make), ' ', v.model) ORDER BY v.daily_rate DESC SEPARATOR ' • ') AS models
+    FROM vehicles v
+    LEFT JOIN categories c ON v.category_id = c.id
+    WHERE v.is_posted = 1
+    GROUP BY LOWER(COALESCE(c.slug, v.category))
+");
+foreach ($stCat->fetchAll(PDO::FETCH_ASSOC) as $row) {
+    $modelArr = array_slice(array_filter(explode(' • ', (string)$row['models'])), 0, 3);
+    $catStats[$row['slug']] = [
+        'min_rate' => (float)$row['min_rate'],
+        'count'    => (int)$row['unit_count'],
+        'models'   => implode(' • ', $modelArr),
+    ];
+}
+$suvMin   = $catStats['suv']['min_rate'] ?? 0;
+$sedanMin = $catStats['sedan']['min_rate'] ?? 0;
+$vanMin   = $catStats['van']['min_rate'] ?? 0;
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -24,7 +53,7 @@ require_once __DIR__ . '/includes/functions.php';
             <div class="container">
                 <div class="fleet-hero-content">
                     <div class="badge-pill-cert">
-                        <span class="pulse-dot"></span>PHILIPPINE FLEET CERTIFICATION 2025
+                        <span class="pulse-dot"></span>PHILIPPINE FLEET CERTIFICATION <?= date('Y') ?>
                     </div>
                     <h1>Engineered for Safety, Maintained<br>for Perfection</h1>
                     <p>Explore the DriveSphere fleet standards — from agile city commuters to rugged 4&times;4 expedition SUVs and VIP executive transport across Luzon, Visayas, and Mindanao.</p>
@@ -35,39 +64,39 @@ require_once __DIR__ . '/includes/functions.php';
                     </div>
                 </div>
 
-                <!-- Hero Stats Grid (4 cards matching SCREEN P03) -->
+                <!-- Hero Stats Grid (Live Fleet Metrics from DB) -->
                 <div class="hero-stats-grid">
                     <div class="stat-card">
                         <div class="stat-header">
-                            <h3>150+</h3>
+                            <h3><?= number_format($fleetTotal) ?></h3>
                             <i class="fa-solid fa-certificate"></i>
                         </div>
-                        <strong>Certified Vehicles</strong>
-                        <p>Multi-tier active registry</p>
+                        <strong>Active Fleet Units</strong>
+                        <p>Live posted vehicle registry</p>
                     </div>
                     <div class="stat-card">
                         <div class="stat-header">
-                            <h3>100%</h3>
-                            <i class="fa-solid fa-clipboard-check"></i>
+                            <h3><?= $fleetBranches ?> Hubs</h3>
+                            <i class="fa-solid fa-location-dot"></i>
                         </div>
-                        <strong>40-Point Pre-Trip</strong>
-                        <p>Computerized multi-sensor audit</p>
+                        <strong>Regional Branches</strong>
+                        <p>Nationwide self-drive pickup hubs</p>
                     </div>
                     <div class="stat-card">
                         <div class="stat-header">
-                            <h3>&lt; 2 Yrs</h3>
+                            <h3><?= $avgYear ?></h3>
                             <i class="fa-solid fa-clock-rotate-left"></i>
                         </div>
-                        <strong>Avg Fleet Age</strong>
-                        <p>Current generational models</p>
+                        <strong>Avg Model Year</strong>
+                        <p>Modern maintained vehicles</p>
                     </div>
                     <div class="stat-card">
                         <div class="stat-header">
-                            <h3>24 / 7</h3>
-                            <i class="fa-solid fa-headset"></i>
+                            <h3>12% VAT</h3>
+                            <i class="fa-solid fa-receipt"></i>
                         </div>
-                        <strong>Dedicated Support</strong>
-                        <p>Nationwide dispatch coverage</p>
+                        <strong>All-In Pricing</strong>
+                        <p>Office hours: <?= e($ohFleet['label']) ?> PHT</p>
                     </div>
                 </div>
             </div>
@@ -91,10 +120,10 @@ require_once __DIR__ . '/includes/functions.php';
                         <span class="t-badge-link"><span class="t-dot"></span> OBD-II Verified Live</span>
                     </div>
                     <div class="t-feature-card">
-                        <div class="t-icon"><i class="fa-solid fa-shield-halved"></i></div>
-                        <h4>Comprehensive Coverage</h4>
-                        <p>Complete collision damage waiver (CDW), third-party liability (CTPL), and personal accident indemnity embedded automatically.</p>
-                        <span class="t-badge-link"><span class="t-dot"></span> ₱0 Deductible Options</span>
+                        <div class="t-icon"><i class="fa-solid fa-clipboard-check"></i></div>
+                        <h4>Transparent Return Audit</h4>
+                        <p>Documented odometer, fuel level, and visual condition check-in at return with itemized final settlement and refundable ₱<?= number_format(SECURITY_DEPOSIT, 0) ?> deposit.</p>
+                        <span class="t-badge-link"><span class="t-dot"></span> Verified Check-In Log</span>
                     </div>
                     <div class="t-feature-card">
                         <div class="t-icon"><i class="fa-solid fa-spray-can-sparkles"></i></div>
@@ -157,12 +186,12 @@ require_once __DIR__ . '/includes/functions.php';
 
                             <div class="active-models-box">
                                 <div class="model-info">
-                                    <span class="active-label">ACTIVE EXEMPLARS:</span>
-                                    <strong>Toyota Fortuner LTD 4x4 • Ford Everest Titanium+ • Montero Sport</strong>
+                                    <span class="active-label">ACTIVE EXEMPLARS (<?= (int)($catStats['suv']['count'] ?? 0) ?> UNITS):</span>
+                                    <strong><?= e($catStats['suv']['models'] ?: 'Executive & Premium SUVs') ?></strong>
                                 </div>
                                 <div class="model-price">
                                     <span>Starting from</span>
-                                    <strong>₱3,800 <span>/ day</span></strong>
+                                    <strong>₱<?= number_format($suvMin, 0) ?> <span>/ day</span></strong>
                                 </div>
                             </div>
                             <a href="<?= BASE_URL ?>rental.php?category=suv" class="btn btn-primary">View Available SUVs in Rental <i class="fa-solid fa-arrow-right"></i></a>
@@ -190,12 +219,12 @@ require_once __DIR__ . '/includes/functions.php';
 
                             <div class="active-models-box">
                                 <div class="model-info">
-                                    <span class="active-label">ACTIVE EXEMPLARS:</span>
-                                    <strong>Honda Civic RS Turbo • Mazda 3 Fastback • Toyota Altis Hybrid</strong>
+                                    <span class="active-label">ACTIVE EXEMPLARS (<?= (int)($catStats['sedan']['count'] ?? 0) ?> UNITS):</span>
+                                    <strong><?= e($catStats['sedan']['models'] ?: 'Modern City & Business Sedans') ?></strong>
                                 </div>
                                 <div class="model-price">
                                     <span>Starting from</span>
-                                    <strong>₱2,400 <span>/ day</span></strong>
+                                    <strong>₱<?= number_format($sedanMin, 0) ?> <span>/ day</span></strong>
                                 </div>
                             </div>
                             <a href="<?= BASE_URL ?>rental.php?category=sedan" class="btn btn-dark">View Sedans in Rental <i class="fa-solid fa-arrow-right"></i></a>
@@ -226,7 +255,7 @@ require_once __DIR__ . '/includes/functions.php';
                                     <div class="v-feat-icon"><i class="fa-solid fa-plane-departure"></i></div>
                                     <div class="v-feat-text">
                                         <strong>NAIA &amp; Clark Airport Seamless Handover</strong>
-                                        <p>Dedicated curbside pickup clearance and chauffeur coordination.</p>
+                                        <p>Dedicated curbside pickup clearance and streamlined self-drive key handover.</p>
                                     </div>
                                 </div>
                                 <div class="v-feat-item">
@@ -240,12 +269,12 @@ require_once __DIR__ . '/includes/functions.php';
 
                             <div class="active-models-box">
                                 <div class="model-info">
-                                    <span class="active-label">ACTIVE EXEMPLARS:</span>
-                                    <strong>Toyota HiAce Super Grandia Elite • Commuter Deluxe • Hyundai Staria VIP</strong>
+                                    <span class="active-label">ACTIVE EXEMPLARS (<?= (int)($catStats['van']['count'] ?? 0) ?> UNITS):</span>
+                                    <strong><?= e($catStats['van']['models'] ?: 'Commercial & Group VIP Shuttles') ?></strong>
                                 </div>
                                 <div class="model-price">
                                     <span>Starting from</span>
-                                    <strong>₱4,500 <span>/ day</span></strong>
+                                    <strong>₱<?= number_format($vanMin, 0) ?> <span>/ day</span></strong>
                                 </div>
                             </div>
                             <a href="<?= BASE_URL ?>rental.php?category=van" class="btn btn-primary">View Vans in Rental <i class="fa-solid fa-arrow-right"></i></a>

@@ -1,19 +1,24 @@
 <?php 
 require_once __DIR__ . '/includes/functions.php'; 
+$pdo = getDBConnection();
+$ohContact = get_office_hours_config($pdo);
+$merchantContact = $pdo->query("SELECT * FROM merchant_profile WHERE id = 1")->fetch(PDO::FETCH_ASSOC) ?: [];
+$contactPhone = !empty($merchantContact['phone']) ? $merchantContact['phone'] : '+63 917 888 3748';
+$contactEmail = !empty($merchantContact['email']) ? $merchantContact['email'] : 'support@drivesphere.ph';
+$contactAddr  = !empty($merchantContact['address']) ? $merchantContact['address'] : '32nd Street cor. 5th Avenue, Bonifacio Global City (BGC), Taguig City, Metro Manila';
+
 $presetName = '';
 $presetEmail = '';
 $presetPhone = '';
-if (is_logged_in()) {
-    $uid = $_SESSION['user_id'] ?? 0;
-    if ($uid > 0) {
-        $uStmt = getDBConnection()->prepare("SELECT * FROM users WHERE id = ?");
-        $uStmt->execute([$uid]);
-        $uData = $uStmt->fetch();
-        if ($uData) {
-            $presetName = trim(($uData['first_name'] ?? '') . ' ' . ($uData['last_name'] ?? ''));
-            $presetEmail = $uData['email'] ?? '';
-            $presetPhone = $uData['phone'] ?? '';
-        }
+$uid = customer_user_id() ?: ($_SESSION['user_id'] ?? 0);
+if ($uid > 0) {
+    $uStmt = $pdo->prepare("SELECT * FROM users WHERE id = ?");
+    $uStmt->execute([$uid]);
+    $uData = $uStmt->fetch();
+    if ($uData) {
+        $presetName = trim(($uData['first_name'] ?? '') . ' ' . ($uData['last_name'] ?? ''));
+        $presetEmail = $uData['email'] ?? '';
+        $presetPhone = $uData['phone'] ?? '';
     }
 }
 ?>
@@ -147,11 +152,11 @@ if (is_logged_in()) {
                         <div class="dc-subgrid">
                             <div class="dc-subitem border-right">
                                 <span>Mobile Support Line</span>
-                                <strong>+63 917 888 3748</strong>
+                                <strong><?= e($contactPhone) ?></strong>
                             </div>
                             <div class="dc-subitem">
                                 <span>Dispatch Operations</span>
-                                <strong>support@drivesphere.ph</strong>
+                                <strong><?= e($contactEmail) ?></strong>
                             </div>
                         </div>
                     </div>
@@ -166,8 +171,8 @@ if (is_logged_in()) {
                                     <h4>Flagship Operations Hub</h4>
                                     <span class="hub-tag">HQ</span>
                                 </div>
-                                <p>32nd Street cor. 5th Avenue, Bonifacio Global City (BGC), Taguig City, Metro Manila</p>
-                                <span class="hub-link"><i class="fa-regular fa-clock"></i> Open 24/7 for Fleet Inspection &amp; Key Turnover</span>
+                                <p><?= e($contactAddr) ?></p>
+                                <span class="hub-link"><i class="fa-regular fa-clock"></i> Open Daily <?= e($ohContact['label']) ?> PHT for Fleet Inspection &amp; Key Turnover</span>
                             </div>
 
                             <div class="hub-item">
@@ -175,8 +180,8 @@ if (is_logged_in()) {
                                     <h4>NAIA International Airport Bays</h4>
                                     <span class="hub-tag">T1 / T2 / T3</span>
                                 </div>
-                                <p>Terminal 3 Arrival Flight Gate Bays &amp; VIP Chauffeur Counter, Pasay City</p>
-                                <span class="hub-link"><i class="fa-solid fa-plane-arrival"></i> Express Handover &amp; Luggage Loading</span>
+                                <p>Terminal 3 Arrival Flight Gate Bays &amp; Self-Drive Handover Counter, Pasay City</p>
+                                <span class="hub-link"><i class="fa-solid fa-plane-arrival"></i> Express Handover &amp; Key Turnover (<?= e($ohContact['label']) ?> PHT)</span>
                             </div>
 
                             <div class="hub-item">

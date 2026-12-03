@@ -121,7 +121,7 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                         <span class="rcpt-fleet-plate">Plate: <?= e($b['plate_number']) ?></span>
                     </div>
                     <h2 class="rcpt-fleet-model"><?= e(($b['brand'] ?: $b['make']) . ' ' . $b['model']) ?></h2>
-                    <p class="rcpt-fleet-desc">Includes Comprehensive Insurance, Verified Maintenance Check, and 24/7 Customer Support.</p>
+                    <p class="rcpt-fleet-desc">Includes Verified Pre-Trip Maintenance Check, 12% VAT-Inclusive Rate, and Dedicated Customer Support.</p>
                     <div class="rcpt-pills-wrap">
                         <span class="rcpt-pill-item"><i class="fa-solid fa-users"></i> <?= (int)($b['seating_capacity'] ?: $b['seats']) ?> Seats</span>
                         <span class="rcpt-pill-item"><i class="fa-solid fa-door-closed"></i> <?= (int)($b['passenger_doors'] ?? ($b['category'] === 'Sedan' ? 4 : 5)) ?> Doors</span>
@@ -140,7 +140,7 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                         <i class="fa-solid fa-plane-departure"></i>
                     </div>
                     <div class="rcpt-itinerary-date"><?= date('M d, Y', $pickupTime) ?></div>
-                    <div class="rcpt-itinerary-time"><?= date('h:i A', $pickupTime) ?> PST</div>
+                    <div class="rcpt-itinerary-time"><?= date('h:i A', $pickupTime) ?> PHT</div>
                     <div class="rcpt-itinerary-hub"><?= e($b['pickup_location']) ?></div>
                     <div class="rcpt-itinerary-addr"><?= e($pickupBranchAddr) ?></div>
                 </div>
@@ -151,7 +151,7 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                         <i class="fa-solid fa-plane-arrival"></i>
                     </div>
                     <div class="rcpt-itinerary-date"><?= date('M d, Y', $returnTime) ?></div>
-                    <div class="rcpt-itinerary-time"><?= date('h:i A', $returnTime) ?> PST (Duration: <?= $days ?> Day<?= $days === 1 ? '' : 's' ?>)</div>
+                    <div class="rcpt-itinerary-time"><?= date('h:i A', $returnTime) ?> PHT (Duration: <?= $days ?> Day<?= $days === 1 ? '' : 's' ?>)</div>
                     <div class="rcpt-itinerary-hub"><?= e($b['return_location']) ?></div>
                     <div class="rcpt-itinerary-addr">Same Hub Return &bull; Operating Hours: <?= e($rcptHoursLabel) ?></div>
                 </div>
@@ -388,7 +388,7 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <div style="display: flex; align-items: center; gap: 8px;">
                     <i class="fa-solid fa-clock" style="color: #16a34a; font-size: 14px;"></i>
                     <span style="font-size: 12.5px; color: #166534; font-weight: 600;">
-                        Official Hub Operating Hours: <strong><?= e($rcptHoursLabel) ?>, Philippine Standard Time (PST)</strong>
+                        Official Hub Operating Hours: <strong><?= e($rcptHoursLabel) ?>, Philippine Time (PHT)</strong>
                     </span>
                 </div>
                 <span style="font-size: 11px; color: #15803d; background: #dcfce7; padding: 3px 8px; border-radius: 6px; font-weight: 700;">Daily Service</span>

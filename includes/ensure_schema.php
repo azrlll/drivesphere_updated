@@ -71,8 +71,8 @@ function ensure_app_schema(PDO $pdo): void {
 
         // Seed default system settings if missing (24-48 hour advance policy)
         $defaults = [
-            ['office_hours_start', '08:00', 'Daily office opening time (8:00 AM PST)'],
-            ['office_hours_end', '20:00', 'Daily office closing time (8:00 PM PST)'],
+            ['office_hours_start', '08:00', 'Daily office opening time (8:00 AM PHT)'],
+            ['office_hours_end', '20:00', 'Daily office closing time (8:00 PM PHT)'],
             ['advance_min_hours', '24', 'Minimum advance booking requirement (24 hours before pickup)'],
             ['advance_max_hours', '48', 'Maximum advance booking window (48 hours before pickup)'],
             ['lead_time_min_hours', '1', 'Minimum lead time restriction (1 hour before pickup)'],

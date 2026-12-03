@@ -215,7 +215,7 @@ unset($catData);
         </p>
         <div class="assurance-perks">
             <span class="perk-item">
-                <i class="fa-solid fa-shield-halved"></i> Comprehensive Insurance
+                <i class="fa-solid fa-receipt"></i> 12% VAT-Inclusive Rates
             </span>
             <span class="perk-item">
                 <i class="fa-solid fa-infinity"></i> Unlimited Mileage Options

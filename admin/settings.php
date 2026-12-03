@@ -98,21 +98,21 @@ $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
   <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
     <div>
       <h3 style="margin:0 0 4px;">Fleet Operations &amp; Reservation Policy</h3>
-      <p style="margin:0; font-size:12px; color:#64748b;">Configure official branch office hours and defense panel booking constraints.</p>
+      <p style="margin:0; font-size:12px; color:#64748b;">Configure official branch office hours and advance booking policy.</p>
     </div>
-    <span class="badge b-blue">DEFENSE PANEL POLICY</span>
+    <span class="badge b-blue">OPERATIONS POLICY</span>
   </div>
 
   <div class="row2">
     <div class="field">
-      <label>Office Opening Time (PST)</label>
+      <label>Office Opening Time (PHT)</label>
       <input type="time" name="office_hours_start" value="<?= e($currOhStart) ?>" required>
-      <small style="font-size:11px; color:#64748b;">Standard: 08:00 AM PST</small>
+      <small style="font-size:11px; color:#64748b;">Standard: 08:00 AM PHT</small>
     </div>
     <div class="field">
-      <label>Office Closing Time (PST)</label>
+      <label>Office Closing Time (PHT)</label>
       <input type="time" name="office_hours_end" value="<?= e($currOhEnd) ?>" required>
-      <small style="font-size:11px; color:#64748b;">Standard: 08:00 PM PST</small>
+      <small style="font-size:11px; color:#64748b;">Standard: 08:00 PM PHT</small>
     </div>
   </div>
 

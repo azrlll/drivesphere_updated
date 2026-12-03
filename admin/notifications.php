@@ -107,7 +107,7 @@ function resolve_notif_url($n, $meta) {
         'Damage Audit'  => 'admin/rentals.php?tab=returned',
         'Booking'       => 'admin/requests.php',
         'Compliance'    => 'admin/customers.php',
-        'Customer Care' => 'admin/notifications.php#inquiriesTable',
+        'Customer Care' => 'admin/notifications.php#inquiriesSection',
         default         => 'admin/rentals.php',
     };
 }
@@ -531,17 +531,31 @@ document.addEventListener('DOMContentLoaded', function() {
       }).then(res => {
         btn.disabled = false;
         if (!res || !res.ok) {
-          alert((res && res.error) ? res.error : 'Failed to update notification status. Please try again.');
+          showNotifToast((res && res.error) ? res.error : 'Failed to update notification status. Please try again.');
           return;
         }
         // Automatically reload so Needs Attention, Activity Feed, and counters stay 100% synced
         window.location.reload();
       }).catch(() => {
         btn.disabled = false;
-        alert('Network error: could not update notification status.');
+        showNotifToast('Network error: could not update notification status.');
       });
     });
   });
+
+  function showNotifToast(msg) {
+    let t = document.getElementById('admNotifToast');
+    if (!t) {
+      t = document.createElement('div');
+      t.id = 'admNotifToast';
+      t.style.cssText = 'position:fixed;bottom:24px;right:24px;z-index:9999;background:#0f172a;color:#fff;padding:12px 18px;border-radius:10px;font-size:13px;font-weight:600;box-shadow:0 12px 28px rgba(15,23,42,0.28);max-width:360px;';
+      document.body.appendChild(t);
+    }
+    t.textContent = msg;
+    t.style.display = 'block';
+    clearTimeout(t._timer);
+    t._timer = setTimeout(() => { t.style.display = 'none'; }, 3500);
+  }
 
   // 6. Notification Details Modal (replaces vanish behavior; shows details and working Open link)
   const detailsModal = document.getElementById('notifDetailsModal');

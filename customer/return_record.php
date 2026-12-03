@@ -137,7 +137,7 @@ $isConfirmedByCustomer = !empty($b['customer_return_confirmed_at']);
                     <span class="ret-metric-lbl">RETURN DATE</span>
                     <div>
                         <div class="ret-metric-val"><?= date('M d, Y', strtotime($returnedAt)) ?></div>
-                        <div class="ret-metric-sub"><?= date('h:i A', strtotime($returnedAt)) ?> (PST)</div>
+                        <div class="ret-metric-sub"><?= date('h:i A', strtotime($returnedAt)) ?> (PHT)</div>
                     </div>
                     <div class="ret-metric-footer blue"><i class="fa-solid fa-rotate-left"></i> Turn-In Logged</div>
                 </div>
@@ -146,7 +146,7 @@ $isConfirmedByCustomer = !empty($b['customer_return_confirmed_at']);
                     <span class="ret-metric-lbl">PICKUP DATE</span>
                     <div>
                         <div class="ret-metric-val"><?= date('M d, Y', strtotime($pickupAt)) ?></div>
-                        <div class="ret-metric-sub"><?= date('h:i A', strtotime($pickupAt)) ?> (PST)</div>
+                        <div class="ret-metric-sub"><?= date('h:i A', strtotime($pickupAt)) ?> (PHT)</div>
                     </div>
                     <div class="ret-metric-footer gray"><i class="fa-regular fa-clock"></i> Duration: <?= $days ?> Day<?= $days === 1 ? '' : 's' ?></div>
                 </div>

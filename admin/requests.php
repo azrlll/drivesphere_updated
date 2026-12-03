@@ -202,7 +202,7 @@ $advCfgReq = get_advance_policy_config($pdo);
 
 <div class="grid3">
   <div class="card"><b>Mandatory LTFRB compliance</b><p class="sub">Verify each driver's license before approving.</p></div>
-  <div class="card"><b>Operating Hours Validation</b><p class="sub">Bookings verified within <?= e($ohCfgReq['label']) ?> PST office hours (<?= e($advCfgReq['min']) ?>–<?= e($advCfgReq['max']) ?>h advance).</p></div>
+  <div class="card"><b>Operating Hours Validation</b><p class="sub">Bookings verified within <?= e($ohCfgReq['label']) ?> PHT office hours (<?= e($advCfgReq['min']) ?>–<?= e($advCfgReq['max']) ?>h advance).</p></div>
   <div class="card"><b>Automated notifications</b><p class="sub">Customers are notified and digital payments auto-verify when you approve.</p></div>
 </div>
 

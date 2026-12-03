@@ -1,5 +1,10 @@
 <?php
 require_once __DIR__ . '/includes/functions.php';
+$pdo = getDBConnection();
+$aboutFleetCount  = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE is_posted = 1")->fetchColumn();
+$aboutBranchCount = (int)$pdo->query("SELECT COUNT(*) FROM branches WHERE is_active = 1")->fetchColumn();
+$aboutTripCount   = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status IN ('reserved','en_route','returned','completed')")->fetchColumn();
+$aboutAvgRating   = round((float)$pdo->query("SELECT COALESCE(AVG(rating), 5.0) FROM reviews")->fetchColumn(), 1);
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -32,24 +37,24 @@ require_once __DIR__ . '/includes/functions.php';
 
                 <div class="about-stats-grid">
                     <div class="a-stat-card">
-                        <span class="a-stat-label"><i class="fa-solid fa-shield-halved"></i> TRACK RECORD</span>
-                        <h3>5+ Years</h3>
+                        <span class="a-stat-label"><i class="fa-solid fa-location-dot"></i> REGIONAL HUBS</span>
+                        <h3><?= $aboutBranchCount ?> Hubs</h3>
                         <p>Serving Metro Manila &amp; Key Provinces</p>
                     </div>
                     <div class="a-stat-card">
-                        <span class="a-stat-label"><i class="fa-regular fa-clock"></i> RELIABILITY</span>
-                        <h3>99.4%</h3>
-                        <p>On-Time Handover &amp; Dispatch Rate</p>
+                        <span class="a-stat-label"><i class="fa-solid fa-star"></i> CUSTOMER RATING</span>
+                        <h3><?= number_format($aboutAvgRating, 1) ?> / 5</h3>
+                        <p>Verified Self-Drive Renter Reviews</p>
                     </div>
                     <div class="a-stat-card">
                         <span class="a-stat-label"><i class="fa-solid fa-car"></i> ACTIVE FLEET</span>
-                        <h3>150+</h3>
+                        <h3><?= number_format($aboutFleetCount) ?> Units</h3>
                         <p>Certified OEM-Maintained Vehicles</p>
                     </div>
                     <div class="a-stat-card">
-                        <span class="a-stat-label"><i class="fa-solid fa-route"></i> EXECUTION</span>
-                        <h3>12,000+</h3>
-                        <p>Journeys Completed Flawlessly</p>
+                        <span class="a-stat-label"><i class="fa-solid fa-route"></i> BOOKINGS</span>
+                        <h3><?= number_format($aboutTripCount) ?></h3>
+                        <p>Confirmed &amp; Completed Rentals</p>
                     </div>
                 </div>
             </div>
@@ -64,7 +69,7 @@ require_once __DIR__ . '/includes/functions.php';
                         <h2>A Modern Mobility Platform Built on Integrity <span class="text-underlined">and Precision Engineering</span></h2>
                     </div>
                     <div class="mission-right">
-                        <p>DriveSphere bridges the gap between traditional car rentals and modern digital fleet intelligence. Whether providing executive chauffeur services for MNC board meetings in Bonifacio Global City or self-drive utility 4&times;4s for provincial expeditions across Luzon and the Visayas, we hold every vehicle to rigorous OEM-grade standards.</p>
+                        <p>DriveSphere bridges the gap between traditional car rentals and modern digital fleet intelligence. Whether providing executive self-drive sedans for business meetings in Bonifacio Global City or utility 4&times;4 SUVs for provincial expeditions across Luzon and the Visayas, we hold every vehicle to rigorous OEM-grade standards.</p>
                         <div class="core-values-grid">
                             <div class="value-box">
                                 <div class="val-icon"><i class="fa-solid fa-compass-drafting"></i></div>
