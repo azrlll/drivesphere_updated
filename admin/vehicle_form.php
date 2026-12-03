@@ -123,8 +123,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($uploadError !== '') {
         flash_set('error', $uploadError);
-    } elseif ($brand === '' || $model === '' || $plate === '' || $dailyRate <= 0 || $seats < 1 || $imagePath === '') {
-        flash_set('error', 'Please fill in brand, model, plate, daily rate above 0, seating capacity, and upload a vehicle photo.');
+    } elseif ($brand === '' || $model === '' || $plate === '' || $dailyRate < 500 || $seats < 1 || $imagePath === '') {
+        flash_set('error', 'Please fill in brand, model, plate, a daily rate of at least ₱500, seating capacity, and upload a vehicle photo.');
     } else {
         $dup = $pdo->prepare("SELECT id FROM vehicles WHERE plate_number=? AND id<>?");
         $dup->execute([$plate, $id]);
@@ -192,7 +192,7 @@ $allBranches = $pdo->query("SELECT id, name, city FROM branches ORDER BY id ASC"
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="field"><label>Daily Rate (₱ PHP)</label><input type="number" step="0.01" min="1" name="daily_rate" required value="<?= e($v['daily_rate']) ?>"></div>
+    <div class="field"><label>Daily Rate (₱ PHP)</label><input type="number" step="0.01" min="500" name="daily_rate" required value="<?= e($v['daily_rate']) ?>" placeholder="e.g. 1800"></div>
     <div class="field"><label>Weekly Rate (₱ PHP, Optional)</label><input type="number" step="0.01" min="0" name="weekly_rate" value="<?= e($v['weekly_rate']) ?>"></div>
     <div class="field"><label>Transmission</label><input name="transmission" required value="<?= e($v['transmission']) ?>" placeholder="Automatic or Manual"></div>
     <div class="field"><label>Fuel Type</label><input name="fuel_type" required value="<?= e($v['fuel_type']) ?>" placeholder="Gasoline, Diesel, or Hybrid"></div>

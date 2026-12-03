@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 3;
+    $schemaVersion = 4;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -144,6 +144,85 @@ function ensure_app_schema(PDO $pdo): void {
             $idxRows = $pdo->query("SHOW INDEX FROM `reviews` WHERE Key_name = 'uq_review'")->fetchAll(PDO::FETCH_ASSOC);
             if (!empty($idxRows)) {
                 $pdo->exec("ALTER TABLE `reviews` DROP INDEX `uq_review`");
+            }
+        }
+
+        // 8. Auto-repair broken vehicle records (mismatched category_id, broken image_path, unrealistic <₱500 test rates)
+        if ($hasTable('vehicles') && $hasTable('categories')) {
+            $catMap = [];
+            foreach ($pdo->query("SELECT id, LOWER(slug) AS slug FROM `categories`")->fetchAll(PDO::FETCH_ASSOC) as $cr) {
+                $catMap[$cr['slug']] = (int)$cr['id'];
+            }
+            $defaultRates = [
+                'sedan'     => 1800,
+                'hatchback' => 1500,
+                'suv'       => 3800,
+                'mpv'       => 2500,
+                'van'       => 4500,
+                'pickup'    => 3500,
+            ];
+            $projRoot = dirname(__DIR__);
+            $vRows = $pdo->query("SELECT id, brand, make, model, category_id, category, daily_rate, image_path, image_url FROM `vehicles`")->fetchAll(PDO::FETCH_ASSOC);
+            $updVeh = $pdo->prepare("UPDATE `vehicles` SET category_id = ?, daily_rate = ?, image_path = ?, image_url = ? WHERE id = ?");
+
+            foreach ($vRows as $vr) {
+                $vId = (int)$vr['id'];
+                $catSlug = strtolower(trim((string)($vr['category'] ?? '')));
+                $newCatId = (int)$vr['category_id'];
+                if ($catSlug !== '' && isset($catMap[$catSlug]) && $catMap[$catSlug] !== $newCatId) {
+                    $newCatId = $catMap[$catSlug];
+                }
+
+                $newRate = (float)$vr['daily_rate'];
+                if ($newRate < 500) {
+                    $newRate = (float)($defaultRates[$catSlug] ?? 1800);
+                }
+
+                $currImg = trim((string)($vr['image_path'] ?: $vr['image_url'] ?? ''));
+                $newImg = $currImg;
+                $isExternal = ($currImg !== '' && (str_starts_with($currImg, 'http://') || str_starts_with($currImg, 'https://')));
+                $localClean = ltrim(str_replace('\\', '/', $currImg), '/');
+
+                if (!$isExternal && ($localClean === '' || !is_file($projRoot . '/' . $localClean))) {
+                    $matched = null;
+                    if ($localClean !== '') {
+                        $bn = basename($localClean);
+                        foreach (['assets/images/vehicles/', 'images/vehicles/', 'images/'] as $d) {
+                            if (is_file($projRoot . '/' . $d . $bn)) {
+                                $matched = $d . $bn;
+                                break;
+                            }
+                        }
+                    }
+                    if ($matched === null) {
+                        $label = trim((($vr['brand'] ?: $vr['make']) ?? '') . ' ' . ($vr['model'] ?? ''));
+                        $words = preg_split('/[^a-z0-9]+/i', strtolower($label), -1, PREG_SPLIT_NO_EMPTY);
+                        $slugs = [];
+                        if (count($words) >= 2) {
+                            $slugs[] = implode('-', $words);
+                            $slugs[] = $words[0] . '-' . $words[1];
+                            if (count($words) >= 3) {
+                                $slugs[] = $words[0] . '-' . $words[1] . '-' . $words[2];
+                            }
+                        }
+                        foreach (array_unique($slugs) as $sl) {
+                            foreach (['jpg', 'png', 'webp', 'jpeg'] as $ext) {
+                                $cand = 'assets/images/vehicles/' . $sl . '.' . $ext;
+                                if (is_file($projRoot . '/' . $cand)) {
+                                    $matched = $cand;
+                                    break 2;
+                                }
+                            }
+                        }
+                    }
+                    if ($matched !== null) {
+                        $newImg = $matched;
+                    }
+                }
+
+                if ($newCatId !== (int)$vr['category_id'] || abs($newRate - (float)$vr['daily_rate']) > 0.001 || $newImg !== $currImg) {
+                    $updVeh->execute([$newCatId, $newRate, $newImg, $newImg, $vId]);
+                }
             }
         }
 

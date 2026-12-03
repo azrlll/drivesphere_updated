@@ -481,14 +481,58 @@ function calc_price($dailyRate, $days) {
 }
 
 /* ---------- vehicle image resolver ---------- */
-function vehicle_image_url($pathOrUrl) {
-    if (empty($pathOrUrl)) {
-        return BASE_URL . 'images/DriveSphere_logo.jpg';
+function resolve_vehicle_local_image($pathOrUrl, $brandModel = '') {
+    $root = dirname(__DIR__);
+    $clean = ltrim(str_replace('\\', '/', trim((string)$pathOrUrl)), '/');
+
+    if ($clean !== '' && is_file($root . '/' . $clean)) {
+        return $clean;
     }
-    if (str_starts_with($pathOrUrl, 'http://') || str_starts_with($pathOrUrl, 'https://')) {
-        return $pathOrUrl;
+
+    if ($clean !== '') {
+        $base = basename($clean);
+        foreach (['assets/images/vehicles/', 'images/vehicles/', 'images/'] as $dir) {
+            if (is_file($root . '/' . $dir . $base)) {
+                return $dir . $base;
+            }
+        }
     }
-    return BASE_URL . ltrim($pathOrUrl, '/');
+
+    if ($brandModel !== '') {
+        $words = preg_split('/[^a-z0-9]+/i', strtolower(trim($brandModel)), -1, PREG_SPLIT_NO_EMPTY);
+        $slugs = [];
+        if (count($words) >= 2) {
+            $slugs[] = implode('-', $words);
+            $slugs[] = $words[0] . '-' . $words[1];
+            if (count($words) >= 3) {
+                $slugs[] = $words[0] . '-' . $words[1] . '-' . $words[2];
+            }
+        } elseif (count($words) === 1) {
+            $slugs[] = $words[0];
+        }
+        foreach (array_unique($slugs) as $slug) {
+            foreach (['jpg', 'png', 'webp', 'jpeg'] as $ext) {
+                $cand = 'assets/images/vehicles/' . $slug . '.' . $ext;
+                if (is_file($root . '/' . $cand)) {
+                    return $cand;
+                }
+            }
+        }
+    }
+
+    return null;
+}
+
+function vehicle_image_url($pathOrUrl, $brandModel = '') {
+    $raw = trim((string)$pathOrUrl);
+    if ($raw !== '' && (str_starts_with($raw, 'http://') || str_starts_with($raw, 'https://'))) {
+        return $raw;
+    }
+    $resolved = resolve_vehicle_local_image($raw, $brandModel);
+    if ($resolved !== null) {
+        return BASE_URL . $resolved;
+    }
+    return BASE_URL . 'images/DriveSphere_logo.jpg';
 }
 
 /* ---------- availability ---------- */

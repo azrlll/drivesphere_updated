@@ -76,8 +76,8 @@ foreach ($dbVehicles as $v) {
         $slug = 'sedan';
     }
 
-    $image = vehicle_image_url($v['image_path'] ?: $v['image_url']);
     $fullName = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
+    $image = vehicle_image_url($v['image_path'] ?: $v['image_url'], $fullName);
     $rInfo = find_vehicle_review_stat($revStatsDash, (int)$v['id'], $fullName, $v['model']);
     $categories[$slug]['vehicles'][] = [
         'id' => (int)$v['id'],
