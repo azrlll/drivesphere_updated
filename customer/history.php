@@ -12,9 +12,20 @@ $st = $pdo->prepare("SELECT r.*, v.brand, v.make, v.model, v.plate_number, v.ima
 $st->execute([$me['id']]);
 $dbRows = $st->fetchAll(PDO::FETCH_ASSOC);
 
+// Track which completed reservations the customer has already reviewed
+$reviewedResIds = [];
+try {
+    $stRev = $pdo->prepare("SELECT reservation_id FROM reviews WHERE user_id = ? AND reservation_id IS NOT NULL");
+    $stRev->execute([$me['id']]);
+    foreach ($stRev->fetchAll(PDO::FETCH_COLUMN) as $rid) {
+        $reviewedResIds[(int)$rid] = true;
+    }
+} catch (Throwable $e) {}
+
 $historyList = [];
 foreach ($dbRows as $r) {
-    $img = vehicle_image_url($r['image_path'] ?: $r['image_url']);
+    $fullName = ($r['brand'] ?: $r['make']) . ' ' . $r['model'];
+    $img = vehicle_image_url($r['image_path'] ?: $r['image_url'], $fullName);
     $statusType = $r['status'];
     $statusPill = match($statusType) {
         'pending'   => 'Pending Approval',
@@ -68,11 +79,13 @@ foreach ($dbRows as $r) {
         'ref'                => $r['reference_code'],
         'code'               => '#' . $r['reference_code'],
         'vehicle_id'         => (int)$r['vehicle_id'],
-        'name'               => ($r['brand'] ?: $r['make']) . ' ' . $r['model'],
+        'name'               => $fullName,
         'image'              => $img,
         'badge'              => strtoupper($r['category'] ?: ($r['category_name'] ?: 'Fleet')),
         'status_type'        => $statusType,
         'can_cancel'         => in_array($statusType, ['pending', 'reserved'], true),
+        'can_review'         => ($statusType === 'completed' && !isset($reviewedResIds[(int)$r['id']])),
+        'has_reviewed'       => ($statusType === 'completed' && isset($reviewedResIds[(int)$r['id']])),
         'status_pill'        => $statusPill,
         'status_pill_style'  => $statusPillStyle,
         'status_sub'         => $statusSub,
@@ -176,6 +189,15 @@ $paginatedHistory = array_slice($historyList, $offset, $perPage);
                                     <a href="<?= e($h['btn_url']) ?>" class="btn-hist-action <?= e($h['btn_class']) ?>">
                                         <?= $h['btn_label'] ?>
                                     </a>
+                                    <?php if ($h['can_review']): ?>
+                                        <a href="<?= $C ?>vehicle.php?id=<?= (int)$h['vehicle_id'] ?>#vehicleReviews" class="btn-hist-action" style="width:100%; justify-content:center; background:#f59e0b; color:#ffffff !important; border:1px solid #d97706;">
+                                            <i class="fa-solid fa-star"></i> Rate Vehicle
+                                        </a>
+                                    <?php elseif ($h['has_reviewed']): ?>
+                                        <a href="<?= $C ?>vehicle.php?id=<?= (int)$h['vehicle_id'] ?>#vehicleReviews" class="btn-hist-action" style="width:100%; justify-content:center; background:#ecfdf5; color:#15803d !important; border:1px solid #bbf7d0;">
+                                            <i class="fa-solid fa-circle-check"></i> Reviewed
+                                        </a>
+                                    <?php endif; ?>
                                     <?php if ($h['can_cancel']): ?>
                                         <form method="post" action="<?= BASE_URL ?>actions/cancel_request.php" data-confirm="Cancel booking <?= e($h['ref']) ?>? This action cannot be undone." style="margin:0; width:100%;">
                                             <?= csrf_field() ?>

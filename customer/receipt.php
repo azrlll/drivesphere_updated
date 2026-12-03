@@ -488,13 +488,32 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
         <?php endif; ?>
 
         <?php if (in_array($b['status'], ['returned', 'completed'], true)): ?>
-            <div class="rcpt-bottom-actions noprint" style="margin-top: 16px; border-top: 1px solid #f1f5f9; padding-top: 16px;">
+            <?php
+                $rcptHasReviewed = false;
+                if ($b['status'] === 'completed') {
+                    try {
+                        $stRcptRev = $pdo->prepare("SELECT id FROM reviews WHERE reservation_id = ? LIMIT 1");
+                        $stRcptRev->execute([(int)$b['id']]);
+                        $rcptHasReviewed = (bool)$stRcptRev->fetchColumn();
+                    } catch (Throwable $e) {}
+                }
+            ?>
+            <div class="rcpt-bottom-actions noprint" style="margin-top: 16px; border-top: 1px solid #f1f5f9; padding-top: 16px; display:flex; gap:10px; flex-wrap:wrap;">
                 <a class="btn-hist-action btn-hist-light" href="<?= $C ?>return_record.php?ref=<?= urlencode($b['reference_code']) ?>">
                     <i class="fa-solid fa-clipboard-check"></i> View Return Record
                 </a>
                 <a class="btn-hist-action btn-hist-blue" href="<?= $C ?>charges.php?ref=<?= urlencode($b['reference_code']) ?>">
                     <i class="fa-solid fa-file-invoice-dollar"></i> Final Charges
                 </a>
+                <?php if ($b['status'] === 'completed' && !$rcptHasReviewed): ?>
+                    <a class="btn-hist-action" href="<?= $C ?>vehicle.php?id=<?= (int)$b['vehicle_id'] ?>#vehicleReviews" style="background:#f59e0b; color:#ffffff !important; border:1px solid #d97706;">
+                        <i class="fa-solid fa-star"></i> Rate Vehicle
+                    </a>
+                <?php elseif ($b['status'] === 'completed' && $rcptHasReviewed): ?>
+                    <a class="btn-hist-action" href="<?= $C ?>vehicle.php?id=<?= (int)$b['vehicle_id'] ?>#vehicleReviews" style="background:#ecfdf5; color:#15803d !important; border:1px solid #bbf7d0;">
+                        <i class="fa-solid fa-circle-check"></i> Reviewed
+                    </a>
+                <?php endif; ?>
             </div>
         <?php endif; ?>
     </div>

@@ -271,10 +271,24 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
                                 </div>
                             </div>
                         </div>
+                        <?php
+                            $chgHasReviewed = false;
+                            try {
+                                $stChgRev = $pdo->prepare("SELECT id FROM reviews WHERE reservation_id = ? LIMIT 1");
+                                $stChgRev->execute([(int)$b['id']]);
+                                $chgHasReviewed = (bool)$stChgRev->fetchColumn();
+                            } catch (Throwable $e) {}
+                        ?>
                         <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                            <a href="<?= $C ?>vehicle.php?id=<?= (int)$b['vehicle_id'] ?>#vehicleReviews" class="btn-hist-action btn-hist-blue" style="text-decoration:none;">
-                                <i class="fa-regular fa-star"></i> Rate Vehicle
-                            </a>
+                            <?php if (!$chgHasReviewed): ?>
+                                <a href="<?= $C ?>vehicle.php?id=<?= (int)$b['vehicle_id'] ?>#vehicleReviews" class="btn-hist-action" style="text-decoration:none; background:#f59e0b; color:#ffffff !important; border:1px solid #d97706;">
+                                    <i class="fa-solid fa-star"></i> Rate Vehicle
+                                </a>
+                            <?php else: ?>
+                                <a href="<?= $C ?>vehicle.php?id=<?= (int)$b['vehicle_id'] ?>#vehicleReviews" class="btn-hist-action" style="text-decoration:none; background:#ecfdf5; color:#15803d !important; border:1px solid #bbf7d0;">
+                                    <i class="fa-solid fa-circle-check"></i> Reviewed
+                                </a>
+                            <?php endif; ?>
                             <a href="<?= $C ?>receipt.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-hist-action btn-hist-light" style="text-decoration:none;">
                                 <i class="fa-solid fa-receipt"></i> View Official Receipt
                             </a>
