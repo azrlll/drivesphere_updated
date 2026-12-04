@@ -61,6 +61,7 @@ $dbVehicles = $pdo->query("SELECT v.*, c.slug AS category_slug, c.name AS catego
 
 $revStatsDash = get_vehicle_review_stats($pdo);
 $bookedVehicleIds = get_currently_booked_vehicle_ids($pdo);
+$approvedReturnMap = get_approved_return_dates_map($pdo);
 
 $categories = [];
 foreach ($categoryMeta as $slug => $meta) {
@@ -93,6 +94,7 @@ foreach ($dbVehicles as $v) {
         'class' => 'Class: ' . $v['category'] . ' • ' . $v['year'],
         'image' => $image,
         'status' => $effectiveStatus,
+        'approved_return' => $approvedReturnMap[(int)$v['id']] ?? null,
         'badge' => $v['tag_label'] ?: $v['category'],
         'rating' => $rInfo ? $rInfo['avg_r'] : null,
         'review_count' => $rInfo ? (int)$rInfo['cnt'] : 0,
@@ -319,8 +321,13 @@ unset($catData);
                                 <span class="status-dot"></span> Available
                             </span>
                         <?php else: ?>
-                            <span class="v-status-badge reserved">
-                                <span class="status-dot"></span> Reserved
+                            <?php
+                                $retTs = !empty($v['approved_return']) ? strtotime($v['approved_return']) : false;
+                                $retShort = $retTs ? date('M j', $retTs) : '';
+                                $retFull = $retTs ? date('M j, Y · g:i A', $retTs) . ' PHT' : '';
+                            ?>
+                            <span class="v-status-badge reserved"<?= $retFull ? ' title="Scheduled Return: ' . e($retFull) . '"' : '' ?>>
+                                <span class="status-dot"></span> Reserved<?= $retShort ? ' &middot; Returns ' . e($retShort) : '' ?>
                             </span>
                         <?php endif; ?>
 

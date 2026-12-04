@@ -156,6 +156,21 @@ $schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBr
 $isScheduleValid = $schedCheck['valid'];
 $isInitiallyAvailable = !$isMaintenance && $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
 
+// Check if vehicle currently has an Admin-approved reservation ('reserved' or 'en_route')
+$stAppRes = $pdo->prepare("
+    SELECT user_id, pickup_date, return_date, status
+    FROM reservations
+    WHERE vehicle_id = ?
+      AND (status = 'en_route' OR (status = 'reserved' AND return_date >= NOW()))
+    ORDER BY return_date DESC
+    LIMIT 1
+");
+$stAppRes->execute([(int)$v['id']]);
+$activeApprovedRes = $stAppRes->fetch(PDO::FETCH_ASSOC) ?: null;
+$showReservedReturnPopup = ($activeApprovedRes !== null && (int)$activeApprovedRes['user_id'] !== customer_user_id());
+$approvedReturnLabel = $activeApprovedRes ? (date('M j, Y · g:i A', strtotime($activeApprovedRes['return_date'])) . ' PHT') : '';
+$approvedPickupLabel = $activeApprovedRes ? (date('M j, Y · g:i A', strtotime($activeApprovedRes['pickup_date'])) . ' PHT') : '';
+
 // Fetch real vehicle reviews from database (schema-safe)
 $vFullNameForRev = trim(($v['brand'] ?: $v['make']) . ' ' . $v['model']);
 $vehicleReviews = get_vehicle_reviews($pdo, $v['id'], $vFullNameForRev, $v['model']);
@@ -622,10 +637,20 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                                 ? 'This vehicle is currently undergoing scheduled maintenance and cannot be reserved at this time.'
                                 : ($isInitiallyAvailable 
                                     ? 'Vehicle is verified in fleet stock and open for booking from ' . date('M d, Y g:i A', $pickupTime) . ' to ' . date('M d, Y g:i A', $returnTime) . '.'
-                                    : ($isScheduleValid ? 'Vehicle is currently reserved for part of these dates. Please choose different dates.' : e($schedCheck['error']))) ?>
+                                    : ($isScheduleValid
+                                        ? ($activeApprovedRes
+                                            ? 'This vehicle has an approved reservation until ' . e($approvedReturnLabel) . '. Expected Return Date: ' . e($approvedReturnLabel) . '.'
+                                            : 'Vehicle is currently reserved for part of these dates. Please choose different dates.')
+                                        : e($schedCheck['error']))) ?>
                         </p>
                     </div>
                 </div>
+                <?php if ($activeApprovedRes): ?>
+                <div style="margin-top:10px; background:#fef2f2; border:1px solid #fecaca; border-radius:10px; padding:10px 14px; display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; font-size:12px; color:#991b1b;">
+                    <span><i class="fa-regular fa-calendar-check" style="margin-right:6px; color:#dc2626;"></i><strong>Approved Reservation Return Date:</strong></span>
+                    <span style="background:#ffffff; border:1px solid #fca5a5; color:#b91c1c; font-weight:800; padding:3px 10px; border-radius:999px;"><?= e($approvedReturnLabel) ?></span>
+                </div>
+                <?php endif; ?>
 
                 <!-- Card 3: Itemized Breakdown -->
                 <div class="merged-breakdown-card" style="margin-top: 18px;">
@@ -942,5 +967,53 @@ document.addEventListener('DOMContentLoaded', function() {
     if (returnTimeInput) returnTimeInput.addEventListener('change', recalculateAndCheck);
 });
 </script>
+
+<?php if ($showReservedReturnPopup): ?>
+<!-- Auto-Popup: Approved Reservation Expected Return Date Notice for Other Customers -->
+<div id="reservedReturnPopup" role="dialog" aria-modal="true" aria-labelledby="resRetPopupTitle" style="position:fixed; inset:0; background:rgba(15,23,42,0.58); z-index:9999; display:flex; align-items:center; justify-content:center; padding:16px; backdrop-filter:blur(3px);">
+    <div style="background:#ffffff; width:100%; max-width:440px; border-radius:16px; box-shadow:0 24px 48px rgba(15,23,42,0.28); overflow:hidden; animation:fadeInUp 0.2s ease;">
+        <div style="background:linear-gradient(135deg,#991b1b,#dc2626); color:#ffffff; padding:18px 20px; display:flex; align-items:center; justify-content:space-between; gap:12px;">
+            <div style="display:flex; align-items:center; gap:10px;">
+                <span style="width:36px; height:36px; border-radius:10px; background:rgba(255,255,255,0.18); display:inline-flex; align-items:center; justify-content:center; font-size:17px;">
+                    <i class="fa-regular fa-calendar-xmark"></i>
+                </span>
+                <div>
+                    <div style="font-size:10.5px; font-weight:700; letter-spacing:0.06em; text-transform:uppercase; opacity:0.9;">Approved Reservation Notice</div>
+                    <h3 id="resRetPopupTitle" style="margin:2px 0 0; font-size:16px; font-weight:800; color:#ffffff;">
+                        <?= $activeApprovedRes['status'] === 'en_route' ? 'Vehicle Currently En Route' : 'Vehicle Currently Reserved' ?>
+                    </h3>
+                </div>
+            </div>
+            <button type="button" onclick="document.getElementById('reservedReturnPopup').style.display='none';" aria-label="Close" style="background:rgba(255,255,255,0.18); border:none; color:#ffffff; width:30px; height:30px; border-radius:8px; cursor:pointer; font-size:16px; display:inline-flex; align-items:center; justify-content:center;">&times;</button>
+        </div>
+        <div style="padding:20px;">
+            <p style="margin:0 0 14px; font-size:13.5px; color:#334155; line-height:1.55;">
+                <strong><?= e($vehicleFullName) ?></strong> is currently booked under an Admin-approved reservation from <strong><?= e($approvedPickupLabel) ?></strong>.
+            </p>
+            <div style="background:#fef2f2; border:1.5px solid #fecaca; border-radius:12px; padding:14px 16px; text-align:center; margin-bottom:16px;">
+                <div style="font-size:11px; font-weight:700; color:#b91c1c; text-transform:uppercase; letter-spacing:0.06em; margin-bottom:4px;">Scheduled Return Date</div>
+                <div style="font-size:18px; font-weight:800; color:#7f1d1d;">
+                    <i class="fa-regular fa-calendar-check" style="margin-right:6px; color:#dc2626;"></i><?= e($approvedReturnLabel) ?>
+                </div>
+                <div style="font-size:11.5px; color:#991b1b; margin-top:4px;">Available for new reservations once returned and checked in.</div>
+            </div>
+            <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <a href="<?= $C ?>dashboard.php" style="flex:1; text-align:center; padding:10px 14px; border-radius:9px; background:#0284c7; color:#ffffff; text-decoration:none; font-size:13px; font-weight:700;">Browse Other Cars</a>
+                <button type="button" onclick="document.getElementById('reservedReturnPopup').style.display='none';" style="flex:1; padding:10px 14px; border-radius:9px; background:#f1f5f9; color:#0f172a; border:1px solid #cbd5e1; font-size:13px; font-weight:700; cursor:pointer;">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+document.addEventListener('click', function(e) {
+    var pop = document.getElementById('reservedReturnPopup');
+    if (pop && e.target === pop) pop.style.display = 'none';
+});
+document.addEventListener('keydown', function(e) {
+    var pop = document.getElementById('reservedReturnPopup');
+    if (e.key === 'Escape' && pop) pop.style.display = 'none';
+});
+</script>
+<?php endif; ?>
 
 <?php require __DIR__ . '/../includes/customer_footer.php'; ?>

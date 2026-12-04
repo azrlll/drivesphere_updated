@@ -206,6 +206,7 @@ $pageBase = http_build_query($pageParams);
 
 $revStatsBrowse = get_vehicle_review_stats($pdo);
 $bookedVehicleIdsBrowse = get_currently_booked_vehicle_ids($pdo);
+$approvedReturnMapBrowse = get_approved_return_dates_map($pdo);
 
 $featuredVehicles = [];
 foreach ($dbFeatured as $row) {
@@ -222,6 +223,7 @@ foreach ($dbFeatured as $row) {
         'id' => (int)$row['id'],
         'name' => $vFullName,
         'status' => $effStatus,
+        'approved_return' => $approvedReturnMapBrowse[(int)$row['id']] ?? null,
         'desc' => $row['description'],
         'branch_id' => $bId,
         'branch_name' => $row['branch_name'] ?: 'Metro Manila - BGC Central Hub',
@@ -342,8 +344,13 @@ foreach ($dbFeatured as $row) {
                         <span class="status-dot"></span> Available
                     </span>
                 <?php else: ?>
-                    <span class="v-status-badge reserved">
-                        <span class="status-dot"></span> Reserved
+                    <?php
+                        $bRetTs = !empty($v['approved_return']) ? strtotime($v['approved_return']) : false;
+                        $bRetShort = $bRetTs ? date('M j', $bRetTs) : '';
+                        $bRetFull = $bRetTs ? date('M j, Y · g:i A', $bRetTs) . ' PHT' : '';
+                    ?>
+                    <span class="v-status-badge reserved"<?= $bRetFull ? ' title="Scheduled Return: ' . e($bRetFull) . '"' : '' ?>>
+                        <span class="status-dot"></span> Reserved<?= $bRetShort ? ' &middot; Returns ' . e($bRetShort) : '' ?>
                     </span>
                 <?php endif; ?>
 

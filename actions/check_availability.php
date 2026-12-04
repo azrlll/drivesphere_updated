@@ -95,11 +95,16 @@ $conflict = $confStmt->fetch(PDO::FETCH_ASSOC);
 if ($conflict) {
     $cStart = date('M d, Y g:i A', strtotime($conflict['pickup_date']));
     $cEnd   = date('M d, Y g:i A', strtotime($conflict['return_date']));
-    $cStatus = ucfirst($conflict['status']);
+    $cStatus = $conflict['status'] === 'en_route' ? 'En Route' : ucfirst($conflict['status']);
+    $isApprovedConflict = in_array($conflict['status'], ['reserved', 'en_route'], true);
+    $msg = $isApprovedConflict
+        ? "Vehicle has an approved reservation ({$cStatus}) from {$cStart} to {$cEnd} PHT. Expected Return Date: {$cEnd} PHT."
+        : "Vehicle has a pending booking request from {$cStart} to {$cEnd} PHT. Please pick different dates or hours.";
     echo json_encode([
         'available' => false,
         'conflict'  => true,
-        'message'   => "Vehicle has an active booking ({$cStatus}) from {$cStart} to {$cEnd}. Please pick different dates or hours.",
+        'approved_conflict' => $isApprovedConflict,
+        'message'   => $msg,
         'booked_from' => $cStart,
         'booked_to'   => $cEnd
     ]);

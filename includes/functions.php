@@ -549,6 +549,26 @@ function get_currently_booked_vehicle_ids($pdo) {
     }
 }
 
+// Returns map [vehicle_id => return_date SQL] for Admin-approved ('reserved'/'en_route') active bookings
+function get_approved_return_dates_map($pdo) {
+    try {
+        $rows = $pdo->query("
+            SELECT vehicle_id, MAX(return_date) AS next_return
+            FROM reservations
+            WHERE status = 'en_route'
+               OR (status = 'reserved' AND return_date >= NOW())
+            GROUP BY vehicle_id
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        $map = [];
+        foreach ($rows as $r) {
+            $map[(int)$r['vehicle_id']] = $r['next_return'];
+        }
+        return $map;
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
 // A vehicle is free when it is not in maintenance, is posted, and no active
 // (pending / reserved / en_route) rental overlaps the requested dates.
 function vehicle_is_available($pdo, $vehicleId, $pickup, $return, $ignoreReservationId = 0) {
