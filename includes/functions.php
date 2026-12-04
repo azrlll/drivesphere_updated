@@ -477,6 +477,220 @@ function calc_price($dailyRate, $days) {
     return ['days' => $days, 'base' => $base, 'vat' => $vat, 'total' => $total, 'deposit' => SECURITY_DEPOSIT];
 }
 
+/* ---------- multi-rate vehicle pricing (service type + driving location) ---------- */
+function service_type_label($serviceType) {
+    return $serviceType === 'with_driver' ? 'With Driver' : 'Self-Drive (Without Driver)';
+}
+
+function service_type_short_label($serviceType) {
+    return $serviceType === 'with_driver' ? 'With Driver' : 'Self-Drive';
+}
+
+function driving_location_label($location) {
+    return $location === 'out_of_town' ? 'Out-of-Town Driving' : 'Within City / City Driving';
+}
+
+function driving_location_short_label($location) {
+    return $location === 'out_of_town' ? 'Out-of-Town' : 'Within City';
+}
+
+/**
+ * Returns the configured DB rate matrix for a vehicle without inventing any prices.
+ * Keys: ['self_drive' => ['city' => float|null, 'out_of_town' => float|null],
+ *        'with_driver' => ['city' => float|null, 'out_of_town' => float|null]]
+ */
+function get_vehicle_rate_matrix($vehicle) {
+    $toRate = static function ($val) {
+        if ($val === null || $val === '') return null;
+        $num = (float)$val;
+        return $num > 0 ? round($num, 2) : null;
+    };
+
+    $hasRateCols = array_key_exists('rate_self_city', $vehicle)
+        || array_key_exists('rate_self_out_of_town', $vehicle)
+        || array_key_exists('rate_driver_city', $vehicle)
+        || array_key_exists('rate_driver_out_of_town', $vehicle);
+
+    $matrix = [
+        'self_drive' => [
+            'city'        => $toRate($vehicle['rate_self_city'] ?? null),
+            'out_of_town' => $toRate($vehicle['rate_self_out_of_town'] ?? null),
+        ],
+        'with_driver' => [
+            'city'        => $toRate($vehicle['rate_driver_city'] ?? null),
+            'out_of_town' => $toRate($vehicle['rate_driver_out_of_town'] ?? null),
+        ],
+    ];
+
+    // Backward compatibility: if no explicit 4-tier rate is populated yet, preserve existing DB daily_rate as self_drive city
+    $anySet = $matrix['self_drive']['city'] !== null
+        || $matrix['self_drive']['out_of_town'] !== null
+        || $matrix['with_driver']['city'] !== null
+        || $matrix['with_driver']['out_of_town'] !== null;
+
+    if (!$anySet && (!$hasRateCols || !empty($vehicle['daily_rate']))) {
+        $existingRate = $toRate($vehicle['daily_rate'] ?? null);
+        if ($existingRate !== null) {
+            $matrix['self_drive']['city'] = $existingRate;
+        }
+    }
+
+    return $matrix;
+}
+
+function get_vehicle_supported_services($vehicle) {
+    $m = get_vehicle_rate_matrix($vehicle);
+    $services = [];
+    if ($m['self_drive']['city'] !== null || $m['self_drive']['out_of_town'] !== null) {
+        $services[] = 'self_drive';
+    }
+    if ($m['with_driver']['city'] !== null || $m['with_driver']['out_of_town'] !== null) {
+        $services[] = 'with_driver';
+    }
+    return $services;
+}
+
+function get_vehicle_supported_locations($vehicle, $serviceType = null) {
+    $m = get_vehicle_rate_matrix($vehicle);
+    $locs = [];
+    if ($serviceType !== null) {
+        if (!isset($m[$serviceType])) return [];
+        if ($m[$serviceType]['city'] !== null) $locs[] = 'city';
+        if ($m[$serviceType]['out_of_town'] !== null) $locs[] = 'out_of_town';
+        return $locs;
+    }
+    if ($m['self_drive']['city'] !== null || $m['with_driver']['city'] !== null) {
+        $locs[] = 'city';
+    }
+    if ($m['self_drive']['out_of_town'] !== null || $m['with_driver']['out_of_town'] !== null) {
+        $locs[] = 'out_of_town';
+    }
+    return $locs;
+}
+
+function get_vehicle_configured_rate_count($vehicle) {
+    $m = get_vehicle_rate_matrix($vehicle);
+    $cnt = 0;
+    foreach ($m as $locRates) {
+        foreach ($locRates as $r) {
+            if ($r !== null) $cnt++;
+        }
+    }
+    return $cnt;
+}
+
+function get_vehicle_starting_rate($vehicle) {
+    $m = get_vehicle_rate_matrix($vehicle);
+    $vals = [];
+    foreach ($m as $locRates) {
+        foreach ($locRates as $r) {
+            if ($r !== null && $r > 0) $vals[] = $r;
+        }
+    }
+    if (!empty($vals)) {
+        return min($vals);
+    }
+    return (float)($vehicle['daily_rate'] ?? 0);
+}
+
+function get_vehicle_default_option($vehicle) {
+    $m = get_vehicle_rate_matrix($vehicle);
+    $order = [
+        ['self_drive', 'city'],
+        ['self_drive', 'out_of_town'],
+        ['with_driver', 'city'],
+        ['with_driver', 'out_of_town'],
+    ];
+    foreach ($order as [$svc, $loc]) {
+        if ($m[$svc][$loc] !== null) {
+            return ['service_type' => $svc, 'driving_location' => $loc, 'rate' => $m[$svc][$loc]];
+        }
+    }
+    return ['service_type' => 'self_drive', 'driving_location' => 'city', 'rate' => null];
+}
+
+function resolve_vehicle_rate($vehicle, $serviceType, $drivingLocation) {
+    if (!in_array($serviceType, ['self_drive', 'with_driver'], true)) return null;
+    if (!in_array($drivingLocation, ['city', 'out_of_town'], true)) return null;
+    $m = get_vehicle_rate_matrix($vehicle);
+    return $m[$serviceType][$drivingLocation];
+}
+
+/**
+ * Full DB-driven rental pricing breakdown for a vehicle, service type, driving location, and days.
+ * Returns null if the requested combination is not supported by the vehicle.
+ * Always satisfies: base + driver_fee + vat === total.
+ */
+function calc_rental_pricing($vehicle, $serviceType, $drivingLocation, $days) {
+    $days = max(1, (int)$days);
+    $rate = resolve_vehicle_rate($vehicle, $serviceType, $drivingLocation);
+    if ($rate === null || $rate <= 0) {
+        return null;
+    }
+
+    $m = get_vehicle_rate_matrix($vehicle);
+    $total = round($rate * $days, 2);
+
+    $vehicleDailyRate = $rate;
+    $driverFeePerDay = 0.0;
+    $driverIncludedInRate = false;
+
+    if ($serviceType === 'with_driver') {
+        $matchingSelfRate = $m['self_drive'][$drivingLocation] ?? null;
+        if ($matchingSelfRate !== null && $rate > $matchingSelfRate) {
+            $vehicleDailyRate = $matchingSelfRate;
+            $driverFeePerDay = round($rate - $matchingSelfRate, 2);
+            $vehicleGross = round($vehicleDailyRate * $days, 2);
+            $driverGross = round($driverFeePerDay * $days, 2);
+            $base = round($vehicleGross / (1 + VAT_RATE), 2);
+            $driverFee = round($driverGross / (1 + VAT_RATE), 2);
+            $vat = round($total - $base - $driverFee, 2);
+        } else {
+            $driverIncludedInRate = true;
+            $driverFee = 0.0;
+            $base = round($total / (1 + VAT_RATE), 2);
+            $vat = round($total - $base, 2);
+        }
+    } else {
+        $driverFee = 0.0;
+        $base = round($total / (1 + VAT_RATE), 2);
+        $vat = round($total - $base, 2);
+    }
+
+    return [
+        'days'                    => $days,
+        'service_type'            => $serviceType,
+        'service_label'           => service_type_label($serviceType),
+        'driving_location'        => $drivingLocation,
+        'location_label'          => driving_location_label($drivingLocation),
+        'daily_rate'              => $rate,
+        'vehicle_daily_rate'      => $vehicleDailyRate,
+        'driver_fee_per_day'      => $driverFeePerDay,
+        'driver_included_in_rate' => $driverIncludedInRate,
+        'base'                    => $base,
+        'driver_fee'              => $driverFee,
+        'vat'                     => $vat,
+        'total'                   => $total,
+        'late_fee_per_day'        => round($rate * 0.10, 2),
+        'deposit'                 => SECURITY_DEPOSIT,
+    ];
+}
+
+/**
+ * Returns the booking's original agreed per-day rate from the reservation snapshot,
+ * never affected by subsequent changes to vehicles.daily_rate.
+ */
+function get_reservation_applied_rate($b) {
+    if (isset($b['daily_rate']) && $b['daily_rate'] !== null && (float)$b['daily_rate'] > 0) {
+        return (float)$b['daily_rate'];
+    }
+    $days = max(1, (int)($b['days'] ?? 1));
+    if (!empty($b['total_price']) && (float)$b['total_price'] > 0) {
+        return round((float)$b['total_price'] / $days, 2);
+    }
+    return (float)($b['vehicle_daily_rate'] ?? 0);
+}
+
 /* ---------- vehicle image resolver ---------- */
 function resolve_vehicle_local_image($pathOrUrl, $brandModel = '') {
     $root = dirname(__DIR__);

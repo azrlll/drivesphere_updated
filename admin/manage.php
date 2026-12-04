@@ -282,14 +282,36 @@ $buildManageUrl = function(array $overrides = []) use ($statusFilter, $catFilter
           <a href="<?= $A ?>vehicle_form.php?id=<?= $v['id'] ?>&back=<?= urlencode($manageBackParam . '#vcard-' . (int)$v['id']) ?>" class="manage-v-title" title="Edit <?= e($fullName) ?> Details">
             <?= e($fullName) ?>
           </a>
+          <?php
+            $vRateMat = get_vehicle_rate_matrix($v);
+            $vStartRate = get_vehicle_starting_rate($v);
+            $vRateCount = get_vehicle_configured_rate_count($v);
+          ?>
           <div class="manage-v-rate">
-            ₱<?= number_format($v['daily_rate'], 0) ?>
+            <?php if ($vRateCount > 1): ?><small style="font-size:10px;display:block;line-height:1;color:#64748b;font-weight:700;">FROM</small><?php endif; ?>
+            ₱<?= number_format($vStartRate, 0) ?>
             <small>/ day</small>
           </div>
         </div>
 
         <div class="manage-v-specs">
           <?= e(!empty($v['specs_text']) ? $v['specs_text'] : ($v['transmission'] . ' • ' . $v['fuel_type'] . ' • ' . (int)($v['seating_capacity'] ?: $v['seats']) . ' Seater')) ?>
+        </div>
+
+        <!-- Configured Rental Rates Summary -->
+        <div style="display:flex; flex-wrap:wrap; gap:5px; margin:0 0 10px;">
+          <?php if ($vRateMat['self_drive']['city'] !== null): ?>
+            <span style="font-size:10.5px; font-weight:700; color:#0369a1; background:#f0f9ff; border:1px solid #bae6fd; padding:2px 7px; border-radius:6px;">Self · City: ₱<?= number_format($vRateMat['self_drive']['city'], 0) ?></span>
+          <?php endif; ?>
+          <?php if ($vRateMat['self_drive']['out_of_town'] !== null): ?>
+            <span style="font-size:10.5px; font-weight:700; color:#0369a1; background:#f0f9ff; border:1px solid #bae6fd; padding:2px 7px; border-radius:6px;">Self · Out-of-Town: ₱<?= number_format($vRateMat['self_drive']['out_of_town'], 0) ?></span>
+          <?php endif; ?>
+          <?php if ($vRateMat['with_driver']['city'] !== null): ?>
+            <span style="font-size:10.5px; font-weight:700; color:#0f766e; background:#f0fdfa; border:1px solid #99f6e4; padding:2px 7px; border-radius:6px;">Driver · City: ₱<?= number_format($vRateMat['with_driver']['city'], 0) ?></span>
+          <?php endif; ?>
+          <?php if ($vRateMat['with_driver']['out_of_town'] !== null): ?>
+            <span style="font-size:10.5px; font-weight:700; color:#0f766e; background:#f0fdfa; border:1px solid #99f6e4; padding:2px 7px; border-radius:6px;">Driver · Out-of-Town: ₱<?= number_format($vRateMat['with_driver']['out_of_town'], 0) ?></span>
+          <?php endif; ?>
         </div>
 
         <!-- 3-Column Metric Box -->

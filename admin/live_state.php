@@ -53,6 +53,7 @@ try {
                COALESCE(SUM(status='maintenance'),0) mt,
                COALESCE(SUM(status='available'),0) av,
                COALESCE(SUM(daily_rate),0) rt,
+               COALESCE(SUM(COALESCE(rate_self_city,0)+COALESCE(rate_self_out_of_town,0)+COALESCE(rate_driver_city,0)+COALESCE(rate_driver_out_of_town,0)),0) r4,
                COALESCE(MAX(id),0) m
         FROM vehicles
     ")->fetch(PDO::FETCH_ASSOC);

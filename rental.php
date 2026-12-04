@@ -287,8 +287,9 @@ $query = $baseQuery;
                 $specSeats = ($v['seating_capacity'] ?: $v['seats']) . ' Passengers';
                 $specLuggage = (($v['seating_capacity'] ?: $v['seats']) >= 7 ? '4 Large Luggage' : '2 Luggage Bags');
                 $perks = ['12% VAT-Inclusive', 'Free Unlimited KM', 'Deep Sanitized'];
-                $dailyRate = (float)$v['daily_rate'];
-                $weeklyRate = $v['weekly_rate'] ? (float)$v['weekly_rate'] : round($dailyRate * 6.2);
+                $dailyRate = get_vehicle_starting_rate($v);
+                $isMultiRate = get_vehicle_configured_rate_count($v) > 1;
+                $weeklyRate = $v['weekly_rate'] ? (float)$v['weekly_rate'] : null;
                 $savePct = 10;
                 $isMaint = ($v['status'] === 'maintenance');
                 $isAvail = !$isMaint && $v['free'];
@@ -325,8 +326,8 @@ $query = $baseQuery;
                     </div>
                     <div class="card-price-col">
                         <div class="price-details">
-                            <span class="label">RENTAL PRICING</span>
-                            <div class="main-price"><strong>₱<?= number_format($dailyRate) ?></strong> <span>/ day</span></div>
+                            <span class="label"><?= $isMultiRate ? 'STARTING RATE' : 'RENTAL PRICING' ?></span>
+                            <div class="main-price"><strong><?= $isMultiRate ? 'From ' : '' ?>₱<?= number_format($dailyRate) ?></strong> <span>/ day</span></div>
                             <?php if ($weeklyRate): ?>
                                 <div class="weekly-price">or <strong>₱<?= number_format($weeklyRate) ?> / week</strong> <span>(Save <?= (int)$savePct ?>%)</span></div>
                             <?php endif; ?>

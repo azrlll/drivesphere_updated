@@ -33,6 +33,10 @@ $v = [
     'tag_label'        => '',
     'plate_number'     => '',
     'daily_rate'       => '',
+    'rate_self_city'        => '',
+    'rate_self_out_of_town' => '',
+    'rate_driver_city'      => '',
+    'rate_driver_out_of_town' => '',
     'weekly_rate'      => '',
     'transmission'     => 'Automatic',
     'fuel_type'        => 'Gasoline',
@@ -53,6 +57,13 @@ if ($id) {
     if (empty($v['brand'])) $v['brand'] = $v['make'];
     if (empty($v['image_path'])) $v['image_path'] = $v['image_url'];
     if (empty($v['seating_capacity'])) $v['seating_capacity'] = $v['seats'];
+    $hasAnyTier = ($v['rate_self_city'] ?? null) !== null
+        || ($v['rate_self_out_of_town'] ?? null) !== null
+        || ($v['rate_driver_city'] ?? null) !== null
+        || ($v['rate_driver_out_of_town'] ?? null) !== null;
+    if (!$hasAnyTier && !empty($v['daily_rate']) && (float)$v['daily_rate'] > 0) {
+        $v['rate_self_city'] = $v['daily_rate'];
+    }
 }
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -71,8 +82,34 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $branchId = (int)($_POST['branch_id'] ?? 1);
     $tagLabel = trim($_POST['tag_label'] ?? '');
     $plate = strtoupper(trim($_POST['plate_number'] ?? ''));
-    $dailyRate = (float)($_POST['daily_rate'] ?? 0);
-    $weeklyRate = ($_POST['weekly_rate'] ?? '') !== '' ? (float)$_POST['weekly_rate'] : null;
+    $parseOptRate = static function ($key) {
+        $raw = trim((string)($_POST[$key] ?? ''));
+        if ($raw === '') return null;
+        if (!is_numeric($raw)) return -1.0;
+        return round((float)$raw, 2);
+    };
+    $rateSelfCity   = $parseOptRate('rate_self_city');
+    $rateSelfOut    = $parseOptRate('rate_self_out_of_town');
+    $rateDriverCity = $parseOptRate('rate_driver_city');
+    $rateDriverOut  = $parseOptRate('rate_driver_out_of_town');
+
+    $enteredRates = array_filter(
+        [$rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut],
+        static fn($r) => $r !== null
+    );
+    $rateError = '';
+    if (empty($enteredRates)) {
+        $rateError = 'Please configure at least one rental rate (Self-Drive or With Driver, minimum ₱500).';
+    } else {
+        foreach ($enteredRates as $er) {
+            if ($er < 500) {
+                $rateError = 'Every configured daily rate must be a valid amount of at least ₱500 (leave unsupported options blank).';
+                break;
+            }
+        }
+    }
+    $dailyRate = ($rateError === '' && !empty($enteredRates)) ? min($enteredRates) : 0.0;
+    $weeklyRate = trim((string)($_POST['weekly_rate'] ?? '')) !== '' ? (float)$_POST['weekly_rate'] : null;
     $transmission = trim($_POST['transmission'] ?? 'Automatic');
     $fuelType = trim($_POST['fuel_type'] ?? 'Gasoline');
     $seatingCapacity = (int)($_POST['seating_capacity'] ?? $_POST['seats'] ?? 5);
@@ -123,8 +160,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if ($uploadError !== '') {
         flash_set('error', $uploadError);
+    } elseif ($rateError !== '') {
+        flash_set('error', $rateError);
     } elseif ($brand === '' || $model === '' || $plate === '' || $dailyRate < 500 || $seats < 1 || $imagePath === '') {
-        flash_set('error', 'Please fill in brand, model, plate, a daily rate of at least ₱500, seating capacity, and upload a vehicle photo.');
+        flash_set('error', 'Please fill in brand, model, plate, at least one daily rate of ₱500 or more, seating capacity, and upload a vehicle photo.');
     } else {
         $dup = $pdo->prepare("SELECT id FROM vehicles WHERE plate_number=? AND id<>?");
         $dup->execute([$plate, $id]);
@@ -132,13 +171,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_set('error', 'That plate number already exists.');
         } else {
             if ($id) {
-                $upd = $pdo->prepare("UPDATE vehicles SET category_id=?, branch_id=?, brand=?, make=?, model=?, year=?, category=?, tag_label=?, plate_number=?, daily_rate=?, image_path=?, weekly_rate=?, transmission=?, fuel_type=?, seating_capacity=?, seats=?, status=?, condition_status=?, condition_type=?, image_url=?, description=?, odometer=? WHERE id=?");
-                $upd->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer, $id]);
+                $upd = $pdo->prepare("UPDATE vehicles SET category_id=?, branch_id=?, brand=?, make=?, model=?, year=?, category=?, tag_label=?, plate_number=?, daily_rate=?, rate_self_city=?, rate_self_out_of_town=?, rate_driver_city=?, rate_driver_out_of_town=?, image_path=?, weekly_rate=?, transmission=?, fuel_type=?, seating_capacity=?, seats=?, status=?, condition_status=?, condition_type=?, image_url=?, description=?, odometer=? WHERE id=?");
+                $upd->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer, $id]);
             } else {
-                $ins = $pdo->prepare("INSERT INTO vehicles (category_id, branch_id, brand, make, model, year, category, tag_label, plate_number, daily_rate, image_path, weekly_rate, transmission, fuel_type, seating_capacity, seats, status, condition_status, condition_type, is_posted, image_url, description, odometer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)");
-                $ins->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer]);
+                $ins = $pdo->prepare("INSERT INTO vehicles (category_id, branch_id, brand, make, model, year, category, tag_label, plate_number, daily_rate, rate_self_city, rate_self_out_of_town, rate_driver_city, rate_driver_out_of_town, image_path, weekly_rate, transmission, fuel_type, seating_capacity, seats, status, condition_status, condition_type, is_posted, image_url, description, odometer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)");
+                $ins->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer]);
             }
-            flash_set('success', 'Vehicle saved successfully.');
+            flash_set('success', 'Vehicle and rental rates saved successfully.');
             redirect($back);
         }
     }
@@ -192,12 +231,42 @@ $allBranches = $pdo->query("SELECT id, name, city FROM branches ORDER BY id ASC"
         <?php endforeach; ?>
       </select>
     </div>
-    <div class="field"><label>Daily Rate (₱ PHP)</label><input type="number" step="0.01" min="500" name="daily_rate" required value="<?= e($v['daily_rate']) ?>" placeholder="e.g. 1800"></div>
     <div class="field"><label>Weekly Rate (₱ PHP, Optional)</label><input type="number" step="0.01" min="0" name="weekly_rate" value="<?= e($v['weekly_rate']) ?>"></div>
     <div class="field"><label>Transmission</label><input name="transmission" required value="<?= e($v['transmission']) ?>" placeholder="Automatic or Manual"></div>
     <div class="field"><label>Fuel Type</label><input name="fuel_type" required value="<?= e($v['fuel_type']) ?>" placeholder="Gasoline, Diesel, or Hybrid"></div>
     <div class="field"><label>Seating Capacity</label><input type="number" min="1" max="30" name="seating_capacity" required value="<?= (int)($v['seating_capacity'] ?: $v['seats']) ?>"></div>
     <div class="field"><label>Odometer (km)</label><input type="number" min="0" name="odometer" value="<?= e($v['odometer']) ?>"></div>
+  </div>
+
+  <!-- Rental Rates Configuration (Service Type & Driving Location) -->
+  <div style="margin:18px 0 14px; padding:16px 18px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:12px;">
+    <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:6px;">
+      <h3 style="margin:0; font-size:15px; font-weight:800; color:#0f172a;">
+        <i class="fa-solid fa-tags" style="color:#0284c7; margin-right:6px;"></i>Rental Rates Configuration (₱ PHP / Day)
+      </h3>
+      <span style="font-size:11px; font-weight:700; color:#0369a1; background:#e0f2fe; padding:3px 9px; border-radius:999px;">12% VAT-Inclusive</span>
+    </div>
+    <p style="margin:0 0 14px; font-size:12.5px; color:#475569; line-height:1.5;">
+      Configure daily rates per service type and driving location. <strong>Leave any rate blank</strong> if this vehicle does not support that option &mdash; unsupported services and driving locations are automatically hidden from customers. At least one rate (minimum ₱500) is required.
+    </p>
+    <div class="row2">
+      <div class="field" style="margin-bottom:10px;">
+        <label><i class="fa-solid fa-car-side" style="color:#0284c7; margin-right:4px;"></i> Self-Drive &mdash; Within City Rate (₱ / day)</label>
+        <input type="number" step="0.01" min="500" name="rate_self_city" value="<?= e($v['rate_self_city'] ?? '') ?>" placeholder="Leave blank if unsupported">
+      </div>
+      <div class="field" style="margin-bottom:10px;">
+        <label><i class="fa-solid fa-road" style="color:#0284c7; margin-right:4px;"></i> Self-Drive &mdash; Out-of-Town Rate (₱ / day)</label>
+        <input type="number" step="0.01" min="500" name="rate_self_out_of_town" value="<?= e($v['rate_self_out_of_town'] ?? '') ?>" placeholder="Leave blank if unsupported">
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label><i class="fa-solid fa-user-tie" style="color:#0f766e; margin-right:4px;"></i> With Driver &mdash; Within City Rate (₱ / day)</label>
+        <input type="number" step="0.01" min="500" name="rate_driver_city" value="<?= e($v['rate_driver_city'] ?? '') ?>" placeholder="Leave blank if unsupported">
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label><i class="fa-solid fa-route" style="color:#0f766e; margin-right:4px;"></i> With Driver &mdash; Out-of-Town Rate (₱ / day)</label>
+        <input type="number" step="0.01" min="500" name="rate_driver_out_of_town" value="<?= e($v['rate_driver_out_of_town'] ?? '') ?>" placeholder="Leave blank if unsupported">
+      </div>
+    </div>
   </div>
 
   <div class="field" style="margin-top: 8px;">

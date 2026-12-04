@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 6;
+    $schemaVersion = 7;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -105,6 +105,10 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'vehicles', $vCols, 'interior_color', "VARCHAR(50) DEFAULT 'Dual-Tone Black & Charcoal'");
             $addColIfMissing($pdo, 'vehicles', $vCols, 'passenger_doors', "INT(11) DEFAULT 4");
             $addColIfMissing($pdo, 'vehicles', $vCols, 'branch_id', "INT DEFAULT 1");
+            $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_self_city', "DECIMAL(10,2) DEFAULT NULL");
+            $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_self_out_of_town', "DECIMAL(10,2) DEFAULT NULL");
+            $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_driver_city', "DECIMAL(10,2) DEFAULT NULL");
+            $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_driver_out_of_town', "DECIMAL(10,2) DEFAULT NULL");
         }
 
         // 4. Ensure reservations columns exist
@@ -118,6 +122,10 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'reservations', $rCols, 'payment_status', "ENUM('pending','verified','refunded','cancelled') DEFAULT 'pending'");
             $addColIfMissing($pdo, 'reservations', $rCols, 'rejection_reason', "VARCHAR(255) DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'customer_return_confirmed_at', "DATETIME DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'service_type', "VARCHAR(20) NOT NULL DEFAULT 'self_drive'");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'driving_location', "VARCHAR(20) NOT NULL DEFAULT 'city'");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'daily_rate', "DECIMAL(10,2) DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'driver_fee', "DECIMAL(10,2) NOT NULL DEFAULT 0.00");
         }
 
         // 5. Ensure inquiries attachment_path exists
@@ -255,6 +263,34 @@ function ensure_app_schema(PDO $pdo): void {
                       SELECT 1 FROM `reservations` r
                       WHERE r.vehicle_id = v.id AND r.status = 'en_route'
                   )
+            ");
+        }
+
+        // 11. Preserve existing vehicle prices into rate_self_city (only when all 4 rate slots are NULL)
+        //     and snapshot original agreed daily_rate on existing reservations without inventing prices.
+        if ($hasTable('vehicles')) {
+            $pdo->exec("
+                UPDATE `vehicles`
+                SET `rate_self_city` = `daily_rate`
+                WHERE `rate_self_city` IS NULL
+                  AND `rate_self_out_of_town` IS NULL
+                  AND `rate_driver_city` IS NULL
+                  AND `rate_driver_out_of_town` IS NULL
+                  AND `daily_rate` > 0
+            ");
+        }
+        if ($hasTable('reservations') && $hasTable('vehicles')) {
+            $pdo->exec("
+                UPDATE `reservations` r
+                LEFT JOIN `vehicles` v ON r.vehicle_id = v.id
+                SET r.daily_rate = CASE
+                    WHEN v.daily_rate IS NOT NULL AND ABS(ROUND(r.total_price / GREATEST(r.days, 1), 2) - v.daily_rate) < 0.05
+                        THEN ROUND(r.total_price / GREATEST(r.days, 1), 2)
+                    WHEN v.daily_rate IS NOT NULL AND r.base_amount > 0 AND ABS(ROUND(r.base_amount / GREATEST(r.days, 1), 2) - v.daily_rate) < 0.05
+                        THEN ROUND(r.base_amount / GREATEST(r.days, 1), 2)
+                    ELSE ROUND(r.total_price / GREATEST(r.days, 1), 2)
+                END
+                WHERE r.daily_rate IS NULL
             ");
         }
 

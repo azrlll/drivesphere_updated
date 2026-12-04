@@ -11,7 +11,7 @@ if ($customerId <= 0 && !is_admin()) {
 
 $ref = trim($_GET['ref'] ?? '');
 if ($customerId > 0) {
-    $st = $pdo->prepare("SELECT r.*, v.make, v.model, v.brand, v.category, v.plate_number, v.daily_rate, 
+    $st = $pdo->prepare("SELECT r.*, v.make, v.model, v.brand, v.category, v.plate_number, v.daily_rate AS vehicle_daily_rate, 
                                 v.seats, v.seating_capacity, v.passenger_doors, v.fuel_consumption, 
                                 v.transmission, v.fuel_type, v.image_path, v.image_url
                          FROM reservations r
@@ -19,7 +19,7 @@ if ($customerId > 0) {
                          WHERE r.reference_code = ? AND r.user_id = ?");
     $st->execute([$ref, $customerId]);
 } else {
-    $st = $pdo->prepare("SELECT r.*, v.make, v.model, v.brand, v.category, v.plate_number, v.daily_rate, 
+    $st = $pdo->prepare("SELECT r.*, v.make, v.model, v.brand, v.category, v.plate_number, v.daily_rate AS vehicle_daily_rate, 
                                 v.seats, v.seating_capacity, v.passenger_doors, v.fuel_consumption, 
                                 v.transmission, v.fuel_type, v.image_path, v.image_url
                          FROM reservations r
@@ -148,13 +148,27 @@ $pdf->addText(170, 495, $payMethodPdf . " (" . $payStatusPdf . ")" . $payRefPdf,
 $pdf->addLine(40, 483, 555, 483, 0.5);
 
 // Fiscal Breakdown
+$appliedRatePdf = get_reservation_applied_rate($b);
+$svcTypePdf = $b['service_type'] ?? 'self_drive';
+$drvLocPdf = $b['driving_location'] ?? 'city';
+$driverFeePdf = (float)($b['driver_fee'] ?? 0);
+
 $y = 465;
 $pdf->addText(40, $y, "FISCAL BREAKDOWN & CHARGES (PHP)", 12, 'F2');
-$y -= 20;
+$y -= 18;
 
-$pdf->addText(40, $y, "Base Rental Charge (" . ((int)$b['days']) . " Days @ PHP " . number_format($b['daily_rate'], 2) . "):", 10, 'F1');
+$pdf->addText(40, $y, "Service & Location: " . service_type_label($svcTypePdf) . " | " . driving_location_label($drvLocPdf), 9.5, 'F2');
+$y -= 16;
+
+$pdf->addText(40, $y, "Base Rental Charge (" . ((int)$b['days']) . " Days @ PHP " . number_format($appliedRatePdf, 2) . "/day):", 10, 'F1');
 $pdf->addText(450, $y, "PHP " . number_format($b['base_amount'], 2), 10, 'F2');
 $y -= 15;
+
+if ($svcTypePdf === 'with_driver' || $driverFeePdf > 0) {
+    $pdf->addText(40, $y, "Driver Fee:", 10, 'F1');
+    $pdf->addText(450, $y, $driverFeePdf > 0 ? ("PHP " . number_format($driverFeePdf, 2)) : "Included", 10, 'F2');
+    $y -= 15;
+}
 
 $pdf->addText(40, $y, "Mandatory Government VAT (12%):", 10, 'F1');
 $pdf->addText(450, $y, "PHP " . number_format($b['vat_amount'], 2), 10, 'F2');

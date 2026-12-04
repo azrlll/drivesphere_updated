@@ -39,6 +39,8 @@ $rLoc   = $pLoc; // Customers return to the same pick-up location
 $driver = trim($_POST['driver_name'] ?? '');
 $phone  = trim($_POST['driver_phone'] ?? '');
 $licNo  = strtoupper(trim($_POST['driver_license'] ?? ''));
+$serviceType = trim($_POST['service_type'] ?? '');
+$drivingLocation = trim($_POST['driving_location'] ?? '');
 
 // Payment method (Cash on Pickup only)
 $paymentMethod = 'Cash on Pickup';
@@ -49,19 +51,31 @@ $vehicle->execute([$vehicleId]);
 $vehicle = $vehicle->fetch();
 
 $isPhoneValid = is_valid_ph_phone($phone);
-$isLicenseValid = preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licNo);
+$isWithDriver = ($serviceType === 'with_driver');
+$isLicenseValid = $isWithDriver
+    ? ($licNo === '' || (bool)preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licNo))
+    : (bool)preg_match('/^[A-Za-z0-9\-]{5,30}$/', $licNo);
+
+$daysForCheck = rental_days($pickup, $return);
+$resolvedPricing = $vehicle ? calc_rental_pricing($vehicle, $serviceType, $drivingLocation, $daysForCheck) : null;
 
 $error = '';
 if (!$vehicle) {
     $error = 'Vehicle not found.';
 } elseif (($vehicle['status'] ?? '') === 'maintenance' || empty($vehicle['is_posted'])) {
     $error = 'This vehicle is currently under maintenance or unavailable for reservation.';
-} elseif ($driver === '' || $phone === '' || $licNo === '' || $pLoc === '') {
-    $error = 'Please complete all driver, license, and pick-up location fields.';
+} elseif (!in_array($serviceType, ['self_drive', 'with_driver'], true) || !in_array($drivingLocation, ['city', 'out_of_town'], true)) {
+    $error = 'Please select a valid rental service option and driving location.';
+} elseif ($resolvedPricing === null) {
+    $error = 'The selected rental service or driving location is not supported for this vehicle.';
+} elseif ($driver === '' || $phone === '' || $pLoc === '' || (!$isWithDriver && $licNo === '')) {
+    $error = $isWithDriver
+        ? 'Please complete all passenger name, contact phone, and pick-up location fields.'
+        : 'Please complete all driver, license, and pick-up location fields.';
 } elseif (!$isPhoneValid) {
     $error = 'Please enter a valid contact mobile phone number (10–15 digits, e.g., +63 917 123 4567).';
 } elseif (!$isLicenseValid) {
-    $error = 'Please enter a valid driver\'s license number (5–30 alphanumeric characters or hyphens, e.g., N02-14-048291).';
+    $error = 'Please enter a valid driver\'s license or ID number (5–30 alphanumeric characters or hyphens, e.g., N02-14-048291).';
 } elseif (empty($_POST['agree'])) {
     $error = 'You must agree to the Terms of Rental and Driver Requirements.';
 } else {
@@ -91,7 +105,7 @@ try {
         redirect('customer/vehicle.php?id=' . $vehicleId);
     }
 
-    $price = calc_price($vehicle['daily_rate'], rental_days($pickup, $return));
+    $price = $resolvedPricing;
     $next  = (int)$pdo->query("SELECT COALESCE(MAX(id),0)+1 FROM reservations")->fetchColumn();
     $ref   = 'DS-RN-' . date('Y') . '-' . str_pad($next, 4, '0', STR_PAD_LEFT);
     $cUserId = customer_user_id();
@@ -99,34 +113,39 @@ try {
 
     $ins = $pdo->prepare("INSERT INTO reservations
       (reference_code, user_id, vehicle_id, branch_id, pickup_location, return_location,
-       pickup_date, return_date, pickup_time, return_time, days, base_amount, vat_amount,
+       pickup_date, return_date, pickup_time, return_time, days,
+       service_type, driving_location, daily_rate, base_amount, driver_fee, vat_amount,
        total_price, deposit_amount, payment_method, payment_reference, payment_status,
        driver_name, driver_phone, driver_license, status)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
 
     $ins->execute([
         $ref, $cUserId, $vehicleId, $branchId, $pLoc, $rLoc,
         $pickup, $return, substr($pickup, 11), substr($return, 11),
-        $price['days'], $price['base'], $price['vat'],
+        $price['days'],
+        $price['service_type'], $price['driving_location'], $price['daily_rate'],
+        $price['base'], $price['driver_fee'], $price['vat'],
         $price['total'], $price['deposit'], $paymentMethod,
         $paymentRef !== '' ? $paymentRef : null, 'pending',
-        $driver, $phone, $licNo
+        $driver, $phone, $licNo !== '' ? $licNo : null
     ]);
 
     // Update user profile info for faster future bookings
     $pdo->prepare("UPDATE users SET phone = COALESCE(NULLIF(phone,''), ?), license_number = COALESCE(NULLIF(license_number,''), ?) WHERE id = ?")
-        ->execute([$phone, $licNo, $cUserId]);
+        ->execute([$phone, $licNo !== '' ? $licNo : null, $cUserId]);
+
+    $optSummary = service_type_short_label($price['service_type']) . ' · ' . driving_location_short_label($price['driving_location']);
 
     // Customer & Admin in-app notifications
     add_notification($pdo, $cUserId, 'customer', 'booking',
         'Rental Request Sent — ' . $vehicle['make'] . ' ' . $vehicle['model'],
-        'Request ' . $ref . ' (' . $price['days'] . ' day(s) · ' . money($price['total']) . ') is pending Fleet Merchant approval.',
+        'Request ' . $ref . ' (' . $price['days'] . ' day(s) · ' . $optSummary . ' · ' . money($price['total']) . ') is pending Fleet Merchant approval.',
         'customer/receipt.php?ref=' . $ref
     );
 
     add_notification($pdo, null, 'admin', 'booking',
         'Rental Booking Authorization Required',
-        $cUserName . ' requested the ' . $vehicle['make'] . ' ' . $vehicle['model'] . ' (' . $ref . ' at ' . ($branch['name'] ?? $pLoc) . ').',
+        $cUserName . ' requested the ' . $vehicle['make'] . ' ' . $vehicle['model'] . ' (' . $ref . ' · ' . $optSummary . ' at ' . ($branch['name'] ?? $pLoc) . ').',
         'admin/requests.php'
     );
 

@@ -29,6 +29,12 @@ $payRefDisp = $b['payment_reference'] ?? '';
 $payStatusDisp = $b['payment_status'] ?: 'pending';
 $damageAmtRcpt = (float)($b['damage_charge'] ?? 0);
 $discountAmtRcpt = (float)($b['discount'] ?? 0);
+$appliedDailyRate = get_reservation_applied_rate($b);
+$serviceTypeRcpt = $b['service_type'] ?? 'self_drive';
+$drivingLocRcpt = $b['driving_location'] ?? 'city';
+$serviceLabelRcpt = service_type_label($serviceTypeRcpt);
+$drivingLocLabelRcpt = driving_location_label($drivingLocRcpt);
+$driverFeeRcpt = (float)($b['driver_fee'] ?? 0);
 $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
     ? (float)$b['final_total']
     : max(0, (float)$b['total_price'] + $damageAmtRcpt - $discountAmtRcpt);
@@ -160,13 +166,29 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <span class="rcpt-fiscal-curr">Currency: Philippine Peso (PHP)</span>
             </div>
             <div class="rcpt-breakdown-box">
+                <div class="rcpt-breakdown-row" style="background:#f8fafc; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
+                    <div class="rcpt-fiscal-left">
+                        <div class="rcpt-breakdown-title" style="font-size:12.5px;">Rental Option Selected</div>
+                        <div class="rcpt-breakdown-sub"><?= e($serviceLabelRcpt) ?> &middot; <?= e($drivingLocLabelRcpt) ?></div>
+                    </div>
+                    <div class="rcpt-breakdown-val" style="font-size:12.5px; color:#0369a1;">&#8369;<?= number_format($appliedDailyRate, 2) ?> / day</div>
+                </div>
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
-                        <div class="rcpt-breakdown-title">Vehicle Base Tariff</div>
-                        <div class="rcpt-breakdown-sub"><?= $days ?> billing day<?= $days === 1 ? '' : 's' ?> @ &#8369;<?= number_format($b['daily_rate'], 2) ?> / day</div>
+                        <div class="rcpt-breakdown-title">Base Rental Price</div>
+                        <div class="rcpt-breakdown-sub"><?= $days ?> billing day<?= $days === 1 ? '' : 's' ?> (agreed rate &#8369;<?= number_format($appliedDailyRate, 2) ?> / day)</div>
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['base_amount'], 2) ?></div>
                 </div>
+                <?php if ($serviceTypeRcpt === 'with_driver' || $driverFeeRcpt > 0): ?>
+                <div class="rcpt-breakdown-row">
+                    <div class="rcpt-fiscal-left">
+                        <div class="rcpt-breakdown-title">Driver Fee</div>
+                        <div class="rcpt-breakdown-sub"><?= $driverFeeRcpt > 0 ? 'Chauffeur service fee (excl. 12% VAT)' : 'Professional chauffeur included in With-Driver rate' ?></div>
+                    </div>
+                    <div class="rcpt-breakdown-val"><?= $driverFeeRcpt > 0 ? ('&#8369;' . number_format($driverFeeRcpt, 2)) : 'Included' ?></div>
+                </div>
+                <?php endif; ?>
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
                         <div class="rcpt-breakdown-title">Mandatory Value-Added Tax (VAT)</div>
@@ -344,8 +366,9 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <div class="rcpt-spec-card">
                     <div class="rcpt-spec-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
                     <div class="rcpt-spec-info">
-                        <div class="rcpt-spec-lbl">Price Per Day</div>
-                        <div class="rcpt-spec-val">&#8369;<?= number_format($b['daily_rate'], 2) ?></div>
+                        <div class="rcpt-spec-lbl">Agreed Rate Per Day</div>
+                        <div class="rcpt-spec-val">&#8369;<?= number_format($appliedDailyRate, 2) ?></div>
+                        <div class="rcpt-spec-sub"><?= e(service_type_short_label($serviceTypeRcpt)) ?> &bull; <?= e(driving_location_short_label($drivingLocRcpt)) ?></div>
                     </div>
                 </div>
                 <div class="rcpt-spec-card">
@@ -394,13 +417,29 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
 
             <div class="rcpt-sec-heading">FISCAL BREAKDOWN &amp; PRE-AUTHORIZATION</div>
             <div class="rcpt-breakdown-box">
+                <div class="rcpt-breakdown-row" style="background:#f8fafc; border-radius:8px; padding:10px 12px; margin-bottom:8px;">
+                    <div class="rcpt-fiscal-left">
+                        <div class="rcpt-breakdown-title" style="font-size:12.5px;">Service &amp; Driving Location</div>
+                        <div class="rcpt-breakdown-sub"><?= e($serviceLabelRcpt) ?> &middot; <?= e($drivingLocLabelRcpt) ?></div>
+                    </div>
+                    <div class="rcpt-breakdown-val" style="font-size:12.5px; color:#0369a1;">&#8369;<?= number_format($appliedDailyRate, 2) ?> / day</div>
+                </div>
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
-                        <div class="rcpt-breakdown-title">Base Rental (<?= $days ?> Day<?= $days === 1 ? '' : 's' ?> &times; &#8369;<?= number_format($b['daily_rate'], 2) ?>)</div>
-                        <div class="rcpt-breakdown-sub">Standard self-drive daily tariff</div>
+                        <div class="rcpt-breakdown-title">Base Rental Price (<?= $days ?> Day<?= $days === 1 ? '' : 's' ?>)</div>
+                        <div class="rcpt-breakdown-sub"><?= e($serviceLabelRcpt) ?> &middot; <?= e($drivingLocLabelRcpt) ?> (excl. 12% VAT)</div>
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['base_amount'], 2) ?></div>
                 </div>
+                <?php if ($serviceTypeRcpt === 'with_driver' || $driverFeeRcpt > 0): ?>
+                <div class="rcpt-breakdown-row">
+                    <div class="rcpt-fiscal-left">
+                        <div class="rcpt-breakdown-title">Driver Fee</div>
+                        <div class="rcpt-breakdown-sub"><?= $driverFeeRcpt > 0 ? 'Chauffeur service fee (excl. 12% VAT)' : 'Professional chauffeur included in With-Driver rate' ?></div>
+                    </div>
+                    <div class="rcpt-breakdown-val"><?= $driverFeeRcpt > 0 ? ('&#8369;' . number_format($driverFeeRcpt, 2)) : 'Included' ?></div>
+                </div>
+                <?php endif; ?>
                 <div class="rcpt-breakdown-row">
                     <div class="rcpt-fiscal-left">
                         <div class="rcpt-breakdown-title">Mandatory Government VAT (12%)</div>

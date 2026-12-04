@@ -143,18 +143,38 @@ if ($returnTime <= $pickupTime) {
 }
 
 $days = rental_days($pickupSql, $returnSql);
-$dailyRate = (float)$v['daily_rate'];
-$pricing = calc_price($dailyRate, $days);
-$subtotal = $pricing['base'];
-$lateFeeRate = $dailyRate * 0.10;
-$deposit = $pricing['deposit'];
-$total = $pricing['total'];
+$rateMatrix = get_vehicle_rate_matrix($v);
+$supportedServices = get_vehicle_supported_services($v);
+$supportedLocsOverall = get_vehicle_supported_locations($v);
+$defaultOpt = get_vehicle_default_option($v);
+
+$reqService = trim((string)($_GET['service_type'] ?? ''));
+$reqLocation = trim((string)($_GET['driving_location'] ?? ''));
+
+$selectedService = in_array($reqService, $supportedServices, true) ? $reqService : $defaultOpt['service_type'];
+$locsForSelectedService = get_vehicle_supported_locations($v, $selectedService);
+$selectedLocation = in_array($reqLocation, $locsForSelectedService, true)
+    ? $reqLocation
+    : ($locsForSelectedService[0] ?? $defaultOpt['driving_location']);
+
+$pricing = calc_rental_pricing($v, $selectedService, $selectedLocation, $days);
+$hasValidRate = ($pricing !== null);
+$dailyRate = $hasValidRate ? $pricing['daily_rate'] : (float)$v['daily_rate'];
+$vehicleBaseDailyRate = $hasValidRate ? $pricing['vehicle_daily_rate'] : $dailyRate;
+$driverFeePerDay = $hasValidRate ? $pricing['driver_fee_per_day'] : 0.0;
+$driverIncludedInRate = $hasValidRate ? $pricing['driver_included_in_rate'] : false;
+$subtotal = $hasValidRate ? $pricing['base'] : 0.0;
+$driverFee = $hasValidRate ? $pricing['driver_fee'] : 0.0;
+$vatAmount = $hasValidRate ? $pricing['vat'] : 0.0;
+$lateFeeRate = $hasValidRate ? $pricing['late_fee_per_day'] : round($dailyRate * 0.10, 2);
+$deposit = $hasValidRate ? $pricing['deposit'] : SECURITY_DEPOSIT;
+$total = $hasValidRate ? $pricing['total'] : 0.0;
 
 // Initial server-side availability & policy check
 $isMaintenance = ($v['status'] === 'maintenance' || empty($v['is_posted']));
 $schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBranch['id'] ?? 1);
 $isScheduleValid = $schedCheck['valid'];
-$isInitiallyAvailable = !$isMaintenance && $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
+$isInitiallyAvailable = !$isMaintenance && $hasValidRate && $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
 
 // Check if vehicle currently has an Admin-approved reservation ('reserved' or 'en_route')
 $stAppRes = $pdo->prepare("
@@ -536,13 +556,96 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <div class="merged-v-bottom-row">
                         <div class="merged-v-title"><?= e($vehicleFullName) ?></div>
                         <div class="merged-v-price-block">
-                            <span class="m-price-tag">PRICE</span>
+                            <span class="m-price-tag" id="headerRateTag"><?= e(strtoupper(service_type_short_label($selectedService) . ' · ' . driving_location_short_label($selectedLocation))) ?></span>
                             <div class="m-price-val-wrap">
-                                <span class="m-price-val">₱<?= number_format($dailyRate, 0) ?></span>
+                                <span class="m-price-val" id="headerDailyRateVal">₱<?= number_format($dailyRate, 0) ?></span>
                                 <span class="m-price-sub">/ day</span>
                             </div>
                         </div>
                     </div>
+                </div>
+
+                <!-- Card 1B: Rental Service & Driving Location Selector -->
+                <div class="merged-card" style="margin-top: 18px;" id="rateOptionsCard">
+                    <div class="merged-card-title" style="margin-bottom: 12px;">
+                        <i class="fa-solid fa-sliders"></i> Rental Service &amp; Driving Location
+                    </div>
+
+                    <?php if (!$hasValidRate): ?>
+                        <div style="background:#fef2f2; border:1px solid #fecaca; border-radius:8px; padding:12px 14px; font-size:12.5px; color:#991b1b;">
+                            <i class="fa-solid fa-circle-exclamation"></i> Rental rates are not yet configured for this vehicle. Please check back later or choose another vehicle.
+                        </div>
+                    <?php else: ?>
+                        <!-- Service Type Selector (Only render supported services) -->
+                        <div style="margin-bottom: 14px;">
+                            <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:7px;">
+                                1. Select Rental Service
+                            </div>
+                            <div style="display:grid; grid-template-columns:repeat(<?= count($supportedServices) > 1 ? 2 : 1 ?>, minmax(0, 1fr)); gap:8px;" id="serviceOptionsGrid">
+                                <?php if (in_array('self_drive', $supportedServices, true)): ?>
+                                    <?php $isSelfSel = ($selectedService === 'self_drive'); ?>
+                                    <label class="ds-opt-card" data-group="service" data-value="self_drive" style="border:1.5px solid <?= $isSelfSel ? '#0284c7' : '#e2e8f0' ?>; background:<?= $isSelfSel ? '#f0f9ff' : '#ffffff' ?>; border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; align-items:flex-start; gap:8px; transition:all 0.15s;">
+                                        <input type="radio" name="service_type" value="self_drive" <?= $isSelfSel ? 'checked' : '' ?> style="margin-top:3px; accent-color:#0284c7;">
+                                        <span style="display:block; line-height:1.3;">
+                                            <span style="display:block; font-size:12.5px; font-weight:700; color:#0f172a;"><i class="fa-solid fa-car-side" style="color:#0284c7; margin-right:4px;"></i>Self-Drive</span>
+                                            <span style="display:block; font-size:11px; color:#64748b;">Without Driver</span>
+                                        </span>
+                                    </label>
+                                <?php endif; ?>
+
+                                <?php if (in_array('with_driver', $supportedServices, true)): ?>
+                                    <?php $isDrvSel = ($selectedService === 'with_driver'); ?>
+                                    <label class="ds-opt-card" data-group="service" data-value="with_driver" style="border:1.5px solid <?= $isDrvSel ? '#0284c7' : '#e2e8f0' ?>; background:<?= $isDrvSel ? '#f0f9ff' : '#ffffff' ?>; border-radius:10px; padding:10px 12px; cursor:pointer; display:flex; align-items:flex-start; gap:8px; transition:all 0.15s;">
+                                        <input type="radio" name="service_type" value="with_driver" <?= $isDrvSel ? 'checked' : '' ?> style="margin-top:3px; accent-color:#0284c7;">
+                                        <span style="display:block; line-height:1.3;">
+                                            <span style="display:block; font-size:12.5px; font-weight:700; color:#0f172a;"><i class="fa-solid fa-user-tie" style="color:#0f766e; margin-right:4px;"></i>With Driver</span>
+                                            <span style="display:block; font-size:11px; color:#64748b;">Chauffeur Provided</span>
+                                        </span>
+                                    </label>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+
+                        <!-- Driving Location Selector (Only show locations supported by active service) -->
+                        <div>
+                            <div style="font-size:11px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.05em; margin-bottom:7px;">
+                                2. Select Driving Location / Type
+                            </div>
+                            <div style="display:grid; grid-template-columns:repeat(<?= count($locsForSelectedService) > 1 ? 2 : 1 ?>, minmax(0, 1fr)); gap:8px;" id="locationOptionsGrid">
+                                <?php if (in_array('city', $supportedLocsOverall, true)): ?>
+                                    <?php
+                                        $cityRateInit = $rateMatrix[$selectedService]['city'];
+                                        $cityVisibleInit = ($cityRateInit !== null);
+                                        $isCitySel = ($selectedLocation === 'city');
+                                    ?>
+                                    <label class="ds-opt-card" id="locCardCity" data-group="location" data-value="city" style="border:1.5px solid <?= $isCitySel ? '#0284c7' : '#e2e8f0' ?>; background:<?= $isCitySel ? '#f0f9ff' : '#ffffff' ?>; border-radius:10px; padding:10px 12px; cursor:pointer; display:<?= $cityVisibleInit ? 'flex' : 'none' ?>; align-items:flex-start; gap:8px; transition:all 0.15s;">
+                                        <input type="radio" name="driving_location" id="locRadioCity" value="city" <?= $isCitySel ? 'checked' : '' ?> <?= !$cityVisibleInit ? 'disabled' : '' ?> style="margin-top:3px; accent-color:#0284c7;">
+                                        <span style="display:block; line-height:1.3; flex:1;">
+                                            <span style="display:block; font-size:12.5px; font-weight:700; color:#0f172a;"><i class="fa-solid fa-city" style="color:#0284c7; margin-right:4px;"></i>Within City</span>
+                                            <span style="display:block; font-size:11px; color:#64748b;">City Driving</span>
+                                            <span id="locRateCity" style="display:inline-block; margin-top:4px; font-size:11.5px; font-weight:800; color:#0369a1;"><?= $cityRateInit !== null ? ('₱' . number_format($cityRateInit, 0) . ' / day') : '' ?></span>
+                                        </span>
+                                    </label>
+                                <?php endif; ?>
+
+                                <?php if (in_array('out_of_town', $supportedLocsOverall, true)): ?>
+                                    <?php
+                                        $outRateInit = $rateMatrix[$selectedService]['out_of_town'];
+                                        $outVisibleInit = ($outRateInit !== null);
+                                        $isOutSel = ($selectedLocation === 'out_of_town');
+                                    ?>
+                                    <label class="ds-opt-card" id="locCardOut" data-group="location" data-value="out_of_town" style="border:1.5px solid <?= $isOutSel ? '#0284c7' : '#e2e8f0' ?>; background:<?= $isOutSel ? '#f0f9ff' : '#ffffff' ?>; border-radius:10px; padding:10px 12px; cursor:pointer; display:<?= $outVisibleInit ? 'flex' : 'none' ?>; align-items:flex-start; gap:8px; transition:all 0.15s;">
+                                        <input type="radio" name="driving_location" id="locRadioOut" value="out_of_town" <?= $isOutSel ? 'checked' : '' ?> <?= !$outVisibleInit ? 'disabled' : '' ?> style="margin-top:3px; accent-color:#0284c7;">
+                                        <span style="display:block; line-height:1.3; flex:1;">
+                                            <span style="display:block; font-size:12.5px; font-weight:700; color:#0f172a;"><i class="fa-solid fa-road" style="color:#0284c7; margin-right:4px;"></i>Out-of-Town</span>
+                                            <span style="display:block; font-size:11px; color:#64748b;">Provincial / Long Drive</span>
+                                            <span id="locRateOut" style="display:inline-block; margin-top:4px; font-size:11.5px; font-weight:800; color:#0369a1;"><?= $outRateInit !== null ? ('₱' . number_format($outRateInit, 0) . ' / day') : '' ?></span>
+                                        </span>
+                                    </label>
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                    <?php endif; ?>
                 </div>
 
                 <!-- Card 2: Rental Period Card with Office Hours & Policy Notice -->
@@ -655,43 +758,78 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                 <!-- Card 3: Itemized Breakdown -->
                 <div class="merged-breakdown-card" style="margin-top: 18px;">
                     <div class="merged-breakdown-head">
-                        <span>ITEMIZED BREAKDOWN</span>
+                        <span>PRICE BREAKDOWN</span>
                         <span class="merged-curr-tag">Philippine Peso (PHP)</span>
                     </div>
 
-                    <!-- Line 1: Base Rental (VATable Sales) -->
+                    <!-- Booking Selection Summary Metadata -->
+                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:11px 13px; margin-bottom:12px; display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px 12px; font-size:12px;">
+                        <div>
+                            <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.04em;">Selected Vehicle</div>
+                            <div style="font-weight:700; color:#0f172a; margin-top:1px;"><?= e($vehicleFullName) ?></div>
+                        </div>
+                        <div>
+                            <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.04em;">Rental Duration</div>
+                            <div style="font-weight:700; color:#0f172a; margin-top:1px;" id="bdDuration"><?= $days ?> Day<?= $days > 1 ? 's' : '' ?></div>
+                        </div>
+                        <div>
+                            <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.04em;">Service Type</div>
+                            <div style="font-weight:700; color:#0369a1; margin-top:1px;" id="bdServiceType"><?= e(service_type_label($selectedService)) ?></div>
+                        </div>
+                        <div>
+                            <div style="font-size:10px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.04em;">Driving Location</div>
+                            <div style="font-weight:700; color:#0369a1; margin-top:1px;" id="bdDrivingLoc"><?= e(driving_location_label($selectedLocation)) ?></div>
+                        </div>
+                    </div>
+
+                    <!-- Line 1: Base Rental Price (VATable Sales) -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
-                            <div class="merged-item-title">Base Rental Charge (VATable Sales)</div>
-                            <div class="merged-item-sub">
-                                <span id="itemDays"><?= $days ?></span> Days &times; ₱<?= number_format($dailyRate, 2) ?> / day (VAT-inclusive rate, excl. 12% VAT)
+                            <div class="merged-item-title">Base Rental Price (VATable Sales)</div>
+                            <div class="merged-item-sub" id="itemBaseSub">
+                                <span id="itemDays"><?= $days ?></span> Day<?= $days > 1 ? 's' : '' ?> &times; ₱<?= number_format($vehicleBaseDailyRate, 2) ?> / day (excl. 12% VAT)
                             </div>
                         </div>
                         <div class="merged-item-val" id="itemBaseSubtotal">₱<?= number_format($subtotal, 2) ?></div>
                     </div>
 
-                    <!-- Line 2: Mandatory Government VAT (12% included in rate) -->
+                    <!-- Line 2: Driver Fee (shown only when With Driver is selected) -->
+                    <div class="merged-item-row" id="itemDriverRow" style="<?= $selectedService === 'with_driver' ? '' : 'display:none;' ?>">
+                        <div class="merged-item-left">
+                            <div class="merged-item-title">Driver Fee</div>
+                            <div class="merged-item-sub" id="itemDriverSub">
+                                <?php if ($driverFee > 0): ?>
+                                    <?= $days ?> Day<?= $days > 1 ? 's' : '' ?> &times; ₱<?= number_format($driverFeePerDay, 2) ?> / day chauffeur fee (excl. 12% VAT)
+                                <?php else: ?>
+                                    Professional chauffeur included in With-Driver daily rate
+                                <?php endif; ?>
+                            </div>
+                        </div>
+                        <div class="merged-item-val" id="itemDriverVal"><?= $driverFee > 0 ? ('₱' . number_format($driverFee, 2)) : 'Included' ?></div>
+                    </div>
+
+                    <!-- Line 3: Additional Charges — Mandatory Government VAT (12% included in rate) -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
                             <div class="merged-item-title">Mandatory Government VAT (12%)</div>
-                            <div class="merged-item-sub">Extracted from VAT-inclusive rental rate &middot; Official BIR e-receipt issued</div>
+                            <div class="merged-item-sub">Included in rental rate &middot; Official BIR e-receipt issued</div>
                         </div>
-                        <div class="merged-item-val" id="itemVatAmount">₱<?= number_format($pricing['vat'], 2) ?></div>
+                        <div class="merged-item-val" id="itemVatAmount">₱<?= number_format($vatAmount, 2) ?></div>
                     </div>
 
-                    <!-- Line 3: Late on Deadline Return -->
+                    <!-- Line 4: Additional Charges — Late Return Fee Policy -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
                             <div class="merged-item-title">
-                                Late on Deadline Return
-                                <i class="fa-solid fa-circle-info" style="color: #94a3b8; font-size: 13px;" title="The total of rate per day will add 10%"></i>
+                                Additional Charge: Late Return Policy
+                                <i class="fa-solid fa-circle-info" style="color: #94a3b8; font-size: 13px;" title="Applies only if returned past scheduled deadline (+10% of daily rate per day)"></i>
                             </div>
-                            <div class="merged-item-sub">The total of rate per day will add 10%</div>
+                            <div class="merged-item-sub">Applies only if returned past deadline (+10% of daily rate)</div>
                         </div>
                         <div class="merged-item-val" id="itemLateRate">+₱<?= number_format($lateFeeRate, 2) ?> / day</div>
                     </div>
 
-                    <!-- Line 4: Security Deposit -->
+                    <!-- Line 5: Security Deposit -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
                             <div class="merged-item-title">
@@ -704,14 +842,14 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     </div>
 
                     <div class="merged-deposit-note">
-                        *Security deposit is pre-authorized on arrival and does not incur upfront card billing.
+                        *Security deposit is pre-authorized on arrival and does not incur upfront billing.
                     </div>
 
                     <!-- Dark Navy Net Total Banner -->
                     <div class="merged-total-banner">
                         <div>
-                            <div class="m-total-title">PAYABLE NET TOTAL</div>
-                            <div class="m-total-sub">Total Price:</div>
+                            <div class="m-total-title">ESTIMATED TOTAL</div>
+                            <div class="m-total-sub">12% VAT-Inclusive Payable Amount:</div>
                         </div>
                         <div class="m-total-right">
                             <div class="m-total-amount" id="netTotalVal">₱<?= number_format($total, 2) ?></div>
@@ -733,9 +871,11 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <!-- Reservation Agreement Box -->
                     <div class="merged-sec-tag">RESERVATION AGREEMENT</div>
                     <div class="req-terms-box">
-                        <div class="req-terms-head">DriveSphere Self-Drive Operating Terms:</div>
-                        <p class="req-terms-p">1. Primary driver must be at least 21 years of age with a valid government LTO driver's license (non-professional or professional).</p>
-                        <p class="req-terms-p">2. Vehicle is delivered with full tank premium diesel and must be surrendered with equivalent fuel volume.</p>
+                        <div class="req-terms-head" id="termsHeadTitle"><?= $selectedService === 'with_driver' ? 'DriveSphere With-Driver Service Terms:' : 'DriveSphere Self-Drive Operating Terms:' ?></div>
+                        <p class="req-terms-p" id="termsRule1"><?= $selectedService === 'with_driver'
+                            ? '1. A professional DriveSphere chauffeur is assigned for your booking. Primary passenger must present a valid government-issued ID at pickup.'
+                            : '1. Primary driver must be at least 21 years of age with a valid government LTO driver\'s license (non-professional or professional).' ?></p>
+                        <p class="req-terms-p">2. Vehicle is delivered clean and inspected; fuel and toll policies follow the selected City or Out-of-Town rental schedule.</p>
                     </div>
 
                     <!-- Terms agreement checkbox -->
@@ -747,7 +887,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <!-- Driver Full Name -->
                     <div class="req-field">
                         <div class="req-field-head">
-                            <label class="req-field-label">Driver Full Name (as on License)</label>
+                            <label class="req-field-label" id="driverNameLabel"><?= $selectedService === 'with_driver' ? 'Primary Passenger / Renter Full Name' : 'Driver Full Name (as on License)' ?></label>
                         </div>
                         <div class="req-input-box">
                             <i class="fa-regular fa-user"></i>
@@ -769,12 +909,12 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     <!-- Philippine LTO Driver's License Number -->
                     <div class="req-field">
                         <div class="req-field-head">
-                            <label class="req-field-label">Philippine LTO Driver's License Number</label>
-                            <span class="req-field-badge">Verified Member</span>
+                            <label class="req-field-label" id="driverLicenseLabel"><?= $selectedService === 'with_driver' ? 'Government ID / License Number (Optional for With-Driver)' : 'Philippine LTO Driver\'s License Number' ?></label>
+                            <span class="req-field-badge" id="driverLicenseBadge"><?= $selectedService === 'with_driver' ? 'Optional' : 'Verified Member' ?></span>
                         </div>
                         <div class="req-input-box">
                             <i class="fa-regular fa-id-card"></i>
-                            <input type="text" name="driver_license" required maxlength="50" value="<?= e($driverLicense) ?>" placeholder="N02-14-048291">
+                            <input type="text" name="driver_license" id="driverLicenseInput" <?= $selectedService === 'with_driver' ? '' : 'required' ?> maxlength="50" value="<?= e($driverLicense) ?>" placeholder="N02-14-048291">
                         </div>
                     </div>
 
@@ -833,15 +973,107 @@ document.addEventListener('DOMContentLoaded', function() {
     const returnLocationInput = document.getElementById('returnLocationInput');
     const travelTimeBox = document.getElementById('travelTimeEstimate');
     const vehicleId = <?= (int)$v['id'] ?>;
-    const dailyRate = <?= (float)$dailyRate ?>;
+    const rateMatrix = <?= json_encode($rateMatrix) ?>;
+    const vatRate = <?= (float)VAT_RATE ?>;
+
+    const headerDailyRateVal = document.getElementById('headerDailyRateVal');
+    const headerRateTag = document.getElementById('headerRateTag');
+    const bdDuration = document.getElementById('bdDuration');
+    const bdServiceType = document.getElementById('bdServiceType');
+    const bdDrivingLoc = document.getElementById('bdDrivingLoc');
+    const itemBaseSub = document.getElementById('itemBaseSub');
+    const itemDriverRow = document.getElementById('itemDriverRow');
+    const itemDriverSub = document.getElementById('itemDriverSub');
+    const itemDriverVal = document.getElementById('itemDriverVal');
+    const locCardCity = document.getElementById('locCardCity');
+    const locCardOut = document.getElementById('locCardOut');
+    const locRadioCity = document.getElementById('locRadioCity');
+    const locRadioOut = document.getElementById('locRadioOut');
+    const locRateCity = document.getElementById('locRateCity');
+    const locRateOut = document.getElementById('locRateOut');
+    const locGrid = document.getElementById('locationOptionsGrid');
+    const termsHeadTitle = document.getElementById('termsHeadTitle');
+    const termsRule1 = document.getElementById('termsRule1');
+    const driverNameLabel = document.getElementById('driverNameLabel');
+    const driverLicenseLabel = document.getElementById('driverLicenseLabel');
+    const driverLicenseBadge = document.getElementById('driverLicenseBadge');
+    const driverLicenseInput = document.getElementById('driverLicenseInput');
+
+    function fmtPeso(val) {
+        return '₱' + Number(val).toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+    }
+    function fmtPesoInt(val) {
+        return '₱' + Number(val).toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0});
+    }
+
+    function getSelectedService() {
+        const checked = document.querySelector('input[name="service_type"]:checked');
+        return checked ? checked.value : <?= json_encode($selectedService) ?>;
+    }
+
+    function getSelectedLocation() {
+        const checked = document.querySelector('input[name="driving_location"]:checked:not(:disabled)');
+        return checked ? checked.value : <?= json_encode($selectedLocation) ?>;
+    }
+
+    function syncOptionCardsUI() {
+        const svc = getSelectedService();
+        const svcRates = rateMatrix[svc] || { city: null, out_of_town: null };
+        const hasCity = svcRates.city !== null && svcRates.city > 0;
+        const hasOut = svcRates.out_of_town !== null && svcRates.out_of_town > 0;
+
+        if (locCardCity && locRadioCity) {
+            locCardCity.style.display = hasCity ? 'flex' : 'none';
+            locRadioCity.disabled = !hasCity;
+            if (locRateCity) locRateCity.textContent = hasCity ? (fmtPesoInt(svcRates.city) + ' / day') : '';
+        }
+        if (locCardOut && locRadioOut) {
+            locCardOut.style.display = hasOut ? 'flex' : 'none';
+            locRadioOut.disabled = !hasOut;
+            if (locRateOut) locRateOut.textContent = hasOut ? (fmtPesoInt(svcRates.out_of_town) + ' / day') : '';
+        }
+        if (locGrid) {
+            const visibleCount = (hasCity ? 1 : 0) + (hasOut ? 1 : 0);
+            locGrid.style.gridTemplateColumns = visibleCount > 1 ? 'repeat(2, minmax(0, 1fr))' : 'repeat(1, minmax(0, 1fr))';
+        }
+
+        // Auto-select valid driving location if current selection became unsupported
+        const curLocRadio = document.querySelector('input[name="driving_location"]:checked');
+        if (!curLocRadio || curLocRadio.disabled) {
+            if (hasCity && locRadioCity) locRadioCity.checked = true;
+            else if (hasOut && locRadioOut) locRadioOut.checked = true;
+        }
+
+        // Update active highlight on radio cards
+        document.querySelectorAll('.ds-opt-card').forEach(card => {
+            const inp = card.querySelector('input[type="radio"]');
+            const active = inp && inp.checked && !inp.disabled;
+            card.style.borderColor = active ? '#0284c7' : '#e2e8f0';
+            card.style.background = active ? '#f0f9ff' : '#ffffff';
+        });
+
+        // Update terms & driver license requirements for Self-Drive vs With Driver
+        const isWithDriver = (svc === 'with_driver');
+        if (termsHeadTitle) termsHeadTitle.textContent = isWithDriver ? 'DriveSphere With-Driver Service Terms:' : 'DriveSphere Self-Drive Operating Terms:';
+        if (termsRule1) termsRule1.textContent = isWithDriver
+            ? '1. A professional DriveSphere chauffeur is assigned for your booking. Primary passenger must present a valid government-issued ID at pickup.'
+            : '1. Primary driver must be at least 21 years of age with a valid government LTO driver\'s license (non-professional or professional).';
+        if (driverNameLabel) driverNameLabel.textContent = isWithDriver ? 'Primary Passenger / Renter Full Name' : 'Driver Full Name (as on License)';
+        if (driverLicenseLabel) driverLicenseLabel.textContent = isWithDriver ? 'Government ID / License Number (Optional for With-Driver)' : 'Philippine LTO Driver\'s License Number';
+        if (driverLicenseBadge) driverLicenseBadge.textContent = isWithDriver ? 'Optional' : 'Verified Member';
+        if (driverLicenseInput) driverLicenseInput.required = !isWithDriver;
+    }
 
     function recalculateAndCheck() {
+        syncOptionCardsUI();
         if (!pickupInput || !returnInput) return;
         const pVal = pickupInput.value;
         const rVal = returnInput.value;
         const pTime = pickupTimeInput ? pickupTimeInput.value : '09:00';
         const rTime = returnTimeInput ? returnTimeInput.value : '18:00';
         const loc = locationSelect ? locationSelect.value : '';
+        const svc = getSelectedService();
+        const drvLoc = getSelectedLocation();
 
         if (!pVal || !rVal) return;
 
@@ -853,18 +1085,68 @@ document.addEventListener('DOMContentLoaded', function() {
         let diffSecs = (rDate - pDate) / 1000;
         let diffDays = Math.max(1, Math.ceil(diffSecs / 86400));
 
-        const total = Math.round(diffDays * dailyRate * 100) / 100;
-        const subtotal = Math.round((total / 1.12) * 100) / 100;
-        const vat = Math.round((total - subtotal) * 100) / 100;
-        const lateRate = dailyRate * 0.10;
+        const activeRate = (rateMatrix[svc] && rateMatrix[svc][drvLoc]) ? Number(rateMatrix[svc][drvLoc]) : null;
+        const svcLabel = svc === 'with_driver' ? 'With Driver' : 'Self-Drive (Without Driver)';
+        const svcShort = svc === 'with_driver' ? 'WITH DRIVER' : 'SELF-DRIVE';
+        const locLabel = drvLoc === 'out_of_town' ? 'Out-of-Town Driving' : 'Within City / City Driving';
+        const locShort = drvLoc === 'out_of_town' ? 'OUT-OF-TOWN' : 'WITHIN CITY';
 
         if (daysBadge) daysBadge.textContent = diffDays + ' Day' + (diffDays > 1 ? 's' : '') + ' Rental';
-        if (itemDays) itemDays.textContent = diffDays;
-        if (itemBaseSubtotal) itemBaseSubtotal.textContent = '₱' + subtotal.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        const itemVatEl = document.getElementById('itemVatAmount');
-        if (itemVatEl) itemVatEl.textContent = '₱' + vat.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
-        if (itemLateRate) itemLateRate.textContent = '+₱' + lateRate.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' / day';
-        if (netTotalVal) netTotalVal.textContent = '₱' + total.toLocaleString('en-US', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+        if (bdDuration) bdDuration.textContent = diffDays + ' Day' + (diffDays > 1 ? 's' : '');
+        if (bdServiceType) bdServiceType.textContent = svcLabel;
+        if (bdDrivingLoc) bdDrivingLoc.textContent = locLabel;
+        if (headerRateTag) headerRateTag.textContent = svcShort + ' · ' + locShort;
+
+        if (activeRate !== null && activeRate > 0) {
+            const total = Math.round(diffDays * activeRate * 100) / 100;
+            const matchingSelf = (rateMatrix.self_drive && rateMatrix.self_drive[drvLoc]) ? Number(rateMatrix.self_drive[drvLoc]) : null;
+
+            let vehicleRate = activeRate;
+            let driverFeePerDay = 0;
+            let baseAmt = 0;
+            let driverFeeAmt = 0;
+            let vatAmt = 0;
+
+            if (svc === 'with_driver' && matchingSelf !== null && activeRate > matchingSelf) {
+                vehicleRate = matchingSelf;
+                driverFeePerDay = Math.round((activeRate - matchingSelf) * 100) / 100;
+                const vehicleGross = Math.round(vehicleRate * diffDays * 100) / 100;
+                const driverGross = Math.round(driverFeePerDay * diffDays * 100) / 100;
+                baseAmt = Math.round((vehicleGross / (1 + vatRate)) * 100) / 100;
+                driverFeeAmt = Math.round((driverGross / (1 + vatRate)) * 100) / 100;
+                vatAmt = Math.round((total - baseAmt - driverFeeAmt) * 100) / 100;
+            } else {
+                baseAmt = Math.round((total / (1 + vatRate)) * 100) / 100;
+                driverFeeAmt = 0;
+                vatAmt = Math.round((total - baseAmt) * 100) / 100;
+            }
+
+            const lateRate = Math.round(activeRate * 0.10 * 100) / 100;
+
+            if (headerDailyRateVal) headerDailyRateVal.textContent = fmtPesoInt(activeRate);
+            if (itemBaseSub) itemBaseSub.textContent = diffDays + ' Day' + (diffDays > 1 ? 's' : '') + ' × ' + fmtPeso(vehicleRate) + ' / day (excl. 12% VAT)';
+            if (itemBaseSubtotal) itemBaseSubtotal.textContent = fmtPeso(baseAmt);
+
+            if (itemDriverRow) {
+                if (svc === 'with_driver') {
+                    itemDriverRow.style.display = '';
+                    if (driverFeeAmt > 0) {
+                        if (itemDriverSub) itemDriverSub.textContent = diffDays + ' Day' + (diffDays > 1 ? 's' : '') + ' × ' + fmtPeso(driverFeePerDay) + ' / day chauffeur fee (excl. 12% VAT)';
+                        if (itemDriverVal) itemDriverVal.textContent = fmtPeso(driverFeeAmt);
+                    } else {
+                        if (itemDriverSub) itemDriverSub.textContent = 'Professional chauffeur included in With-Driver daily rate';
+                        if (itemDriverVal) itemDriverVal.textContent = 'Included';
+                    }
+                } else {
+                    itemDriverRow.style.display = 'none';
+                }
+            }
+
+            const itemVatEl = document.getElementById('itemVatAmount');
+            if (itemVatEl) itemVatEl.textContent = fmtPeso(vatAmt);
+            if (itemLateRate) itemLateRate.textContent = '+' + fmtPeso(lateRate) + ' / day';
+            if (netTotalVal) netTotalVal.textContent = fmtPeso(total);
+        }
 
         // Set status box into querying mode
         if (availBox) {
@@ -879,7 +1161,9 @@ document.addEventListener('DOMContentLoaded', function() {
             '&pickup_time=' + encodeURIComponent(pTime) +
             '&return_date=' + encodeURIComponent(rVal) +
             '&return_time=' + encodeURIComponent(rTime) +
-            '&pickup_location=' + encodeURIComponent(loc);
+            '&pickup_location=' + encodeURIComponent(loc) +
+            '&service_type=' + encodeURIComponent(svc) +
+            '&driving_location=' + encodeURIComponent(drvLoc);
 
         fetch(url)
             .then(res => res.json())
@@ -965,6 +1249,11 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     if (pickupTimeInput) pickupTimeInput.addEventListener('change', recalculateAndCheck);
     if (returnTimeInput) returnTimeInput.addEventListener('change', recalculateAndCheck);
+
+    document.querySelectorAll('input[name="service_type"], input[name="driving_location"]').forEach(inp => {
+        inp.addEventListener('change', recalculateAndCheck);
+    });
+    syncOptionCardsUI();
 });
 </script>
 

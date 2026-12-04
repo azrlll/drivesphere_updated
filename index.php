@@ -209,10 +209,14 @@ $pdo = getDBConnection();
                     </div>
                 </div>
 
+                <?php
+                    $fvStartRate = get_vehicle_starting_rate($fv);
+                    $fvMultiRate = get_vehicle_configured_rate_count($fv) > 1;
+                ?>
                 <div class="card-footer">
                     <div class="price">
-                        <span class="currency-label">DAILY RATE</span>
-                        <div><strong>₱<?= number_format($fv['daily_rate'], 0) ?></strong> <span class="period">/ day</span></div>
+                        <span class="currency-label"><?= $fvMultiRate ? 'STARTING RATE' : 'DAILY RATE' ?></span>
+                        <div><strong><?= $fvMultiRate ? 'From ' : '' ?>₱<?= number_format($fvStartRate, 0) ?></strong> <span class="period">/ day</span></div>
                     </div>
                     <a href="<?= e($fLoginLink) ?>" class="btn btn-primary">
                         Rent Now <i class="fa-solid fa-arrow-up-right-from-square"></i>

@@ -240,7 +240,8 @@ foreach ($dbFeatured as $row) {
             ['icon' => 'fa-solid fa-gas-pump', 'title' => $row['fuel_type'], 'sub' => 'Fuel Type'],
             ['icon' => 'fa-solid fa-user-group', 'title' => $row['seating_capacity'] . ' Seats', 'sub' => 'Capacity']
         ],
-        'rate' => number_format($row['daily_rate'], 0)
+        'rate' => number_format(get_vehicle_starting_rate($row), 0),
+        'multi_rate' => get_vehicle_configured_rate_count($row) > 1
     ];
 }
 ?>
@@ -417,9 +418,9 @@ foreach ($dbFeatured as $row) {
                 <!-- Footer: Daily Rate & Rent Now Button -->
                 <div class="featured-card-footer">
                     <div class="f-rate-block">
-                        <span class="f-rate-label">DAILY RATE</span>
+                        <span class="f-rate-label"><?= !empty($v['multi_rate']) ? 'STARTING RATE' : 'DAILY RATE' ?></span>
                         <div>
-                            <span class="f-rate-val">₱<?= e($v['rate']) ?></span>
+                            <span class="f-rate-val"><?= !empty($v['multi_rate']) ? 'From ' : '' ?>₱<?= e($v['rate']) ?></span>
                             <span class="f-rate-period">/ day</span>
                         </div>
                     </div>

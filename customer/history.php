@@ -90,7 +90,7 @@ foreach ($dbRows as $r) {
         'status_pill_style'  => $statusPillStyle,
         'status_sub'         => $statusSub,
         'rejection_reason'   => $r['rejection_reason'] ?? '',
-        'spec'               => 'Plate # ' . $r['plate_number'] . ' &bull; ' . ($r['category'] ?: ($r['category_name'] ?: 'Vehicle')),
+        'spec'               => 'Plate # ' . $r['plate_number'] . ' &bull; ' . service_type_short_label($r['service_type'] ?? 'self_drive') . ' &bull; ' . driving_location_short_label($r['driving_location'] ?? 'city'),
         'dates'              => date('M d, Y', strtotime($r['pickup_date'])) . ' &ndash; ' . date('M d, Y', strtotime($r['return_date'])),
         'price_label'        => ($statusType === 'completed') ? 'Settled Amount' : 'Total Booking',
         'price'              => number_format($displayAmount, 2),

@@ -12,6 +12,8 @@ $returnIn  = trim($_GET['return_date'] ?? $_POST['return_date'] ?? '');
 $pickupTimeIn = trim($_GET['pickup_time'] ?? $_POST['pickup_time'] ?? '09:00');
 $returnTimeIn = trim($_GET['return_time'] ?? $_POST['return_time'] ?? '18:00');
 $branchCode = trim($_GET['branch_code'] ?? $_GET['hub'] ?? $_GET['pickup_location'] ?? '');
+$serviceTypeIn = trim($_GET['service_type'] ?? $_POST['service_type'] ?? '');
+$drivingLocIn  = trim($_GET['driving_location'] ?? $_POST['driving_location'] ?? '');
 
 if ($vehicleId <= 0) {
     echo json_encode(['available' => false, 'message' => 'Invalid vehicle ID specified.']);
@@ -113,8 +115,19 @@ if ($conflict) {
 
 // Calculate days (supports same-day rental duration with 1 day minimum)
 $days = rental_days($pickupSql, $returnSql);
-$dailyRate = (float)$vehicle['daily_rate'];
-$pricing = calc_price($dailyRate, $days);
+$defaultOpt = get_vehicle_default_option($vehicle);
+$serviceType = $serviceTypeIn !== '' ? $serviceTypeIn : $defaultOpt['service_type'];
+$drivingLoc  = $drivingLocIn !== '' ? $drivingLocIn : $defaultOpt['driving_location'];
+
+$pricing = calc_rental_pricing($vehicle, $serviceType, $drivingLoc, $days);
+if ($pricing === null) {
+    echo json_encode([
+        'available'  => false,
+        'rate_error' => true,
+        'message'    => 'The selected rental service or driving location is not supported for this vehicle. Please choose an available option.'
+    ]);
+    exit;
+}
 
 $ohCfgApi = get_office_hours_config($pdo);
 echo json_encode([
@@ -125,11 +138,20 @@ echo json_encode([
     'model'       => $vehicle['model'],
     'year'        => (int)$vehicle['year'],
     'days'        => $days,
-    'daily_rate'  => $dailyRate,
-    'subtotal'    => $pricing['base'],
-    'vat'         => $pricing['vat'],
-    'deposit'     => $pricing['deposit'],
-    'total'       => $pricing['total'],
+    'service_type'            => $pricing['service_type'],
+    'service_label'           => $pricing['service_label'],
+    'driving_location'        => $pricing['driving_location'],
+    'location_label'          => $pricing['location_label'],
+    'daily_rate'              => $pricing['daily_rate'],
+    'vehicle_daily_rate'      => $pricing['vehicle_daily_rate'],
+    'driver_fee_per_day'      => $pricing['driver_fee_per_day'],
+    'driver_included_in_rate' => $pricing['driver_included_in_rate'],
+    'subtotal'                => $pricing['base'],
+    'driver_fee'              => $pricing['driver_fee'],
+    'vat'                     => $pricing['vat'],
+    'late_fee_per_day'        => $pricing['late_fee_per_day'],
+    'deposit'                 => $pricing['deposit'],
+    'total'                   => $pricing['total'],
     'pickup_date' => date('Y-m-d', $pickupTimestamp),
     'return_date' => date('Y-m-d', $returnTimestamp),
     'pickup_time' => date('H:i', $pickupTimestamp),

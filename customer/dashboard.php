@@ -105,7 +105,8 @@ foreach ($dbVehicles as $v) {
             ['icon' => 'fa-solid fa-user-group', 'title' => $v['seating_capacity'] . ' Seats', 'sub' => 'Capacity'],
             ['icon' => 'fa-solid fa-gas-pump', 'title' => $v['fuel_type'], 'sub' => 'Engine / Fuel']
         ],
-        'rate' => number_format($v['daily_rate'], 0)
+        'rate' => number_format(get_vehicle_starting_rate($v), 0),
+        'multi_rate' => get_vehicle_configured_rate_count($v) > 1
     ];
 };
 
@@ -379,9 +380,9 @@ unset($catData);
                         <!-- Card Footer: Rate & Action Button -->
                         <div class="v-card-footer">
                             <div class="v-price-block">
-                                <span class="price-label">Rental rate</span>
+                                <span class="price-label"><?= !empty($v['multi_rate']) ? 'Starting rate' : 'Rental rate' ?></span>
                                 <div>
-                                    <span class="price-val">₱<?= e($v['rate']) ?></span>
+                                    <span class="price-val"><?= !empty($v['multi_rate']) ? 'From ' : '' ?>₱<?= e($v['rate']) ?></span>
                                     <span class="price-period">/ day</span>
                                 </div>
                             </div>

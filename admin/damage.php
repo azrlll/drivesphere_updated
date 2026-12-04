@@ -45,9 +45,17 @@ $dis = $settled ? 'disabled' : '';
       <div class="kv"><div><small>Odometer turn-in</small><?= number_format($b['odometer_in']) ?> km</div><div><small>Fuel level returned</small><?= e($b['fuel_level']) ?></div><div><small>Returned</small><?= date('M j, g:i A', strtotime($b['returned_at'])) ?></div></div>
     </div>
   </div>
+  <?php
+    $appliedRateDmg = get_reservation_applied_rate($b);
+    $svcTypeDmg = $b['service_type'] ?? 'self_drive';
+    $drvLocDmg = $b['driving_location'] ?? 'city';
+    $driverFeeDmg = (float)($b['driver_fee'] ?? 0);
+  ?>
   <div class="card"><h3>Fiscal breakdown</h3>
-    <div class="line"><span>Price per day</span><b><?= money($b['daily_rate']) ?></b></div>
+    <div class="line"><span>Service &amp; location</span><b><?= e(service_type_short_label($svcTypeDmg)) ?> &middot; <?= e(driving_location_short_label($drvLocDmg)) ?></b></div>
+    <div class="line"><span>Agreed price per day</span><b><?= money($appliedRateDmg) ?></b></div>
     <div class="line"><span>Rented days</span><b><?= (int)$b['days'] ?></b></div>
+    <?php if ($svcTypeDmg === 'with_driver' || $driverFeeDmg > 0): ?><div class="line"><span>Driver fee</span><b><?= $driverFeeDmg > 0 ? money($driverFeeDmg) : 'Included' ?></b></div><?php endif; ?>
     <div class="line"><span>Base rental + VAT</span><b><?= money($b['total_price']) ?></b></div>
     <div class="line"><span>Damage charges</span><b><?= money($b['damage_charge']) ?></b></div>
     <div class="field" style="margin-top:12px"><label>Discount (₱)</label><input type="number" step="0.01" min="0" name="discount" value="<?= e($b['discount']) ?>" <?= $dis ?>></div>

@@ -9,11 +9,14 @@ $b = load_my_booking($pdo, $refCode);
 
 // Exact real DB financial breakdown (matches admin/damage.php 1:1)
 $days = max(1, (int)($b['days'] ?: 1));
-$dailyRate = (float)($b['daily_rate'] ?? 0);
+$dailyRate = get_reservation_applied_rate($b);
+$svcTypeChg = $b['service_type'] ?? 'self_drive';
+$drvLocChg = $b['driving_location'] ?? 'city';
+$driverFeeChg = (float)($b['driver_fee'] ?? 0);
 $fallbackPricing = calc_price($dailyRate, $days);
 $baseAmount = ((float)($b['base_amount'] ?? 0) > 0) ? (float)$b['base_amount'] : $fallbackPricing['base'];
 $vatAmount = ((float)($b['vat_amount'] ?? 0) > 0) ? (float)$b['vat_amount'] : $fallbackPricing['vat'];
-$rentalTotalWithVat = ((float)($b['total_price'] ?? 0) > 0) ? (float)$b['total_price'] : round($baseAmount + $vatAmount, 2);
+$rentalTotalWithVat = ((float)($b['total_price'] ?? 0) > 0) ? (float)$b['total_price'] : round($baseAmount + $driverFeeChg + $vatAmount, 2);
 
 // Real Damage Charge (Customer is actually charged what Admin assesses)
 $damageCharge = max(0.0, (float)($b['damage_charge'] ?? 0));
@@ -193,7 +196,11 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
 
             <div class="dmg-finance-list">
                 <div class="dmg-finance-row">
-                    <span class="lbl"><i class="fa-solid fa-receipt"></i> Price per day</span>
+                    <span class="lbl"><i class="fa-solid fa-sliders"></i> Service &amp; Driving Location</span>
+                    <span class="val"><?= e(service_type_label($svcTypeChg)) ?> &middot; <?= e(driving_location_label($drvLocChg)) ?></span>
+                </div>
+                <div class="dmg-finance-row">
+                    <span class="lbl"><i class="fa-solid fa-receipt"></i> Agreed price per day</span>
                     <span class="val"><?= money($dailyRate) ?></span>
                 </div>
                 <div class="dmg-finance-row">
@@ -204,6 +211,12 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
                     <span class="lbl"><i class="fa-solid fa-car"></i> Base Rental Subtotal</span>
                     <span class="val"><?= money($baseAmount) ?></span>
                 </div>
+                <?php if ($svcTypeChg === 'with_driver' || $driverFeeChg > 0): ?>
+                <div class="dmg-finance-row">
+                    <span class="lbl"><i class="fa-solid fa-user-tie"></i> Driver Fee</span>
+                    <span class="val"><?= $driverFeeChg > 0 ? money($driverFeeChg) : 'Included' ?></span>
+                </div>
+                <?php endif; ?>
                 <div class="dmg-finance-row">
                     <span class="lbl"><i class="fa-solid fa-file-invoice"></i> Mandatory Government VAT (12%)</span>
                     <span class="val"><?= money($vatAmount) ?></span>
