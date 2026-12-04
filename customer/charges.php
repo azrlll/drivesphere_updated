@@ -267,7 +267,7 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
                             <div>
                                 <div style="font-size:15px;font-weight:800;color:#166534;">Settlement Finalized &bull; Account Cleared</div>
                                 <div style="font-size:12.5px;color:#15803d;">
-                                    Finalized by DriveSphere Fleet Command<?= !empty($b['settled_at']) ? ' on ' . date('M j, Y · g:i A', strtotime($b['settled_at'])) : '' ?>.
+                                    Finalized by DriveSphere Fleet Command<?= !empty($b['settled_at']) ? ' on ' . date('M j, Y · g:i A', strtotime($b['settled_at'])) . ' PHT' : '' ?>.
                                 </div>
                             </div>
                         </div>

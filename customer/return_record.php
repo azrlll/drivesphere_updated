@@ -10,8 +10,9 @@ $b = load_my_booking($pdo, $refCode);
 // Handle POST: Customer confirms return record -> save timestamp in DB & redirect to final charges
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && !empty($_POST['confirm_return'])) {
     csrf_check('customer/return_record.php?ref=' . urlencode($b['reference_code']));
-    $pdo->prepare("UPDATE reservations SET customer_return_confirmed_at = NOW() WHERE id = ? AND user_id = ?")
-        ->execute([(int)$b['id'], customer_user_id()]);
+    $nowPht = date('Y-m-d H:i:s');
+    $pdo->prepare("UPDATE reservations SET customer_return_confirmed_at = ? WHERE id = ? AND user_id = ?")
+        ->execute([$nowPht, (int)$b['id'], customer_user_id()]);
     flash_set('success', 'Return record confirmed! Proceeding to your damage overview and final charges.');
     redirect('customer/charges.php?ref=' . urlencode($b['reference_code']));
 }

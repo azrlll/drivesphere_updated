@@ -26,11 +26,12 @@ switch ($op) {
         if (!vehicle_is_available($pdo, $r['vehicle_id'], $r['pickup_date'], $r['return_date'], $r['id'])) {
             flash_set('error', 'Cannot approve: the vehicle is not available for those dates (maintenance or overlapping booking).'); break;
         }
+        $nowPht = date('Y-m-d H:i:s');
         $isDigitalPay = in_array($r['payment_method'] ?? '', ['GCash', 'Maya', 'Bank Transfer'], true);
         if ($isDigitalPay) {
-            $pdo->prepare("UPDATE reservations SET status='reserved', payment_status='verified', approved_at=NOW() WHERE id=?")->execute([$id]);
+            $pdo->prepare("UPDATE reservations SET status='reserved', payment_status='verified', approved_at=? WHERE id=?")->execute([$nowPht, $id]);
         } else {
-            $pdo->prepare("UPDATE reservations SET status='reserved', approved_at=NOW() WHERE id=?")->execute([$id]);
+            $pdo->prepare("UPDATE reservations SET status='reserved', approved_at=? WHERE id=?")->execute([$nowPht, $id]);
         }
         $pdo->prepare("UPDATE notifications SET is_read=1 WHERE audience='admin' AND is_read=0 AND (message LIKE ? OR title LIKE ?)")->execute(['%' . $r['reference_code'] . '%', '%' . $r['reference_code'] . '%']);
         $vehName = trim(($r['brand'] ?: $r['make']) . ' ' . $r['model']);

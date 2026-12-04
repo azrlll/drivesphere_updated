@@ -24,7 +24,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($b['user_id']) add_notification($pdo, $b['user_id'], 'customer', 'security', 'Vehicle return recorded', 'Your ' . $b['make'] . ' ' . $b['model'] . ' was checked in. Final charges will follow.', 'customer/return_record.php?ref=' . $b['reference_code']);
 
     if (($_POST['next'] ?? '') === 'no_damage') {   // close the rental right away
-        $pdo->prepare("UPDATE reservations SET status='completed', payment_status='verified', final_total=total_price, damage_charge=0, discount=0, settled_at=NOW() WHERE id=?")->execute([$b['id']]);
+        $nowPht = date('Y-m-d H:i:s');
+        $pdo->prepare("UPDATE reservations SET status='completed', payment_status='verified', final_total=total_price, damage_charge=0, discount=0, settled_at=? WHERE id=?")->execute([$nowPht, $b['id']]);
         if ($b['user_id']) add_notification($pdo, $b['user_id'], 'customer', 'payment', 'Rental settled — ' . $b['reference_code'], 'No damage found. Your security deposit is released.', 'customer/charges.php?ref=' . $b['reference_code']);
         flash_set('success', 'Return confirmed without damage. Rental completed.');
         redirect('admin/rentals.php?tab=completed');
