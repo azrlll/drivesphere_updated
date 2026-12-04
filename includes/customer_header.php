@@ -39,10 +39,10 @@ $C = BASE_URL . 'customer/';
 <title><?= e($pageTitle ?? 'Customer') ?> - DriveSphere</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="<?= BASE_URL ?>css/portal.css?v=<?= filemtime(__DIR__ . '/../css/portal.css') ?>">
 <?php if (!empty($includeGlobalCss)): ?>
 <link rel="stylesheet" href="<?= BASE_URL ?>css/global.css?v=<?= filemtime(__DIR__ . '/../css/global.css') ?>">
 <?php endif; ?>
+<link rel="stylesheet" href="<?= BASE_URL ?>css/portal.css?v=<?= filemtime(__DIR__ . '/../css/portal.css') ?>">
 </head>
 <body class="portal">
 <header class="p-nav">
@@ -138,6 +138,6 @@ $C = BASE_URL . 'customer/';
 <?php if (empty($fullWidth)): ?>
 <div class="p-wrap">
 <?php flash_show(); ?>
-<?php else: ?>
+<?php elseif (!empty($_SESSION['flash'])): ?>
 <div class="container" style="padding-top: 14px;"><?php flash_show(); ?></div>
 <?php endif; ?>

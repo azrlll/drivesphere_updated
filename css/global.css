@@ -1076,12 +1076,12 @@
    .policy-article h2 { font-size: 24px; font-weight: 700; color: var(--text-dark); margin-bottom: 32px; padding-bottom: 24px; border-bottom: 1px solid var(--border-color); }
 
    .policy-items-list { display: flex; flex-direction: column; gap: 24px; }
-   .policy-article .p-item, .p-item { display: block !important; padding: 0 0 24px 0 !important; border-bottom: 1px solid var(--border-color) !important; border-radius: 0 !important; background: transparent !important; }
-   .policy-article .p-item:hover, .p-item:hover { background: transparent !important; color: inherit !important; }
-   .policy-article .p-item.border-none, .p-item.border-none { border-bottom: none !important; padding-bottom: 0 !important; }
-   .policy-article .p-item-header, .p-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
-   .policy-article .p-item h4, .p-item h4 { font-size: 15px !important; font-weight: 600 !important; color: var(--text-dark) !important; margin-bottom: 12px !important; }
-   .policy-article .p-item p, .p-item p { font-size: 13px !important; color: var(--text-muted) !important; line-height: 1.6 !important; }
+   .policy-article .p-item { display: block; padding: 0 0 24px 0; border-bottom: 1px solid var(--border-color); border-radius: 0; background: transparent; }
+   .policy-article .p-item:hover { background: transparent; color: inherit; }
+   .policy-article .p-item.border-none { border-bottom: none; padding-bottom: 0; }
+   .policy-article .p-item-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; }
+   .policy-article .p-item h4 { font-size: 15px; font-weight: 600; color: var(--text-dark); margin-bottom: 12px; }
+   .policy-article .p-item p { font-size: 13px; color: var(--text-muted); line-height: 1.6; }
    .sub-badge { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 600; color: var(--primary-blue); background: #f0f7ff; padding: 6px 12px; border-radius: 4px; margin-top: 12px; }
    .status-badge-small { font-size: 10px; background: #ecfdf5; color: var(--tag-green); padding: 4px 8px; border-radius: 4px; font-weight: 600; display: flex; align-items: center; gap: 4px;}
 
