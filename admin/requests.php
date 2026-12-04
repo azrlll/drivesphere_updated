@@ -1,5 +1,5 @@
 <?php
-$pageTitle = 'Customer Rental Requests'; $nav = 'rentals';
+$pageTitle = 'Booking Requests'; $nav = 'requests';
 require_once __DIR__ . '/../includes/admin_header.php';
 
 $tabs = ['pending' => 'Pending', 'reserved' => 'Reserved', 'rejected' => 'Rejected', 'all' => 'All Requests'];

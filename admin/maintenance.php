@@ -5,5 +5,5 @@
  */
 $_GET['status'] = 'maintenance';
 $pageTitle = 'Fleet Maintenance';
-$nav = 'manage';
+$nav = 'maintenance';
 require __DIR__ . '/manage.php';

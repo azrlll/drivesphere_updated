@@ -1,5 +1,5 @@
 <?php
-$pageTitle = 'Merchant Overview'; $nav = 'merchant';
+$pageTitle = 'Reports & Revenue Analytics'; $nav = 'reports';
 require_once __DIR__ . '/../includes/admin_header.php';
 
 $active = "('reserved','en_route','returned','completed')";
@@ -23,7 +23,7 @@ if (!in_array($year, array_map('intval', $years), true)) {
 $recent = $pdo->query("SELECT r.*, v.make, v.model, u.first_name, u.last_name FROM reservations r JOIN vehicles v ON r.vehicle_id=v.id LEFT JOIN users u ON r.user_id=u.id WHERE r.status IN $active ORDER BY r.created_at DESC, r.id DESC LIMIT 8")->fetchAll();
 ?>
 <span class="badge b-blue">MERCHANT HUB &middot; <?= e($merchant['merchant_name']) ?></span>
-<h1 class="t" style="margin-top:8px">Merchant Operations Overview &amp; Financials</h1>
+<h1 class="t" style="margin-top:8px">Reports &amp; Revenue Analytics</h1>
 <p class="sub">Company revenue, booking volume and rental performance. <a href="<?= $A ?>settings.php">Merchant profile &amp; settings &rarr;</a></p>
 <div class="grid4" style="margin-bottom:18px">
   <div class="stat"><small>Total revenue (booked)</small><b><?= money($totalRev) ?></b></div>

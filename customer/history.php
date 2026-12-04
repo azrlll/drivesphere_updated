@@ -1,6 +1,6 @@
 <?php
-$pageTitle = 'Rental History';
-$nav = '';
+$pageTitle = 'My Bookings & Rental History';
+$nav = 'history';
 require_once __DIR__ . '/../includes/customer_header.php';
 
 // Fetch customer's own reservations from database (no fake fallback records)

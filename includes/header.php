@@ -4,18 +4,19 @@ require_once __DIR__ . '/functions.php';
 
 $currentPage = basename($_SERVER['PHP_SELF']);
 $navLinks = [
-    'index.php'  => 'Home',
-    'rental.php' => 'Rental',
-    'fleet.php'  => 'Fleet',
-    'about.php'  => 'About',
-    'help.php'   => 'Help'
+    'index.php'   => 'Home',
+    'rental.php'  => 'Browse Vehicles',
+    'fleet.php'   => 'Fleet Guide',
+    'about.php'   => 'About',
+    'help.php'    => 'Help &amp; FAQ',
+    'contact.php' => 'Contact'
 ];
 
 // Determine the active link so the user always knows which page/section they are on
 $activePage = $currentPage;
 if ($currentPage === 'book.php') {
     $activePage = 'rental.php';
-} elseif (in_array($currentPage, ['terms.php', 'policies.php', 'contact.php'])) {
+} elseif (in_array($currentPage, ['terms.php', 'policies.php'])) {
     $activePage = 'help.php';
 }
 ?>
@@ -35,6 +36,16 @@ if ($currentPage === 'book.php') {
     </nav>
 
     <div class="header-actions">
+        <?php if (!is_customer()): ?>
+        <div class="ds-pub-auth-links">
+            <a href="<?= BASE_URL ?>login.php" class="ds-pub-btn-login">Log In</a>
+            <a href="<?= BASE_URL ?>register.php" class="ds-pub-btn-register">Register</a>
+        </div>
+        <?php else: ?>
+        <div class="ds-pub-auth-links">
+            <a href="<?= BASE_URL ?>customer/dashboard.php" class="ds-pub-btn-register"><i class="fa-solid fa-gauge-high"></i> My Portal</a>
+        </div>
+        <?php endif; ?>
         <button class="public-burger" id="publicBurger" type="button" aria-label="Toggle Menu" aria-expanded="false">
             <i class="fa-solid fa-bars"></i>
         </button>

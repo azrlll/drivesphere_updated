@@ -26,6 +26,9 @@ if (!$me) {
 $unread = $pdo->prepare("SELECT COUNT(*) FROM notifications WHERE audience='customer' AND user_id=? AND is_read=0");
 $unread->execute([$me['id']]);
 $unread = (int)$unread->fetchColumn();
+$myActiveBookingsNav = $pdo->prepare("SELECT COUNT(*) FROM reservations WHERE user_id=? AND status IN ('pending','reserved','en_route')");
+$myActiveBookingsNav->execute([$me['id']]);
+$myActiveBookingsNav = (int)$myActiveBookingsNav->fetchColumn();
 $nav = $nav ?? '';
 $C = BASE_URL . 'customer/';
 ?><!DOCTYPE html>
@@ -57,10 +60,11 @@ $C = BASE_URL . 'customer/';
     <button class="p-burger" id="burger" aria-label="Menu" type="button"><i class="fa-solid fa-bars"></i></button>
 
     <nav class="p-links" id="navLinks">
-      <a href="<?= $C ?>dashboard.php" class="<?= $nav === 'dashboard' ? 'active' : '' ?>">Dashboard</a>
-      <a href="<?= $C ?>browse.php" class="<?= $nav === 'browse' ? 'active' : '' ?>">Browse</a>
-      <a href="<?= $C ?>about.php" class="<?= $nav === 'about' ? 'active' : '' ?>">About</a>
-      <a href="<?= $C ?>help.php" class="<?= $nav === 'help' ? 'active' : '' ?>">Help</a>
+      <a href="<?= $C ?>dashboard.php" class="<?= $nav === 'dashboard' ? 'active' : '' ?>"><i class="fa-solid fa-house" style="font-size:12px;"></i> Dashboard</a>
+      <a href="<?= $C ?>browse.php" class="<?= $nav === 'browse' ? 'active' : '' ?>"><i class="fa-solid fa-car-side" style="font-size:12px;"></i> Browse Vehicles</a>
+      <a href="<?= $C ?>history.php" class="<?= $nav === 'history' ? 'active' : '' ?>"><i class="fa-solid fa-calendar-check" style="font-size:12px;"></i> My Bookings<?php if ($myActiveBookingsNav > 0): ?><span class="nav-pill-count nav-pill-warn"><?= $myActiveBookingsNav ?></span><?php endif; ?></a>
+      <a href="<?= $C ?>documents.php" class="<?= $nav === 'documents' ? 'active' : '' ?>"><i class="fa-solid fa-id-card-clip" style="font-size:12px;"></i> Documents</a>
+      <a href="<?= $C ?>notifications.php" class="<?= $nav === 'notifications' ? 'active' : '' ?>"><i class="fa-regular fa-bell" style="font-size:12px;"></i> Notifications<?php if ($unread > 0): ?><span class="nav-pill-count"><?= $unread ?></span><?php endif; ?></a>
     </nav>
 
     <div class="p-acc">
@@ -100,18 +104,24 @@ $C = BASE_URL . 'customer/';
         </div>
 
         <div class="p-menu-list">
+          <a href="<?= $C ?>history.php" class="p-item">
+            <span class="p-item-left"><i class="fa-solid fa-clock-rotate-left"></i> My Bookings &amp; History</span>
+          </a>
           <a href="<?= $C ?>documents.php" class="p-item">
             <span class="p-item-left"><i class="fa-solid fa-id-card-clip"></i> Verification &amp; Documents</span>
-          </a>
-          <a href="<?= $C ?>settings.php" class="p-item">
-            <span class="p-item-left"><i class="fa-solid fa-gear"></i> Settings</span>
           </a>
           <a href="<?= $C ?>notifications.php" class="p-item">
             <span class="p-item-left"><i class="fa-regular fa-bell"></i> Notifications</span>
             <?php if ($unread > 0): ?><span class="dot"><?= $unread ?></span><?php endif; ?>
           </a>
-          <a href="<?= $C ?>history.php" class="p-item">
-            <span class="p-item-left"><i class="fa-solid fa-clock-rotate-left"></i> My Rental History</span>
+          <a href="<?= $C ?>settings.php" class="p-item">
+            <span class="p-item-left"><i class="fa-solid fa-gear"></i> Account Settings</span>
+          </a>
+          <a href="<?= $C ?>help.php" class="p-item">
+            <span class="p-item-left"><i class="fa-regular fa-circle-question"></i> Help &amp; FAQs</span>
+          </a>
+          <a href="<?= BASE_URL ?>terms.php" class="p-item">
+            <span class="p-item-left"><i class="fa-solid fa-file-contract"></i> Terms &amp; Conditions</span>
           </a>
         </div>
 

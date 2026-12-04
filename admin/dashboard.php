@@ -29,6 +29,27 @@ $reservedUnits  = (int)$pdo->query("SELECT COUNT(DISTINCT r.vehicle_id) FROM res
 $unavailableUnits = (int)$pdo->query("SELECT COUNT(*) FROM vehicles v WHERE (v.status='maintenance' OR v.is_posted=0 OR EXISTS (SELECT 1 FROM reservations r WHERE r.vehicle_id = v.id AND r.status='en_route')) " . ($branchFilter > 0 ? "AND v.branch_id = $branchFilter" : ""))->fetchColumn();
 $availUnits     = (int)$pdo->query("SELECT COUNT(*) FROM vehicles v WHERE v.status='available' AND v.is_posted=1 AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.vehicle_id = v.id AND r.status IN ('pending','reserved','en_route') AND r.return_date >= NOW()) " . ($branchFilter > 0 ? "AND v.branch_id = $branchFilter" : ""))->fetchColumn();
 $pendingRequests = (int)$pdo->query("SELECT COUNT(*) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='pending' $bWhereResAnd")->fetchColumn();
+$approvedBookings = (int)$pdo->query("SELECT COUNT(*) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status IN ('reserved','en_route','returned','completed') $bWhereResAnd")->fetchColumn();
+$rejectedBookings = (int)$pdo->query("SELECT COUNT(*) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='rejected' $bWhereResAnd")->fetchColumn();
+
+$recentBookingActivity = $pdo->query("
+    SELECT r.id, r.reference_code, r.status, r.pickup_date, r.return_date, r.total_price, r.is_same_day,
+           v.brand, v.make, v.model, u.first_name, u.last_name, r.driver_name
+    FROM reservations r
+    JOIN vehicles v ON r.vehicle_id = v.id
+    LEFT JOIN users u ON r.user_id = u.id
+    WHERE 1=1 $bWhereResAnd
+    ORDER BY r.created_at DESC, r.id DESC
+    LIMIT 5
+")->fetchAll(PDO::FETCH_ASSOC);
+
+$recentAdminNotifs = $pdo->query("
+    SELECT id, title, message, link, is_read, created_at
+    FROM notifications
+    WHERE audience = 'admin'
+    ORDER BY created_at DESC, id DESC
+    LIMIT 4
+")->fetchAll(PDO::FETCH_ASSOC);
 
 // Mutually exclusive Donut percentages (sum <= 100%)
 $pctAvail  = $totalUnits > 0 ? round(($availUnits / $totalUnits) * 100) : 0;
@@ -211,61 +232,114 @@ $currentMonthLabel = date('F Y');
     </div>
   </div>
 
-  <!-- Admin Vehicle Inventory Monitoring Key Statistics -->
-  <div class="adm-inventory-kpi-bar">
-    <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
-      <div style="font-size:10.5px; font-weight:700; color:#64748b; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
-        <span>Total Units</span>
-        <i class="fa-solid fa-car" style="color:#0284c7; font-size:13px;"></i>
-      </div>
-      <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $totalUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $selectedBranch ? e($selectedBranch['city']) . ' Hub' : 'All ' . count($allBranches) . ' Hubs' ?></div>
+  <!-- Admin Operational KPI Strip (100% Real DB Data: Vehicles & Bookings) -->
+  <div class="ds-adm-kpi-grid">
+    <a href="<?= $A ?>manage.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" class="ds-adm-kpi kpi-navy">
+      <div class="ds-adm-kpi-lbl">Total Vehicles</div>
+      <div class="ds-adm-kpi-num"><?= $totalUnits ?></div>
+      <div class="ds-adm-kpi-sub"><?= $selectedBranch ? e($selectedBranch['city']) . ' Hub' : 'Across ' . count($allBranches) . ' hubs' ?></div>
     </a>
 
-    <a href="<?= $A ?>manage.php?status=available<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #ccfbf1; border-left:4px solid #0d9488; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
-      <div style="font-size:10.5px; font-weight:700; color:#0d9488; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
-        <span>Available</span>
-        <i class="fa-solid fa-circle-check" style="color:#0d9488; font-size:13px;"></i>
-      </div>
-      <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $availUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctAvail ?>% ready now</div>
+    <a href="<?= $A ?>manage.php?status=available<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" class="ds-adm-kpi kpi-green">
+      <div class="ds-adm-kpi-lbl">Available Vehicles</div>
+      <div class="ds-adm-kpi-num"><?= $availUnits ?></div>
+      <div class="ds-adm-kpi-sub"><?= $pctAvail ?>% ready to book</div>
     </a>
 
-    <a href="<?= $A ?>rentals.php?tab=reserved" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #8392a5; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
-      <div style="font-size:10.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
-        <span>Reserved</span>
-        <i class="fa-solid fa-clock" style="color:#64748b; font-size:13px;"></i>
-      </div>
-      <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $reservedUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctRes ?>% booked</div>
+    <a href="<?= $A ?>maintenance.php<?= $branchFilter > 0 ? '?branch=' . $branchFilter : '' ?>" class="ds-adm-kpi kpi-red">
+      <div class="ds-adm-kpi-lbl">Under Maintenance</div>
+      <div class="ds-adm-kpi-num"><?= $maintUnits ?></div>
+      <div class="ds-adm-kpi-sub"><?= $pctMaint ?>% in service bay</div>
     </a>
 
-    <a href="<?= $A ?>rentals.php?tab=en_route" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #dbeafe; border-left:4px solid #0284c7; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
-      <div style="font-size:10.5px; font-weight:700; color:#0369a1; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
-        <span>Rented / En Route</span>
-        <i class="fa-solid fa-route" style="color:#0284c7; font-size:13px;"></i>
-      </div>
-      <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $rentedUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctRented ?>% on the road</div>
+    <a href="<?= $A ?>requests.php?tab=pending" class="ds-adm-kpi kpi-amber">
+      <div class="ds-adm-kpi-lbl">Pending Bookings</div>
+      <div class="ds-adm-kpi-num"><?= $pendingRequests ?></div>
+      <div class="ds-adm-kpi-sub">Needs approval review</div>
     </a>
 
-    <a href="<?= $A ?>manage.php?status=maintenance<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #fee2e2; border-left:4px solid #dc2626; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
-      <div style="font-size:10.5px; font-weight:700; color:#dc2626; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
-        <span>Maintenance</span>
-        <i class="fa-solid fa-wrench" style="color:#dc2626; font-size:13px;"></i>
-      </div>
-      <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $maintUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;"><?= $pctMaint ?>% in shop</div>
+    <a href="<?= $A ?>rentals.php?tab=all" class="ds-adm-kpi">
+      <div class="ds-adm-kpi-lbl">Approved Bookings</div>
+      <div class="ds-adm-kpi-num"><?= $approvedBookings ?></div>
+      <div class="ds-adm-kpi-sub"><?= $rentedUnits ?> en route &middot; <?= $reservedUnits ?> reserved</div>
     </a>
 
-    <a href="<?= $A ?>manage.php?status=unavailable<?= $branchFilter > 0 ? '&branch=' . $branchFilter : '' ?>" style="text-decoration:none; color:inherit; background:#ffffff; border:1px solid #e2e8f0; border-left:4px solid #94a3b8; border-radius:12px; padding:14px 16px; box-shadow:0 1px 3px rgba(15,23,42,0.04); transition:transform 0.15s ease;" onmouseover="this.style.transform='translateY(-2px)'" onmouseout="this.style.transform='none'">
-      <div style="font-size:10.5px; font-weight:700; color:#475569; text-transform:uppercase; letter-spacing:0.03em; margin-bottom:6px; display:flex; align-items:center; justify-content:space-between;">
-        <span>Unavailable</span>
-        <i class="fa-solid fa-ban" style="color:#64748b; font-size:13px;"></i>
-      </div>
-      <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $unavailableUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;">Rented + Shop + Unposted</div>
+    <a href="<?= $A ?>requests.php?tab=rejected" class="ds-adm-kpi kpi-red">
+      <div class="ds-adm-kpi-lbl">Rejected Bookings</div>
+      <div class="ds-adm-kpi-num"><?= $rejectedBookings ?></div>
+      <div class="ds-adm-kpi-sub">Declined requests</div>
     </a>
+  </div>
+
+  <!-- Recent Booking Activity & Recent Notifications Split -->
+  <div class="ds-dash-main-split" style="margin-bottom:22px;">
+    <div class="ds-panel">
+      <div class="ds-panel-head">
+        <h2><i class="fa-solid fa-clock-rotate-left" style="color:#0369a1;"></i> Recent Booking Activity</h2>
+        <a href="<?= $A ?>rentals.php?tab=all" class="ds-link-sm">All Bookings &rarr;</a>
+      </div>
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr>
+              <th>Reference</th>
+              <th>Customer</th>
+              <th>Vehicle</th>
+              <th>Status</th>
+              <th>Action</th>
+            </tr>
+          </thead>
+          <tbody>
+            <?php foreach ($recentBookingActivity as $rb): ?>
+              <?php
+                $rbCust = trim(($rb['first_name'] ?? '') . ' ' . ($rb['last_name'] ?? '')) ?: ($rb['driver_name'] ?? 'Customer');
+                $rbVeh  = trim(($rb['brand'] ?: $rb['make']) . ' ' . $rb['model']);
+              ?>
+              <tr>
+                <td>
+                  <strong><?= e($rb['reference_code']) ?></strong>
+                  <?php if (!empty($rb['is_same_day'])): ?><br><span class="badge b-amber" style="font-size:9.5px;">Same-Day</span><?php endif; ?>
+                </td>
+                <td><?= e($rbCust) ?></td>
+                <td><?= e($rbVeh) ?><br><small class="sub"><?= date('M j', strtotime($rb['pickup_date'])) ?> &ndash; <?= date('M j', strtotime($rb['return_date'])) ?></small></td>
+                <td><?= status_badge($rb['status']) ?></td>
+                <td>
+                  <?php if ($rb['status'] === 'pending'): ?>
+                    <a href="<?= $A ?>requests.php?tab=pending" class="btn-b btn-sm">Review</a>
+                  <?php else: ?>
+                    <a href="<?= $A ?>receipt.php?id=<?= (int)$rb['id'] ?>" class="btn-o btn-sm">Open</a>
+                  <?php endif; ?>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+            <?php if (empty($recentBookingActivity)): ?>
+              <tr><td colspan="5" style="text-align:center; color:#64748b;">No bookings recorded yet.</td></tr>
+            <?php endif; ?>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="ds-panel">
+      <div class="ds-panel-head">
+        <h2><i class="fa-regular fa-bell" style="color:#0369a1;"></i> Recent Notifications</h2>
+        <a href="<?= $A ?>notifications.php" class="ds-link-sm">All Alerts &rarr;</a>
+      </div>
+      <?php if (!empty($recentAdminNotifs)): ?>
+        <?php foreach ($recentAdminNotifs as $an): ?>
+          <?php $anHref = !empty($an['link']) ? (BASE_URL . ltrim($an['link'], '/')) : ($A . 'notifications.php'); ?>
+          <a href="<?= e($anHref) ?>" class="ds-notif-item-mini <?= empty($an['is_read']) ? 'is-unread' : '' ?>">
+            <div style="flex:1; min-width:0;">
+              <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:2px;"><?= e($an['title']) ?></div>
+              <div style="font-size:11.5px; color:#475569; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;"><?= e($an['message']) ?></div>
+              <div style="font-size:10.5px; color:#94a3b8; margin-top:4px;"><?= date('M j, Y · g:i A', strtotime($an['created_at'])) ?> PHT</div>
+            </div>
+          </a>
+        <?php endforeach; ?>
+      <?php else: ?>
+        <div style="text-align:center; padding:24px 12px; color:#64748b; font-size:13px;">No recent admin notifications.</div>
+      <?php endif; ?>
+    </div>
   </div>
 
   <!-- Top 5 Most Rented Vehicles Section -->

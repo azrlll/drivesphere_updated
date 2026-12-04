@@ -1,6 +1,6 @@
 <?php
-$pageTitle = 'Manage Vehicles';
-$nav = 'manage';
+$pageTitle = $pageTitle ?? 'Manage Vehicles';
+$nav = $nav ?? 'manage';
 require_once __DIR__ . '/../includes/admin_header.php';
 
 // Filter parameters

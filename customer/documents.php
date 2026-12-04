@@ -1,6 +1,6 @@
 <?php
 $pageTitle = 'Renter Verification & Required Documents';
-$nav = '';
+$nav = 'documents';
 require_once __DIR__ . '/../includes/customer_header.php';
 
 $uid = customer_user_id();

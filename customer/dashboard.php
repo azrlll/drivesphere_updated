@@ -91,7 +91,7 @@ foreach ($dbVehicles as $v) {
         'branch_code' => $v['branch_code'] ?? '',
         'branch_city' => $v['branch_city'] ?: 'Metro Manila',
         'name' => $fullName,
-        'class' => 'Class: ' . $v['category'] . ' • ' . $v['year'],
+        'class' => 'Class: ' . $v['category'] . ' â€¢ ' . $v['year'],
         'image' => $image,
         'status' => $effectiveStatus,
         'approved_return' => $approvedReturnMap[(int)$v['id']] ?? null,
@@ -174,16 +174,204 @@ foreach ($categories as $catKey => &$catData) {
     $totalFilteredVehicles += count($catData['vehicles']);
 }
 unset($catData);
+
+// Real Customer Account Overview Data (Bookings, Pending, Verification, Recent Notifications)
+$stMyTrips = $pdo->prepare("
+    SELECT r.*, v.brand, v.make, v.model, v.plate_number, v.image_path, v.image_url
+    FROM reservations r
+    JOIN vehicles v ON r.vehicle_id = v.id
+    WHERE r.user_id = ?
+    ORDER BY FIELD(r.status, 'en_route', 'reserved', 'pending', 'returned', 'completed', 'rejected', 'cancelled'), r.pickup_date ASC, r.id DESC
+");
+$stMyTrips->execute([$me['id']]);
+$myAllTrips = $stMyTrips->fetchAll(PDO::FETCH_ASSOC);
+
+$myActiveTrips = [];
+$myPendingCount = 0;
+$myConfirmedCount = 0;
+$myCompletedCount = 0;
+foreach ($myAllTrips as $tr) {
+    if ($tr['status'] === 'pending') $myPendingCount++;
+    if (in_array($tr['status'], ['reserved', 'en_route'], true)) $myConfirmedCount++;
+    if ($tr['status'] === 'completed') $myCompletedCount++;
+    if (in_array($tr['status'], ['en_route', 'reserved', 'pending', 'returned'], true) && count($myActiveTrips) < 3) {
+        $myActiveTrips[] = $tr;
+    }
+}
+
+$myVerifSelf = evaluate_customer_verification($pdo, (int)$me['id'], 'self_drive', 'city');
+$myVerifDrv  = evaluate_customer_verification($pdo, (int)$me['id'], 'with_driver', 'city');
+
+$stMyNotifs = $pdo->prepare("
+    SELECT id, title, message, link, is_read, created_at
+    FROM notifications
+    WHERE audience = 'customer' AND user_id = ?
+    ORDER BY created_at DESC, id DESC
+    LIMIT 4
+");
+$stMyNotifs->execute([$me['id']]);
+$myRecentNotifs = $stMyNotifs->fetchAll(PDO::FETCH_ASSOC);
+$firstNameDash = trim((string)($me['first_name'] ?? 'Customer'));
 ?>
 
-<!-- Preload 3D Fleet Model & Draco Decoder for Instant Rendering -->
-<link rel="preload" href="<?= BASE_URL ?>assets/car.glb" as="fetch" crossorigin>
-<link rel="preload" href="<?= BASE_URL ?>js/draco/draco_decoder.wasm" as="fetch" crossorigin>
+<!-- ==========================================================================
+    1. CUSTOMER OVERVIEW HEADER & QUICK ACTIONS
+    ========================================================================== -->
+<section class="ds-dash-header">
+    <div>
+        <h1>Welcome back, <?= e($firstNameDash) ?></h1>
+        <p>Track your active bookings, check verification status, or browse available vehicles ready for Self-Drive and With-Driver rental.</p>
+    </div>
+    <div class="ds-dash-actions">
+        <a href="<?= $C ?>browse.php" class="ds-dash-cta-primary">
+            <i class="fa-solid fa-car-side"></i> Browse Vehicles
+        </a>
+        <a href="<?= $C ?>documents.php" class="ds-dash-cta-secondary">
+            <i class="fa-solid fa-id-card-clip"></i> <?= !empty($myVerifSelf['eligible']) ? 'Verified Documents' : 'Upload Documents' ?>
+        </a>
+    </div>
+</section>
+
+<!-- 2. AT-A-GLANCE STATUS CARDS (100% Real DB Data) -->
+<section class="ds-overview-grid">
+    <a href="<?= $C ?>history.php" class="ds-ov-card">
+        <div class="ds-ov-top">
+            <span class="ds-ov-label">Upcoming / Active</span>
+            <span class="ds-ov-icon"><i class="fa-solid fa-calendar-check"></i></span>
+        </div>
+        <div class="ds-ov-val"><?= $myConfirmedCount ?></div>
+        <div class="ds-ov-sub"><?= $myConfirmedCount > 0 ? 'Confirmed or currently on the road' : 'No active upcoming rental yet' ?></div>
+    </a>
+
+    <a href="<?= $C ?>history.php" class="ds-ov-card">
+        <div class="ds-ov-top">
+            <span class="ds-ov-label">Pending Requests</span>
+            <span class="ds-ov-icon" style="background:#fffbeb; color:#b45309;"><i class="fa-regular fa-clock"></i></span>
+        </div>
+        <div class="ds-ov-val"><?= $myPendingCount ?></div>
+        <div class="ds-ov-sub"><?= $myPendingCount > 0 ? 'Awaiting administrator confirmation' : 'No pending booking requests' ?></div>
+    </a>
+
+    <a href="<?= $C ?>documents.php" class="ds-ov-card">
+        <div class="ds-ov-top">
+            <span class="ds-ov-label">Verification Status</span>
+            <span class="ds-ov-icon" style="background:<?= !empty($myVerifSelf['eligible']) ? '#ecfdf3; color:#067647;' : '#fff7ed; color:#c2410c;' ?>">
+                <i class="fa-solid <?= !empty($myVerifSelf['eligible']) ? 'fa-circle-check' : 'fa-id-card' ?>"></i>
+            </span>
+        </div>
+        <div class="ds-ov-val" style="font-size:17px; padding-top:3px; color:<?= !empty($myVerifSelf['eligible']) ? '#067647' : '#b45309' ?>;">
+            <?= !empty($myVerifSelf['eligible']) ? 'Verified (All Modes)' : (!empty($myVerifDrv['eligible']) ? 'With-Driver Ready' : 'Action Needed') ?>
+        </div>
+        <div class="ds-ov-sub"><?= !empty($myVerifSelf['eligible']) ? 'Approved for Self-Drive & With-Driver' : 'Submit required ID/license before booking' ?></div>
+    </a>
+
+    <a href="<?= $C ?>notifications.php" class="ds-ov-card">
+        <div class="ds-ov-top">
+            <span class="ds-ov-label">Notifications</span>
+            <span class="ds-ov-icon" style="background:<?= $unread > 0 ? '#fef2f2; color:#dc2626;' : '#f1f5f9; color:#475569;' ?>">
+                <i class="fa-regular fa-bell"></i>
+            </span>
+        </div>
+        <div class="ds-ov-val"><?= $unread ?></div>
+        <div class="ds-ov-sub"><?= $unread > 0 ? 'Unread booking or account alerts' : 'You are all caught up' ?></div>
+    </a>
+</section>
+
+<!-- 3. CURRENT BOOKINGS + RECENT NOTIFICATIONS SPLIT -->
+<section class="ds-dash-main-split">
+    <!-- Left: Active, Upcoming & Pending Bookings -->
+    <div class="ds-panel">
+        <div class="ds-panel-head">
+            <h2><i class="fa-solid fa-car-on" style="color:#0369a1;"></i> Your Current &amp; Upcoming Bookings</h2>
+            <a href="<?= $C ?>history.php" class="ds-link-sm">View All History &rarr;</a>
+        </div>
+
+        <?php if (!empty($myActiveTrips)): ?>
+            <?php foreach ($myActiveTrips as $trip): ?>
+                <?php
+                    $tVehName = trim(($trip['brand'] ?: $trip['make']) . ' ' . $trip['model']);
+                    $tImg = vehicle_image_url($trip['image_path'] ?: $trip['image_url'], $tVehName);
+                    $tRefEnc = urlencode($trip['reference_code']);
+                ?>
+                <div class="ds-active-trip-row">
+                    <div class="ds-active-trip-img">
+                        <img src="<?= e($tImg) ?>" alt="<?= e($tVehName) ?>">
+                    </div>
+                    <div class="ds-active-trip-info">
+                        <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:3px;">
+                            <span class="ds-active-trip-title"><?= e($tVehName) ?></span>
+                            <?= status_badge($trip['status']) ?>
+                            <?php if (!empty($trip['is_same_day'])): ?>
+                                <span class="badge b-amber" style="font-size:10px;">Same-Day</span>
+                            <?php endif; ?>
+                        </div>
+                        <div class="ds-active-trip-meta">
+                            <strong>Ref #<?= e($trip['reference_code']) ?></strong> &middot;
+                            <?= date('M j, g:i A', strtotime($trip['pickup_date'])) ?> &ndash; <?= date('M j, g:i A', strtotime($trip['return_date'])) ?> PHT<br>
+                            <?= e($trip['pickup_location']) ?> &middot; <?= e(service_type_short_label($trip['service_type'] ?? 'self_drive')) ?> &middot; <?= money($trip['total_price']) ?>
+                        </div>
+                        <div style="display:flex; gap:6px; flex-wrap:wrap; margin-top:8px;">
+                            <a href="<?= $C ?>receipt.php?ref=<?= $tRefEnc ?>" class="btn-o btn-sm">View Details</a>
+                            <?php if (is_confirmed_booking_status($trip['status'])): ?>
+                                <a href="<?= $C ?>contract.php?ref=<?= $tRefEnc ?>" class="btn-b btn-sm"><i class="fa-solid fa-file-contract"></i> Contract</a>
+                                <a href="<?= $C ?>inspection.php?ref=<?= $tRefEnc ?>" class="btn-o btn-sm"><i class="fa-solid fa-clipboard-check"></i> Inspection</a>
+                            <?php endif; ?>
+                        </div>
+                    </div>
+                </div>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <div style="text-align:center; padding:26px 14px; background:#f8fafc; border:1px dashed #cbd5e1; border-radius:12px;">
+                <i class="fa-solid fa-car-side" style="font-size:26px; color:#94a3b8; margin-bottom:8px;"></i>
+                <div style="font-size:14.5px; font-weight:700; color:#0f172a; margin-bottom:4px;">No Active or Pending Bookings</div>
+                <p style="font-size:12.5px; color:#64748b; margin:0 0 14px;">Ready to plan your next trip? Browse available vehicles and view full rates upfront.</p>
+                <a href="<?= $C ?>browse.php" class="btn-b btn-sm"><i class="fa-solid fa-magnifying-glass"></i> Browse Available Vehicles</a>
+            </div>
+        <?php endif; ?>
+    </div>
+
+    <!-- Right: Recent Notifications -->
+    <div class="ds-panel">
+        <div class="ds-panel-head">
+            <h2><i class="fa-regular fa-bell" style="color:#0369a1;"></i> Recent Notifications</h2>
+            <a href="<?= $C ?>notifications.php" class="ds-link-sm">See All &rarr;</a>
+        </div>
+
+        <?php if (!empty($myRecentNotifs)): ?>
+            <?php foreach ($myRecentNotifs as $nf): ?>
+                <?php
+                    $nfHref = !empty($nf['link']) ? (BASE_URL . ltrim($nf['link'], '/')) : ($C . 'notifications.php');
+                ?>
+                <a href="<?= e($nfHref) ?>" class="ds-notif-item-mini <?= empty($nf['is_read']) ? 'is-unread' : '' ?>">
+                    <div style="flex:1; min-width:0;">
+                        <div style="font-size:12.5px; font-weight:700; color:#0f172a; margin-bottom:2px;"><?= e($nf['title']) ?></div>
+                        <div style="font-size:11.5px; color:#475569; line-height:1.4; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden;"><?= e($nf['message']) ?></div>
+                        <div style="font-size:10.5px; color:#94a3b8; margin-top:4px;"><?= date('M j, Y Â· g:i A', strtotime($nf['created_at'])) ?> PHT</div>
+                    </div>
+                </a>
+            <?php endforeach; ?>
+        <?php else: ?>
+            <div style="text-align:center; padding:26px 14px; color:#64748b; font-size:13px;">
+                <i class="fa-regular fa-bell-slash" style="font-size:22px; color:#94a3b8; margin-bottom:6px; display:block;"></i>
+                No notifications yet. Booking confirmations and updates will appear here.
+            </div>
+        <?php endif; ?>
+    </div>
+</section>
 
 <!-- ==========================================================================
-    1. FLOATING SEARCH & FILTER BAR
+    4. QUICK FLEET SEARCH & LIVE INVENTORY PREVIEW
     ========================================================================== -->
-<form method="get" action="dashboard.php" class="browse-search-bar" id="browseSearchForm">
+<div class="live-inventory-header" style="display:flex; justify-content:space-between; align-items:flex-end; flex-wrap:wrap; gap:12px; text-align:left; margin-bottom:14px;">
+    <div>
+        <span class="tag-live">QUICK FLEET PREVIEW</span>
+        <h2 class="title-live" style="margin-bottom:2px;">Browse Available Vehicles</h2>
+        <p class="desc-live" style="margin:0;">Search by model or category below, or open the full catalog with advanced hub and price filters.</p>
+    </div>
+    <a href="<?= $C ?>browse.php" class="btn-b"><i class="fa-solid fa-sliders"></i> Full Browse &amp; Filters &rarr;</a>
+</div>
+
+<form method="get" action="dashboard.php" class="browse-search-bar" id="browseSearchForm" style="margin-bottom:24px;">
     <?php if ($filterType !== 'all'): ?><input type="hidden" name="type" value="<?= e($filterType) ?>"><?php endif; ?>
     <?php if ($filterTrans !== 'all'): ?><input type="hidden" name="transmission" value="<?= e($filterTrans) ?>"><?php endif; ?>
     <?php if ($filterBrand !== 'all'): ?><input type="hidden" name="brand" value="<?= e($filterBrand) ?>"><?php endif; ?>
@@ -195,7 +383,6 @@ unset($catData);
         <input type="text" name="q" id="browseSearchInput" value="<?= e($q) ?>" placeholder="Search by model, brand, or location..." autocomplete="off">
     </div>
 
-
     <div class="filter-chip-btn" id="filterToggleBtn" title="Active Filter Criteria">
         <i class="fa-solid fa-sliders"></i>
         <span>Filter</span>
@@ -206,70 +393,6 @@ unset($catData);
         Find Vehicles
     </button>
 </form>
-
-<!-- ==========================================================================
-    2. DRIVESPHERE ASSURANCE GUARANTEE HERO BANNER
-    ========================================================================== -->
-<section class="assurance-hero">
-    <div class="assurance-left">
-        <div class="assurance-pill">
-            <i class="fa-solid fa-shield-halved"></i> DRIVESPHERE ASSURANCE GUARANTEE
-        </div>
-        <h1 class="assurance-title">
-            Premium Car Rental In<br>Metro Manila
-        </h1>
-        <p class="assurance-desc">
-            Immediate dispatch, 100% sanitized vehicles, and transparent daily rates with zero deposit hassle for verified members.
-        </p>
-        <div class="assurance-perks">
-            <span class="perk-item">
-                <i class="fa-solid fa-receipt"></i> 12% VAT-Inclusive Rates
-            </span>
-            <span class="perk-item">
-                <i class="fa-solid fa-infinity"></i> Unlimited Mileage Options
-            </span>
-            <span class="perk-item">
-                <i class="fa-solid fa-headset"></i> 24/7 Concierge Support
-            </span>
-        </div>
-    </div>
-
-    <div class="assurance-right">
-        <div class="hero-diag-card" id="fleet360Card">
-            <div class="fleet-360-stage" id="fleet360Stage">
-                <div class="fleet-loading-overlay" id="fleetLoadingOverlay">
-                    <i class="fa-solid fa-circle-notch fa-spin"></i> &nbsp; Initializing 3D Fleet Radar...
-                </div>
-                <canvas id="webglFleetCanvas"></canvas>
-
-                <div class="fleet-hud-tag">
-                    <span class="live-fleet-dot"></span> LIVE FLEET 360&deg; TELEMETRY
-                </div>
-
-                <div class="fleet-hud-angle" id="fleetBearingAngle">
-                    BEARING: 0&deg;
-                </div>
-
-                <div class="fleet-hud-stats">
-                    <span><?= count($dbVehicles) ?> ACTIVE</span> &bull; METRO MANILA RADAR
-                </div>
-
-                <div class="live-fleet-badge">
-                    <span class="live-fleet-dot"></span> Live Fleet View <span class="badge-360-pill">360&deg;</span>
-                </div>
-            </div>
-        </div>
-    </div>
-</section>
-
-<!-- ==========================================================================
-    3. LIVE INVENTORY SECTION HEADER
-    ========================================================================== -->
-<div class="live-inventory-header">
-    <span class="tag-live">LIVE INVENTORY</span>
-    <h2 class="title-live">Get Our Rental Cars</h2>
-    <p class="desc-live">Select from our well-maintained fleet available for immediate booking.</p>
-</div>
 
 <!-- ==========================================================================
     4. CATEGORY VEHICLE ROWS (Sedans, Hatchbacks, SUVs, MPVs, Vans, Pickups)
@@ -325,7 +448,7 @@ unset($catData);
                             <?php
                                 $retTs = !empty($v['approved_return']) ? strtotime($v['approved_return']) : false;
                                 $retShort = $retTs ? date('M j', $retTs) : '';
-                                $retFull = $retTs ? date('M j, Y · g:i A', $retTs) . ' PHT' : '';
+                                $retFull = $retTs ? date('M j, Y Â· g:i A', $retTs) . ' PHT' : '';
                             ?>
                             <span class="v-status-badge reserved"<?= $retFull ? ' title="Scheduled Return: ' . e($retFull) . '"' : '' ?>>
                                 <span class="status-dot"></span> Reserved<?= $retShort ? ' &middot; Returns ' . e($retShort) : '' ?>
@@ -382,7 +505,7 @@ unset($catData);
                             <div class="v-price-block">
                                 <span class="price-label"><?= !empty($v['multi_rate']) ? 'Starting rate' : 'Rental rate' ?></span>
                                 <div>
-                                    <span class="price-val"><?= !empty($v['multi_rate']) ? 'From ' : '' ?>₱<?= e($v['rate']) ?></span>
+                                    <span class="price-val"><?= !empty($v['multi_rate']) ? 'From ' : '' ?>â‚±<?= e($v['rate']) ?></span>
                                     <span class="price-period">/ day</span>
                                 </div>
                             </div>
@@ -533,353 +656,5 @@ document.addEventListener('DOMContentLoaded', function() {
 });
 </script>
 
-<!-- ==========================================================================
-    REAL 3D MODEL CAR LIVE FLEET 360° TURNTABLE ENGINE (NO HREF LINKS)
-    ========================================================================== -->
-<script src="<?= BASE_URL ?>js/three.min.js"></script>
-<script src="<?= BASE_URL ?>js/DRACOLoader.js"></script>
-<script src="<?= BASE_URL ?>js/GLTFLoader.js"></script>
-<script>
-(function() {
-    const canvas = document.getElementById('webglFleetCanvas');
-    const hudBearing = document.getElementById('fleetBearingAngle');
-    const loadingOverlay = document.getElementById('fleetLoadingOverlay');
-    if (!canvas || typeof THREE === 'undefined') return;
-
-    const container = canvas.parentElement;
-    let width = container.clientWidth || 440;
-    let height = container.clientHeight || 180;
-
-    // Scene & Camera
-    const scene = new THREE.Scene();
-    scene.fog = new THREE.FogExp2(0x060c14, 0.035);
-
-    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 100);
-    camera.position.set(0, 2.4, 5.8);
-    camera.lookAt(0, 0.35, 0);
-
-    // Renderer
-    const renderer = new THREE.WebGLRenderer({
-        canvas: canvas,
-        antialias: true,
-        alpha: true,
-        powerPreference: 'high-performance'
-    });
-    renderer.setSize(width, height, false);
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.35;
-
-    // Lighting
-    const ambientLight = new THREE.AmbientLight(0xdbeafe, 1.2);
-    scene.add(ambientLight);
-
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.2);
-    keyLight.position.set(6, 10, 5);
-    scene.add(keyLight);
-
-    const fillLight = new THREE.DirectionalLight(0x38bdf8, 1.5);
-    fillLight.position.set(-6, 5, -4);
-    scene.add(fillLight);
-
-    const topSpot = new THREE.SpotLight(0x38bdf8, 3.0, 20, Math.PI / 4, 0.5, 1);
-    topSpot.position.set(0, 8, 0);
-    scene.add(topSpot);
-
-    // Turntable Group (Car sits on turntable and rotates 360)
-    const turntable = new THREE.Group();
-    scene.add(turntable);
-
-    // Radar Disc Platform Texture using Canvas
-    const radarCanvas = document.createElement('canvas');
-    radarCanvas.width = 512;
-    radarCanvas.height = 512;
-    const rCtx = radarCanvas.getContext('2d');
-
-    function updateRadarTexture(rotAngle) {
-        rCtx.clearRect(0, 0, 512, 512);
-        const cx = 256;
-        const cy = 256;
-        const r = 240;
-
-        // Glowing Disc
-        const g = rCtx.createRadialGradient(cx, cy, 20, cx, cy, r);
-        g.addColorStop(0, 'rgba(14, 165, 233, 0.25)');
-        g.addColorStop(0.6, 'rgba(14, 165, 233, 0.08)');
-        g.addColorStop(0.95, 'rgba(14, 165, 233, 0.35)');
-        g.addColorStop(1, 'rgba(56, 189, 248, 0.95)');
-
-        rCtx.beginPath();
-        rCtx.arc(cx, cy, r, 0, Math.PI * 2);
-        rCtx.fillStyle = g;
-        rCtx.fill();
-        rCtx.lineWidth = 4;
-        rCtx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
-        rCtx.stroke();
-
-        // Concentric rings
-        [0.35, 0.65, 0.85].forEach(f => {
-            rCtx.beginPath();
-            rCtx.arc(cx, cy, r * f, 0, Math.PI * 2);
-            rCtx.lineWidth = 1.5;
-            rCtx.strokeStyle = 'rgba(56, 189, 248, 0.35)';
-            rCtx.setLineDash([6, 8]);
-            rCtx.stroke();
-            rCtx.setLineDash([]);
-        });
-
-        // Sweeping radar beam
-        rCtx.save();
-        rCtx.beginPath();
-        rCtx.arc(cx, cy, r, 0, Math.PI * 2);
-        rCtx.clip();
-
-        const beamSpread = 0.65;
-        rCtx.beginPath();
-        rCtx.moveTo(cx, cy);
-        for (let a = rotAngle - beamSpread; a <= rotAngle; a += 0.05) {
-            rCtx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
-        }
-        rCtx.closePath();
-        const bGrad = rCtx.createRadialGradient(cx, cy, 20, cx + Math.cos(rotAngle) * r, cy + Math.sin(rotAngle) * r, r);
-        bGrad.addColorStop(0, 'rgba(56, 189, 248, 0.0)');
-        bGrad.addColorStop(1, 'rgba(56, 189, 248, 0.55)');
-        rCtx.fillStyle = bGrad;
-        rCtx.fill();
-        rCtx.restore();
-
-        // Degree Ticks
-        const ticks = 36;
-        for (let i = 0; i < ticks; i++) {
-            const a = (i / ticks) * Math.PI * 2;
-            const isMajor = (i % 9 === 0);
-            const len = isMajor ? 16 : 7;
-            const x1 = cx + Math.cos(a) * (r - 2);
-            const y1 = cy + Math.sin(a) * (r - 2);
-            const x2 = cx + Math.cos(a) * (r - 2 - len);
-            const y2 = cy + Math.sin(a) * (r - 2 - len);
-
-            rCtx.beginPath();
-            rCtx.moveTo(x1, y1);
-            rCtx.lineTo(x2, y2);
-            rCtx.lineWidth = isMajor ? 3 : 1.5;
-            rCtx.strokeStyle = isMajor ? '#38bdf8' : 'rgba(56, 189, 248, 0.4)';
-            rCtx.stroke();
-
-            if (isMajor) {
-                rCtx.save();
-                const deg = ((i / ticks) * 360) + '°';
-                rCtx.font = 'bold 16px monospace';
-                rCtx.fillStyle = '#94a3b8';
-                rCtx.textAlign = 'center';
-                rCtx.textBaseline = 'middle';
-                rCtx.fillText(deg, cx + Math.cos(a) * (r - 30), cy + Math.sin(a) * (r - 30));
-                rCtx.restore();
-            }
-        }
-
-        // Radar Blips
-        const blips = [
-            { d: 0.72, a: rotAngle + 1.2, label: 'BGC' },
-            { d: 0.85, a: rotAngle + 2.8, label: 'NAIA' },
-            { d: 0.58, a: rotAngle + 4.5, label: 'MAKATI' }
-        ];
-        blips.forEach(b => {
-            const bx = cx + Math.cos(b.a) * (r * b.d);
-            const by = cy + Math.sin(b.a) * (r * b.d);
-            rCtx.beginPath();
-            rCtx.arc(bx, by, 5, 0, Math.PI * 2);
-            rCtx.fillStyle = '#22c55e';
-            rCtx.fill();
-            rCtx.beginPath();
-            rCtx.arc(bx, by, 10, 0, Math.PI * 2);
-            rCtx.strokeStyle = 'rgba(34, 197, 94, 0.5)';
-            rCtx.lineWidth = 2;
-            rCtx.stroke();
-            rCtx.font = 'bold 12px monospace';
-            rCtx.fillStyle = '#86efac';
-            rCtx.fillText(b.label, bx + 12, by - 4);
-        });
-    }
-    updateRadarTexture(0);
-
-    const radarTex = new THREE.CanvasTexture(radarCanvas);
-    const stageGeo = new THREE.CircleGeometry(4.8, 64);
-    const stageMat = new THREE.MeshBasicMaterial({
-        map: radarTex,
-        transparent: true,
-        opacity: 0.95,
-        side: THREE.DoubleSide
-    });
-    const stageMesh = new THREE.Mesh(stageGeo, stageMat);
-    stageMesh.rotation.x = -Math.PI / 2;
-    stageMesh.position.y = -0.05;
-    scene.add(stageMesh);
-
-    // Ground contact shadow
-    const shadowGeo = new THREE.PlaneGeometry(5.2, 2.6);
-    const shadowCanvas = document.createElement('canvas');
-    shadowCanvas.width = 256;
-    shadowCanvas.height = 128;
-    const sCtx = shadowCanvas.getContext('2d');
-    const sGrad = sCtx.createRadialGradient(128, 64, 10, 128, 64, 120);
-    sGrad.addColorStop(0, 'rgba(0, 0, 0, 0.85)');
-    sGrad.addColorStop(0.6, 'rgba(0, 0, 0, 0.5)');
-    sGrad.addColorStop(1, 'rgba(0, 0, 0, 0.0)');
-    sCtx.fillStyle = sGrad;
-    sCtx.fillRect(0, 0, 256, 128);
-    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
-    const shadowMat = new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, opacity: 0.85 });
-    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.y = 0.01;
-    turntable.add(shadowMesh);
-
-    // Cyan Underglow Light
-    const underglow = new THREE.PointLight(0x38bdf8, 3.5, 3.5);
-    underglow.position.set(0, 0.25, 0);
-    turntable.add(underglow);
-
-    // LOAD REAL GLTF 3D CAR MODEL WITH DRACO
-    const dracoLoader = new THREE.DRACOLoader();
-    dracoLoader.setDecoderPath('<?= BASE_URL ?>js/draco/');
-    const loader = new THREE.GLTFLoader();
-    loader.setDRACOLoader(dracoLoader);
-
-    loader.load(
-        '<?= BASE_URL ?>assets/car.glb',
-        function(gltf) {
-            const carModel = gltf.scene;
-
-            // Compute bounding box to normalize scale and center position
-            const box = new THREE.Box3().setFromObject(carModel);
-            const size = box.getSize(new THREE.Vector3());
-            const maxDim = Math.max(size.x, size.y, size.z);
-            const targetScale = 4.2 / maxDim;
-            carModel.scale.set(targetScale, targetScale, targetScale);
-
-            // Center car horizontally and place directly on ground
-            box.setFromObject(carModel);
-            const center = box.getCenter(new THREE.Vector3());
-            carModel.position.x -= center.x;
-            carModel.position.y -= box.min.y;
-            carModel.position.z -= center.z;
-            carModel.rotation.y = Math.PI * 0.75; // Front three-quarter dynamic angle
-
-            turntable.add(carModel);
-            if (loadingOverlay) {
-                loadingOverlay.style.opacity = '0';
-                setTimeout(() => { loadingOverlay.style.display = 'none'; }, 250);
-            }
-            if (!animating) {
-                animating = true;
-                animate();
-            }
-        },
-        undefined,
-        function(err) {
-            console.error('Error loading car.glb:', err);
-            if (loadingOverlay) {
-                loadingOverlay.innerHTML = '<span style="color:#ef4444;">Live 3D Telemetry Offline</span>';
-            }
-        }
-    );
-
-    // Initial render of stage
-    renderer.render(scene, camera);
-
-    // Animation & Interactive 360 Drag (No href links, purely interactive)
-    let angle = 0;
-    let isDragging = false;
-    let previousMouseX = 0;
-    let autoRotate = true;
-    let animating = false;
-
-    canvas.addEventListener('mousedown', function(e) {
-        isDragging = true;
-        autoRotate = false;
-        previousMouseX = e.clientX;
-    });
-
-    window.addEventListener('mousemove', function(e) {
-        if (!isDragging) return;
-        const deltaX = e.clientX - previousMouseX;
-        turntable.rotation.y += deltaX * 0.015;
-        previousMouseX = e.clientX;
-    });
-
-    window.addEventListener('mouseup', function() {
-        if (isDragging) {
-            isDragging = false;
-            setTimeout(() => { if (!isDragging) autoRotate = true; }, 1200);
-        }
-    });
-
-    // Touch support for mobile & tablet
-    canvas.addEventListener('touchstart', function(e) {
-        if (e.touches.length === 1) {
-            isDragging = true;
-            autoRotate = false;
-            previousMouseX = e.touches[0].clientX;
-        }
-    }, { passive: true });
-
-    window.addEventListener('touchmove', function(e) {
-        if (!isDragging || e.touches.length !== 1) return;
-        const deltaX = e.touches[0].clientX - previousMouseX;
-        turntable.rotation.y += deltaX * 0.018;
-        previousMouseX = e.touches[0].clientX;
-    }, { passive: true });
-
-    window.addEventListener('touchend', function() {
-        if (isDragging) {
-            isDragging = false;
-            setTimeout(() => { if (!isDragging) autoRotate = true; }, 1200);
-        }
-    });
-
-    // Resize handler for perfect clarity and responsive layout
-    function syncCanvasSize() {
-        const newW = container.clientWidth;
-        const newH = container.clientHeight;
-        if (newW && newH && (newW !== width || newH !== height)) {
-            width = newW;
-            height = newH;
-            camera.aspect = width / height;
-            camera.updateProjectionMatrix();
-            renderer.setSize(width, height, false);
-        }
-    }
-    window.addEventListener('resize', syncCanvasSize);
-    if (typeof ResizeObserver !== 'undefined') {
-        new ResizeObserver(syncCanvasSize).observe(container);
-    }
-
-    function animate() {
-        requestAnimationFrame(animate);
-
-        if (autoRotate) {
-            turntable.rotation.y += 0.005;
-            if (turntable.rotation.y >= Math.PI * 2) {
-                turntable.rotation.y -= Math.PI * 2;
-            }
-        }
-
-        angle += 0.01;
-        updateRadarTexture(angle);
-        radarTex.needsUpdate = true;
-
-        // Bearing HUD Calculation (0° to 360°)
-        const normY = ((turntable.rotation.y % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
-        const deg = Math.round(normY * (180 / Math.PI));
-        if (hudBearing) {
-            hudBearing.textContent = `BEARING: ${deg}°`;
-        }
-
-        renderer.render(scene, camera);
-    }
-    animate();
-})();
-</script>
 
 <?php require __DIR__ . '/../includes/customer_footer.php'; ?>

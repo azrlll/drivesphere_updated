@@ -1,6 +1,6 @@
 <?php
 $pageTitle = 'Notifications';
-$nav = '';
+$nav = 'notifications';
 require_once __DIR__ . '/../includes/customer_header.php';
 
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {

@@ -33,14 +33,14 @@ $pdo = getDBConnection();
     
     <!-- Left Hero Text Content -->
     <div class="hero-content">
-        <h1>Experience Premium Drives Across the Philippines</h1>
-        <p>Discover self-drive vehicle rentals with seamless online booking, verified vehicle maintenance, and 24/7 dedicated customer support.</p>
+        <h1>Reliable Vehicle Rentals Across the Philippines</h1>
+        <p>Choose Self-Drive or With-Driver vehicles for City or Out-of-Town trips with clear upfront pricing, documented vehicle inspections, and an official Rental Contract for every confirmed booking.</p>
         <div class="hero-buttons">
             <a href="rental.php" class="btn btn-primary btn-large">
-                Explore Rental Cars <i class="fa-solid fa-arrow-right"></i>
+                Browse Available Vehicles <i class="fa-solid fa-arrow-right"></i>
             </a>
-            <a href="fleet.php" class="btn btn-outline btn-large">
-                <i class="fa-regular fa-id-badge" style="margin-right: 6px;"></i> View Fleet Guide
+            <a href="terms.php" class="btn btn-outline btn-large">
+                <i class="fa-solid fa-file-contract" style="margin-right: 6px;"></i> Rental Terms
             </a>
         </div>
     </div>
@@ -108,37 +108,67 @@ $pdo = getDBConnection();
 <div class="container features-container">
     
     <div class="feature-item">
-        <div class="feature-icon"><i class="fa-solid fa-spray-can-sparkles"></i></div>
+        <div class="feature-icon"><i class="fa-solid fa-clipboard-check"></i></div>
         <div class="feature-text">
-            <h4>100% Sanitized</h4>
-            <p>Multi-point hygiene checks</p>
+            <h4>Documented Inspections</h4>
+            <p>Before-release &amp; return checks</p>
         </div>
     </div>
 
     <div class="feature-item">
-        <div class="feature-icon"><i class="fa-solid fa-headset"></i></div>
+        <div class="feature-icon"><i class="fa-solid fa-id-card-clip"></i></div>
         <div class="feature-text">
-            <h4>24/7 Support</h4>
-            <p>Nationwide quick assistance</p>
+            <h4>Verified Renters</h4>
+            <p>Protected document screening</p>
         </div>
     </div>
 
     <div class="feature-item">
         <div class="feature-icon"><i class="fa-solid fa-money-bill-wave"></i></div>
         <div class="feature-text">
-            <h4>Zero Hidden Fees</h4>
-            <p>Transparent all-in rates</p>
+            <h4>Transparent Pricing</h4>
+            <p>Self-Drive, With-Driver &amp; toll clarity</p>
         </div>
     </div>
 
     <div class="feature-item">
-        <div class="feature-icon"><i class="fa-regular fa-calendar-check"></i></div>
+        <div class="feature-icon"><i class="fa-solid fa-file-contract"></i></div>
         <div class="feature-text">
-            <h4>Flexible Plans</h4>
-            <p>Free cancel up to 24h prior</p>
+            <h4>Official Rental Contract</h4>
+            <p>Issued on every confirmed booking</p>
         </div>
     </div>
 
+</div>
+</section>
+
+<!-- ==========================================================================
+    HOW RENTING WORKS (3 SIMPLE STEPS FOR FIRST-TIME RENTERS)
+    ========================================================================== -->
+<section class="ds-how-section">
+<div class="container">
+    <div class="ds-how-header">
+        <span class="badge-text-blue"><i class="fa-solid fa-route" style="margin-right:5px;"></i> SIMPLE 3-STEP BOOKING</span>
+        <h2>How DriveSphere Works</h2>
+        <p>Everything you need to reserve a vehicle is clear before you confirm.</p>
+    </div>
+    <div class="ds-how-grid">
+        <div class="ds-how-card">
+            <span class="ds-how-num">1</span>
+            <h3>Choose Your Vehicle &amp; Trip Type</h3>
+            <p>Browse available sedans, SUVs, MPVs, and vans. Select Self-Drive or With-Driver, City or Out-of-Town driving, and review the full price and toll breakdown upfront.</p>
+        </div>
+        <div class="ds-how-card">
+            <span class="ds-how-num">2</span>
+            <h3>Verify Your Account &amp; Submit Request</h3>
+            <p>Upload your required ID and license once in your protected Verification portal, review the Terms and Conditions, and submit your reservation request.</p>
+        </div>
+        <div class="ds-how-card">
+            <span class="ds-how-num">3</span>
+            <h3>Admin Confirmation &amp; Handover</h3>
+            <p>Fleet Command reviews and confirms your booking, automatically issuing your Rental Contract and recording a Before-Release Inspection at pickup.</p>
+        </div>
+    </div>
 </div>
 </section>
 
@@ -171,31 +201,43 @@ $pdo = getDBConnection();
                                ORDER BY v.id ASC LIMIT 6");
     $homeFeatured = $featuredSt->fetchAll(PDO::FETCH_ASSOC);
     $revMapHome = get_vehicle_review_stats($pdo);
+    $bookedIdsHome = get_currently_booked_vehicle_ids($pdo);
     foreach ($homeFeatured as $fv): 
         $fImg = vehicle_image_url($fv['image_path'] ?: $fv['image_url']);
         $fTitle = ($fv['brand'] ?: $fv['make']) . ' ' . $fv['model'];
-        $fTag = $fv['tag_label'] ?: (strtoupper($fv['category']) . ' • ' . $fv['year']);
+        $fTag = $fv['category_name'] ?: ($fv['category'] . ' • ' . $fv['year']);
         $fTarget = 'customer/vehicle.php?id=' . (int)$fv['id'];
         $fLoginLink = is_customer() ? BASE_URL . $fTarget : BASE_URL . 'login.php?redirect=' . urlencode($fTarget);
         $revInfo = find_vehicle_review_stat($revMapHome, (int)$fv['id'], $fTitle, $fv['model']);
+        $fIsBooked = isset($bookedIdsHome[(int)$fv['id']]);
     ?>
         <div class="fleet-card">
             <a href="<?= e($fLoginLink) ?>" class="card-image-placeholder" title="View details of <?= e($fTitle) ?>">
-                <img src="<?= e($fImg) ?>" alt="<?= e($fTitle) ?>">
+                <img src="<?= e($fImg) ?>" alt="<?= e($fTitle) ?>" style="width:100%;height:100%;object-fit:cover;object-position:center;display:block;">
                 <div class="card-tags">
                     <span class="tag tag-black"><?= e($fTag) ?></span>
-                    <span class="tag tag-white"><span class="status-dot"></span> <?= e($fv['branch_city'] ?: 'Metro Manila') ?> Hub</span>
+                    <span class="tag tag-white">
+                        <span class="status-dot" style="background:<?= $fIsBooked ? '#f59e0b' : '#10b981' ?>;"></span>
+                        <?= $fIsBooked ? 'Reserved' : 'Available' ?> &middot; <?= e($fv['branch_city'] ?: 'Metro Manila') ?>
+                    </span>
                 </div>
             </a>
             <div class="card-content">
-                <h3 style="margin:0;"><a href="<?= e($fLoginLink) ?>" style="color:inherit;text-decoration:none;"><?= e($fTitle) ?></a></h3>
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px;">
+                    <h3 style="margin:0;"><a href="<?= e($fLoginLink) ?>" style="color:inherit;text-decoration:none;"><?= e($fTitle) ?></a></h3>
+                    <?php if ($revInfo && (int)$revInfo['cnt'] > 0): ?>
+                        <span style="display:inline-flex;align-items:center;gap:4px;font-size:12px;font-weight:700;color:#b45309;background:#fffbeb;border:1px solid #fde68a;padding:2px 7px;border-radius:999px;white-space:nowrap;">
+                            <i class="fa-solid fa-star" style="font-size:10px;color:#f59e0b;"></i> <?= number_format((float)$revInfo['avg_r'], 1) ?> (<?= (int)$revInfo['cnt'] ?>)
+                        </span>
+                    <?php endif; ?>
+                </div>
                 <p class="description"><?= e($fv['description']) ?></p>
 
                 <div class="specs-grid">
                     <div class="spec-item">
                         <i class="fa-solid fa-gear"></i>
                         <strong><?= e($fv['transmission']) ?></strong>
-                        <span>Drivetrain</span>
+                        <span>Transmission</span>
                     </div>
                     <div class="spec-item">
                         <i class="fa-solid fa-gas-pump"></i>
@@ -219,7 +261,7 @@ $pdo = getDBConnection();
                         <div><strong><?= $fvMultiRate ? 'From ' : '' ?>₱<?= number_format($fvStartRate, 0) ?></strong> <span class="period">/ day</span></div>
                     </div>
                     <a href="<?= e($fLoginLink) ?>" class="btn btn-primary">
-                        Rent Now <i class="fa-solid fa-arrow-up-right-from-square"></i>
+                        View Details <i class="fa-solid fa-arrow-right"></i>
                     </a>
                 </div>
             </div>

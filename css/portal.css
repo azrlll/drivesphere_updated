@@ -8977,3 +8977,428 @@ body.portal {
     max-height: 92vh;
   }
 }
+
+/* ==========================================================================
+   DRIVESPHERE PORTAL UI/UX CLARITY & CONSISTENCY LAYER (Existing Brand Palette)
+   ========================================================================== */
+html, body.portal {
+  overflow-x: clip;
+}
+
+/* Consistent Portal Nav Links with Badges (Customer + Admin) */
+.p-links {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.p-links a {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 7px 11px;
+  white-space: nowrap;
+  transition: background-color 0.16s ease, color 0.16s ease;
+}
+.p-links a .nav-pill-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 800;
+  background: #e11d48;
+  color: #ffffff;
+  line-height: 1;
+}
+.p-links a .nav-pill-warn {
+  background: #f59e0b;
+  color: #0d1b2e;
+}
+
+/* Consistent Button & Disabled Hierarchy */
+.btn-d, .btn-b, .btn-o, .btn-r {
+  transition: background-color 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+.btn-b:hover { background: #025888; opacity: 1; }
+.btn-d:hover { background: #162a46; opacity: 1; }
+.btn-o:hover { background: #f8fafc; border-color: #cbd5e1; }
+.btn-r:hover { background: #fef2f2; border-color: #ef4444; }
+button:disabled, .btn-d:disabled, .btn-b:disabled, .btn-o:disabled, .btn-r:disabled {
+  opacity: 0.52;
+  cursor: not-allowed;
+  pointer-events: none;
+}
+
+/* Consistent Vehicle Card Image Framing Across Customer & Admin */
+.v-card-img-wrap img,
+.browse-card-img img,
+.manage-card-img img,
+.hist-img-wrap img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  display: block;
+}
+
+/* Customer Dashboard: Clear Welcome + Status Overview */
+.ds-dash-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  background: linear-gradient(135deg, var(--navy) 0%, #132c4c 100%);
+  color: #ffffff;
+  border-radius: 16px;
+  padding: 24px 26px;
+  margin-bottom: 20px;
+}
+.ds-dash-header h1 {
+  margin: 0 0 5px;
+  font-size: clamp(21px, 2.5vw, 27px);
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: -0.02em;
+}
+.ds-dash-header p {
+  margin: 0;
+  font-size: 13.5px;
+  color: #cbd5e1;
+  max-width: 600px;
+}
+.ds-dash-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ds-dash-cta-primary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  background: var(--blue2);
+  color: #ffffff !important;
+  font-size: 13.5px;
+  font-weight: 700;
+  border: 1px solid var(--blue2);
+}
+.ds-dash-cta-primary:hover {
+  background: var(--blue);
+  border-color: var(--blue);
+}
+.ds-dash-cta-secondary {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff !important;
+  font-size: 13.5px;
+  font-weight: 600;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+.ds-dash-cta-secondary:hover {
+  background: rgba(255, 255, 255, 0.2);
+}
+
+.ds-overview-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 14px;
+  margin-bottom: 20px;
+}
+.ds-ov-card {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 13px;
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  text-decoration: none !important;
+  color: inherit !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.ds-ov-card:hover {
+  border-color: var(--blue2);
+  box-shadow: 0 4px 14px rgba(13, 27, 46, 0.06);
+}
+.ds-ov-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.ds-ov-label {
+  font-size: 11px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--mut);
+}
+.ds-ov-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  background: #f0f9ff;
+  color: var(--blue);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+}
+.ds-ov-val {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+.ds-ov-sub {
+  font-size: 12px;
+  color: var(--mut);
+  line-height: 1.4;
+}
+
+.ds-dash-main-split {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 18px;
+  margin-bottom: 26px;
+}
+.ds-panel {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px;
+}
+.ds-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid #f1f5f9;
+}
+.ds-panel-head h2 {
+  margin: 0;
+  font-size: 15.5px;
+  font-weight: 800;
+  color: var(--ink);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ds-panel-head a.ds-link-sm {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue);
+}
+.ds-active-trip-row {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 11px;
+  background: #f8fafc;
+  margin-bottom: 10px;
+}
+.ds-active-trip-row:last-child {
+  margin-bottom: 0;
+}
+.ds-active-trip-img {
+  width: 96px;
+  height: 66px;
+  border-radius: 8px;
+  overflow: hidden;
+  background: #e2e8f0;
+  flex-shrink: 0;
+}
+.ds-active-trip-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ds-active-trip-info {
+  flex: 1;
+  min-width: 0;
+}
+.ds-active-trip-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--ink);
+  margin: 0 0 3px;
+}
+.ds-active-trip-meta {
+  font-size: 12px;
+  color: var(--mut);
+  line-height: 1.45;
+}
+.ds-notif-item-mini {
+  display: flex;
+  gap: 10px;
+  padding: 10px 11px;
+  border-radius: 10px;
+  border: 1px solid #f1f5f9;
+  background: #ffffff;
+  margin-bottom: 8px;
+  text-decoration: none !important;
+  color: inherit !important;
+}
+.ds-notif-item-mini.is-unread {
+  background: #f0f9ff;
+  border-color: #bae6fd;
+}
+.ds-notif-item-mini:last-child {
+  margin-bottom: 0;
+}
+
+/* Numbered Step Headers for Booking Form */
+.ds-step-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: #e0f2fe;
+  color: #0369a1;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  margin-bottom: 8px;
+}
+
+/* Admin Operational KPI Strip (6 Real DB Metrics) */
+.ds-adm-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 20px;
+}
+.ds-adm-kpi {
+  background: #ffffff;
+  border: 1px solid var(--line);
+  border-top: 3px solid var(--blue);
+  border-radius: 12px;
+  padding: 14px 15px;
+  text-decoration: none !important;
+  color: inherit !important;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+.ds-adm-kpi:hover {
+  box-shadow: 0 4px 12px rgba(13, 27, 46, 0.06);
+}
+.ds-adm-kpi.kpi-green { border-top-color: #10b981; }
+.ds-adm-kpi.kpi-amber { border-top-color: #f59e0b; }
+.ds-adm-kpi.kpi-red   { border-top-color: #dc2626; }
+.ds-adm-kpi.kpi-navy  { border-top-color: var(--navy); }
+.ds-adm-kpi-lbl {
+  font-size: 10.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--mut);
+  margin-bottom: 6px;
+}
+.ds-adm-kpi-num {
+  font-size: 24px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.1;
+}
+.ds-adm-kpi-sub {
+  font-size: 11px;
+  color: var(--mut);
+  margin-top: 4px;
+}
+
+/* Responsive Breakpoints for Portal Nav & New Overview Grids */
+@media (max-width: 1120px) {
+  .ds-adm-kpi-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .p-nav .p-wrap {
+    gap: 14px;
+  }
+  .p-links a {
+    padding: 6px 8px;
+    font-size: 12.5px;
+  }
+}
+@media (max-width: 980px) {
+  .p-burger {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    padding: 6px 8px;
+    border-radius: 8px;
+  }
+  .p-links {
+    display: none;
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 64px;
+    background: var(--navy);
+    flex-direction: column;
+    align-items: stretch;
+    padding: 12px 18px 16px;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 12px 24px rgba(13, 27, 46, 0.35);
+    z-index: 60;
+  }
+  .p-links.open {
+    display: flex;
+  }
+  .p-links a {
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .p-acc {
+    margin-left: auto;
+  }
+  .p-burger {
+    margin-left: 0;
+    order: 3;
+  }
+  .ds-overview-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ds-dash-main-split {
+    grid-template-columns: 1fr;
+  }
+}
+@media (max-width: 600px) {
+  .ds-adm-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .ds-overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .ds-active-trip-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .ds-active-trip-img {
+    width: 100%;
+    height: 140px;
+  }
+  .ds-dash-header {
+    padding: 18px 16px;
+  }
+}
+

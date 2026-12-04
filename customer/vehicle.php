@@ -605,6 +605,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
 
                 <!-- Card 1B: Rental Service & Driving Location Selector -->
                 <div class="merged-card" style="margin-top: 18px;" id="rateOptionsCard">
+                    <span class="ds-step-badge"><i class="fa-solid fa-1"></i> Step 1 &middot; Service &amp; Driving Area</span>
                     <div class="merged-card-title" style="margin-bottom: 12px;">
                         <i class="fa-solid fa-sliders"></i> Rental Service &amp; Driving Location
                     </div>
@@ -688,6 +689,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
 
                 <!-- Card 2: Rental Period Card with Office Hours & Policy Notice -->
                 <div class="merged-card merged-period-card" style="margin-top: 18px;">
+                    <span class="ds-step-badge"><i class="fa-solid fa-2"></i> Step 2 &middot; Pickup, Return &amp; Hub</span>
                     <div class="merged-period-head">
                         <div class="merged-card-title">
                             <i class="fa-regular fa-calendar-days"></i> Rental Period &amp; Schedule
@@ -814,6 +816,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
 
                 <!-- Card 3: Itemized Breakdown -->
                 <div class="merged-breakdown-card" style="margin-top: 18px;">
+                    <span class="ds-step-badge"><i class="fa-solid fa-3"></i> Step 3 &middot; Review Pricing &amp; Tolls</span>
                     <div class="merged-breakdown-head">
                         <span>PRICE BREAKDOWN</span>
                         <span class="merged-curr-tag">Philippine Peso (PHP)</span>
@@ -928,6 +931,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
 
                 <!-- Card 4: Reservation Form Card -->
                 <div class="merged-card merged-res-card" style="margin-top: 18px;">
+                    <span class="ds-step-badge"><i class="fa-solid fa-4"></i> Step 4 &middot; Renter Details &amp; Submit</span>
                     <div class="merged-res-head">
                         <div class="merged-card-title">
                             <i class="fa-regular fa-id-card"></i> Reservation

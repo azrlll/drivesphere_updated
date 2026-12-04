@@ -17,12 +17,20 @@ $retToday = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status IN 
 $queue = $pdo->query("SELECT r.*, v.make, v.model, u.first_name, u.last_name FROM reservations r JOIN vehicles v ON r.vehicle_id=v.id LEFT JOIN users u ON r.user_id=u.id WHERE r.status='pending' ORDER BY r.pickup_date LIMIT 5")->fetchAll();
 $pendingN = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status='pending'")->fetchColumn();
 ?>
-<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
-  <div><div class="crumb">Rentals console &middot; Live fleet operations</div><h1 class="t">Rental Overview</h1></div>
-  <div class="act"><div class="stat"><small>Active en route</small><b><?= $enRoute ?> vehicle(s)</b></div><div class="stat"><small>Returned today</small><b><?= $retToday ?> unit(s)</b></div>
-  <a class="btn-o" href="<?= $A ?>verifications.php"><i class="fa-solid fa-id-card-clip"></i> Verifications</a>
-  <a class="btn-o" href="<?= $A ?>inspections.php"><i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage</a>
-  <a class="btn-d" href="<?= $A ?>requests.php">Pending inflow requests (<?= $pendingN ?>)</a></div>
+<div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-end;margin-bottom:14px;">
+  <div>
+    <div class="crumb">Admin Operations &middot; Live Booking Management</div>
+    <h1 class="t">Bookings Overview</h1>
+  </div>
+  <div class="act">
+    <a class="btn-o" href="<?= $A ?>verifications.php"><i class="fa-solid fa-id-card-clip"></i> Renter Verifications</a>
+    <a class="btn-o" href="<?= $A ?>inspections.php"><i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage</a>
+    <a class="btn-b" href="<?= $A ?>requests.php"><i class="fa-solid fa-inbox"></i> Pending Requests (<?= $pendingN ?>)</a>
+  </div>
+</div>
+<div class="grid2" style="margin-bottom:16px;">
+  <div class="stat"><small>Active En Route</small><b><?= $enRoute ?> vehicle(s)</b></div>
+  <div class="stat"><small>Returned Today</small><b><?= $retToday ?> unit(s)</b></div>
 </div>
 <div class="card" style="margin-top:16px">
   <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap">
