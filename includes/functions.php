@@ -691,6 +691,101 @@ function get_reservation_applied_rate($b) {
     return (float)($b['vehicle_daily_rate'] ?? 0);
 }
 
+/* ---------- toll fee responsibility helpers ---------- */
+function get_toll_responsibility_options() {
+    return [
+        'renter_pays' => [
+            'key'             => 'renter_pays',
+            'label'           => 'Renter pays all toll fees',
+            'short'           => 'Renter Pays Tolls',
+            'breakdown_val'   => 'Paid Separately by Renter',
+            'included'        => false,
+            'renter_separate' => true,
+            'badge_bg'        => '#fff7ed',
+            'badge_border'    => '#fed7aa',
+            'badge_color'     => '#c2410c',
+            'description'     => 'Toll fees (expressway / RFID / Autosweep / Easytrip) are not included in the rental rate. The renter will pay all toll fees separately.',
+            'contract_clause' => 'The Renter is solely responsible for paying all expressway and tollway fees incurred during the rental period separately. Toll charges are not included in the quoted rental total.',
+        ],
+        'company_pays' => [
+            'key'             => 'company_pays',
+            'label'           => 'Company pays toll fees',
+            'short'           => 'Company Pays Tolls',
+            'breakdown_val'   => 'Covered by Company',
+            'included'        => true,
+            'renter_separate' => false,
+            'badge_bg'        => '#ecfdf5',
+            'badge_border'    => '#a7f3d0',
+            'badge_color'     => '#047857',
+            'description'     => 'DriveSphere covers applicable expressway and tollway fees for this rental. No separate toll fee is charged to the customer.',
+            'contract_clause' => 'DriveSphere Mobility assumes responsibility for applicable expressway and tollway fees during the agreed rental period. No separate toll charges will be billed to the Renter.',
+        ],
+        'included_in_package' => [
+            'key'             => 'included_in_package',
+            'label'           => 'Toll fees are included in the rental package',
+            'short'           => 'Tolls Included in Package',
+            'breakdown_val'   => 'Included in Package',
+            'included'        => true,
+            'renter_separate' => false,
+            'badge_bg'        => '#eff6ff',
+            'badge_border'    => '#bfdbfe',
+            'badge_color'     => '#1d4ed8',
+            'description'     => 'Applicable toll fees are included in the rental package price. No separate toll charge will be added.',
+            'contract_clause' => 'Applicable expressway and tollway fees are included in the agreed rental package total. No separate toll fees are payable by the Renter.',
+        ],
+        'calculated_separately' => [
+            'key'             => 'calculated_separately',
+            'label'           => 'Toll fees are calculated separately or settled after the trip',
+            'short'           => 'Tolls Settled After Trip',
+            'breakdown_val'   => 'Settled After Trip (Not Included)',
+            'included'        => false,
+            'renter_separate' => true,
+            'badge_bg'        => '#fefce8',
+            'badge_border'    => '#fde68a',
+            'badge_color'     => '#a16207',
+            'description'     => 'Toll fees are not included in the quoted total. The customer will pay actual expressway/RFID toll fees separately, calculated and settled after the trip based on verified usage.',
+            'contract_clause' => 'Toll fees are excluded from the quoted rental total and will be calculated separately based on verified RFID/tollway receipts and settled by the Renter after the trip. No estimated toll amount is pre-charged.',
+        ],
+    ];
+}
+
+function is_valid_toll_responsibility($key) {
+    $opts = get_toll_responsibility_options();
+    return is_string($key) && isset($opts[$key]);
+}
+
+function get_toll_policy_meta($key) {
+    $opts = get_toll_responsibility_options();
+    if (is_string($key) && isset($opts[$key])) {
+        return $opts[$key];
+    }
+    return $opts['renter_pays'];
+}
+
+function get_service_toll_policies($pdo) {
+    $self = get_system_setting($pdo, 'toll_policy_self_drive', 'renter_pays');
+    $drv  = get_system_setting($pdo, 'toll_policy_with_driver', 'renter_pays');
+    return [
+        'self_drive'  => is_valid_toll_responsibility($self) ? $self : 'renter_pays',
+        'with_driver' => is_valid_toll_responsibility($drv) ? $drv : 'renter_pays',
+    ];
+}
+
+/**
+ * Resolves the applicable toll fee arrangement for a vehicle and rental service:
+ * 1) Vehicle-specific override (if configured by Admin)
+ * 2) Service-level default from system_settings (Self-Drive vs With Driver)
+ * 3) Fallback 'renter_pays'
+ */
+function resolve_vehicle_toll_responsibility($pdo, $vehicle, $serviceType = 'self_drive') {
+    $vehOverride = trim((string)($vehicle['toll_responsibility'] ?? ''));
+    if ($vehOverride !== '' && is_valid_toll_responsibility($vehOverride)) {
+        return $vehOverride;
+    }
+    $svcPolicies = get_service_toll_policies($pdo);
+    return ($serviceType === 'with_driver') ? $svcPolicies['with_driver'] : $svcPolicies['self_drive'];
+}
+
 /* ---------- vehicle image resolver ---------- */
 function resolve_vehicle_local_image($pathOrUrl, $brandModel = '') {
     $root = dirname(__DIR__);

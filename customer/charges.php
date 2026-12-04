@@ -23,6 +23,10 @@ $damageCharge = max(0.0, (float)($b['damage_charge'] ?? 0));
 $hasDamage = (!empty($b['damage_description']) && stripos(trim($b['damage_description']), 'no damage') === false) || ($damageCharge > 0);
 $damagePoints = $hasDamage ? 1 : 0;
 
+// Agreed Toll Responsibility & Confirmed Post-Trip Toll Fee (only when explicitly confirmed)
+$tollMetaChg = get_toll_policy_meta($b['toll_responsibility'] ?? 'renter_pays');
+$tollFeeChg = ($b['toll_fee_amount'] !== null && $b['toll_fee_amount'] !== '') ? max(0.0, (float)$b['toll_fee_amount']) : 0.0;
+
 // Real Discount (no fake default rebate)
 $discountFee = max(0.0, (float)($b['discount'] ?? 0));
 
@@ -30,7 +34,7 @@ $discountFee = max(0.0, (float)($b['discount'] ?? 0));
 $settled = ($b['status'] === 'completed');
 $finalPayable = ($settled && $b['final_total'] !== null && $b['final_total'] !== '')
     ? (float)$b['final_total']
-    : max(0.0, round($rentalTotalWithVat + $damageCharge - $discountFee, 2));
+    : max(0.0, round($rentalTotalWithVat + $damageCharge + $tollFeeChg - $discountFee, 2));
 
 $depositAmount = !empty($b['deposit_amount']) ? (float)$b['deposit_amount'] : (float)SECURITY_DEPOSIT;
 
@@ -200,6 +204,10 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
                     <span class="val"><?= e(service_type_label($svcTypeChg)) ?> &middot; <?= e(driving_location_label($drvLocChg)) ?></span>
                 </div>
                 <div class="dmg-finance-row">
+                    <span class="lbl"><i class="fa-solid fa-road-barrier"></i> Toll Fee Responsibility</span>
+                    <span class="val" style="color:<?= e($tollMetaChg['badge_color']) ?>;"><?= e($tollMetaChg['label']) ?></span>
+                </div>
+                <div class="dmg-finance-row">
                     <span class="lbl"><i class="fa-solid fa-receipt"></i> Agreed price per day</span>
                     <span class="val"><?= money($dailyRate) ?></span>
                 </div>
@@ -225,6 +233,12 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
                     <span class="lbl">RENTAL SUBTOTAL (BASE + VAT)</span>
                     <span class="val"><?= money($rentalTotalWithVat) ?></span>
                 </div>
+                <?php if ($tollFeeChg > 0): ?>
+                <div class="dmg-finance-row">
+                    <span class="lbl"><i class="fa-solid fa-road-barrier"></i> Confirmed Post-Trip Toll Fees</span>
+                    <span class="val"><?= money($tollFeeChg) ?></span>
+                </div>
+                <?php endif; ?>
                 <div class="dmg-finance-row">
                     <span class="lbl">
                         <i class="fa-solid fa-wrench"></i> Damage / Repair Charges

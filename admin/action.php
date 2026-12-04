@@ -70,6 +70,63 @@ switch ($op) {
         }
         break;
 
+    case 'update_toll_policy':
+        $r = get_res($pdo, $id);
+        $newToll = trim((string)($_POST['toll_responsibility'] ?? ''));
+        $noteIn  = trim((string)($_POST['toll_note'] ?? ''));
+        if (!$r) {
+            flash_set('error', 'Booking not found.');
+            break;
+        }
+        if (in_array($r['status'], ['completed', 'cancelled', 'rejected'], true)) {
+            flash_set('error', 'Toll responsibility cannot be changed on a completed, cancelled, or rejected booking.');
+            break;
+        }
+        if (!is_valid_toll_responsibility($newToll)) {
+            flash_set('error', 'Please select a valid toll fee arrangement.');
+            break;
+        }
+        $oldToll = $r['toll_responsibility'] ?? 'renter_pays';
+        $oldMeta = get_toll_policy_meta($oldToll);
+        $newMeta = get_toll_policy_meta($newToll);
+        $admName = admin_user_name();
+        $tsPht   = date('M j, Y · g:i A') . ' PHT';
+
+        if ($oldToll === $newToll && $noteIn === '') {
+            flash_set('info', 'Toll fee arrangement is already set to "' . $newMeta['label'] . '".');
+            break;
+        }
+
+        $entry = '[' . $tsPht . '] ' . $admName . ': ';
+        if ($oldToll !== $newToll) {
+            $entry .= 'Updated toll arrangement from "' . $oldMeta['label'] . '" to "' . $newMeta['label'] . '".';
+        } else {
+            $entry .= 'Confirmed toll arrangement "' . $newMeta['label'] . '".';
+        }
+        if ($noteIn !== '') {
+            $entry .= ' Note: ' . $noteIn;
+        }
+
+        $existingNotes = trim((string)($r['toll_notes'] ?? ''));
+        $updatedNotes = $existingNotes !== '' ? ($existingNotes . "\n" . $entry) : $entry;
+
+        $pdo->prepare("UPDATE reservations SET toll_responsibility = ?, toll_notes = ? WHERE id = ?")
+            ->execute([$newToll, $updatedNotes, $id]);
+
+        if (!empty($r['user_id'])) {
+            add_notification(
+                $pdo,
+                $r['user_id'],
+                'customer',
+                'booking',
+                'Toll Fee Arrangement Updated — ' . $r['reference_code'],
+                'Agreed toll fee arrangement for ' . $r['reference_code'] . ' is now: ' . $newMeta['label'] . ($noteIn !== '' ? (' (' . $noteIn . ')') : '.'),
+                'customer/receipt.php?ref=' . $r['reference_code']
+            );
+        }
+        flash_set('success', 'Booking toll fee arrangement updated and logged in the agreement record.');
+        break;
+
     case 'toggle_post':
         $st = $pdo->prepare("SELECT is_posted, make, model FROM vehicles WHERE id=?");
         $st->execute([$id]);

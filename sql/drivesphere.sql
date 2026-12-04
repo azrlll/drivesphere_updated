@@ -148,7 +148,8 @@ ALTER TABLE `vehicles`
   ADD COLUMN IF NOT EXISTS `rate_self_city` DECIMAL(10,2) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `rate_self_out_of_town` DECIMAL(10,2) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `rate_driver_city` DECIMAL(10,2) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `rate_driver_out_of_town` DECIMAL(10,2) DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS `rate_driver_out_of_town` DECIMAL(10,2) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `toll_responsibility` VARCHAR(30) DEFAULT NULL;
 
 -- widen the status list first, convert old rows, then keep the final list
 ALTER TABLE `reservations` MODIFY `status`
@@ -180,7 +181,10 @@ ALTER TABLE `reservations`
   ADD COLUMN IF NOT EXISTS `service_type` VARCHAR(20) NOT NULL DEFAULT 'self_drive',
   ADD COLUMN IF NOT EXISTS `driving_location` VARCHAR(20) NOT NULL DEFAULT 'city',
   ADD COLUMN IF NOT EXISTS `daily_rate` DECIMAL(10,2) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `driver_fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00;
+  ADD COLUMN IF NOT EXISTS `driver_fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  ADD COLUMN IF NOT EXISTS `toll_responsibility` VARCHAR(30) NOT NULL DEFAULT 'renter_pays',
+  ADD COLUMN IF NOT EXISTS `toll_fee_amount` DECIMAL(10,2) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `toll_notes` TEXT DEFAULT NULL;
 
 ALTER TABLE `reviews` ADD UNIQUE KEY IF NOT EXISTS `uq_review` (`reviewer_name`, `review_date`);
 ALTER TABLE `reviews`

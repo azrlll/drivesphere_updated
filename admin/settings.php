@@ -77,6 +77,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
             flash_set('success', 'Fleet operating hours and reservation scheduling policy saved.');
         }
+    } elseif ($action === 'toll_policy') {
+        $tpSelf = trim($_POST['toll_policy_self_drive'] ?? '');
+        $tpDrv  = trim($_POST['toll_policy_with_driver'] ?? '');
+        if (!is_valid_toll_responsibility($tpSelf) || !is_valid_toll_responsibility($tpDrv)) {
+            flash_set('error', 'Please select valid toll fee responsibility arrangements for both services.');
+        } else {
+            $updSt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+            $updSt->execute(['toll_policy_self_drive', $tpSelf]);
+            $updSt->execute(['toll_policy_with_driver', $tpDrv]);
+            flash_set('success', 'Default toll fee responsibility policy updated. Existing bookings retain their original agreed terms.');
+        }
     }
     redirect('admin/settings.php');
 }
@@ -86,6 +97,8 @@ $currOhEnd   = get_system_setting($pdo, 'office_hours_end', '20:00');
 $currAdvMin  = get_system_setting($pdo, 'advance_min_hours', '24');
 $currAdvMax  = get_system_setting($pdo, 'advance_max_hours', '48');
 $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
+$tollPolicyOpts = get_toll_responsibility_options();
+$currTollPolicies = get_service_toll_policies($pdo);
 ?>
 <div class="crumb"><a href="<?= $A ?>merchant.php">&larr; Back to Merchant Overview</a></div>
 <div style="max-width:760px;margin:0 auto">
@@ -136,6 +149,43 @@ $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
   </div>
 
   <button class="btn-d">Save Scheduling Policy</button>
+</form>
+
+<!-- Toll Fee Responsibility Policy (Per Service Default) -->
+<form method="post" class="card">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="toll_policy">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">
+    <div>
+      <h3 style="margin:0 0 4px;">Toll Fee Responsibility Policy</h3>
+      <p style="margin:0; font-size:12px; color:#64748b;">Set the default toll fee arrangement per rental service. Changes apply to new bookings only &mdash; existing reservations keep their agreed terms.</p>
+    </div>
+    <span class="badge b-blue">TOLL POLICY</span>
+  </div>
+
+  <div class="row2">
+    <div class="field">
+      <label><i class="fa-solid fa-car-side" style="color:#0284c7; margin-right:4px;"></i> Self-Drive (Without Driver) Default</label>
+      <select name="toll_policy_self_drive" required>
+        <?php foreach ($tollPolicyOpts as $tk => $tMeta): ?>
+          <option value="<?= e($tk) ?>" <?= $currTollPolicies['self_drive'] === $tk ? 'selected' : '' ?>><?= e($tMeta['label']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="field">
+      <label><i class="fa-solid fa-user-tie" style="color:#0f766e; margin-right:4px;"></i> With Driver Default</label>
+      <select name="toll_policy_with_driver" required>
+        <?php foreach ($tollPolicyOpts as $tk => $tMeta): ?>
+          <option value="<?= e($tk) ?>" <?= $currTollPolicies['with_driver'] === $tk ? 'selected' : '' ?>><?= e($tMeta['label']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+  </div>
+  <p style="margin:0 0 12px; font-size:11.5px; color:#64748b;">
+    <i class="fa-solid fa-circle-info" style="color:#0284c7;"></i> You can also set a vehicle-specific override in <strong>Manage Vehicles &rarr; Edit Info</strong> or adjust an individual booking's agreed toll arrangement on its <strong>Admin Receipt</strong> page.
+  </p>
+
+  <button class="btn-d">Save Toll Fee Policy</button>
 </form>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="merchant"><h3>Legal entity &amp; contact details</h3>
   <div class="field"><label>Merchant name <span style="color:#dc2626">*</span></label><input name="merchant_name" required value="<?= e($m['merchant_name']) ?>"></div>

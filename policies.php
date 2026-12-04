@@ -128,9 +128,15 @@
                                 <h4><i class="fa-regular fa-calendar-xmark"></i> 2.3 Cancellation &amp; Grace Period</h4>
                                 <p>Cancellations made at least 24 hours prior to booking commencement receive a 100% refund. Cancellations under 24 hours are subject to a 1-day rental charge. A strict 30-minute grace period applies to scheduled vehicle returns prior to billing additional hourly intervals.</p>
                             </div>
+                            <?php
+                                $pubPdoPol = getDBConnection();
+                                $pubTollDefaults = get_service_toll_policies($pubPdoPol);
+                                $pubSelfToll = get_toll_policy_meta($pubTollDefaults['self_drive']);
+                                $pubDrvToll  = get_toll_policy_meta($pubTollDefaults['with_driver']);
+                            ?>
                             <div class="p-grid-item border-none-bottom border-none-right">
-                                <h4><i class="fa-solid fa-receipt"></i> 2.4 Deposit &amp; Toll Settlements</h4>
-                                <p>Security deposits are pre-authorized upon vehicle release and returned within 3-5 business days upon vehicle inspection verifying zero damage and settling electronic tollways (RFID / Autosweep / Easytrip) deducted at exact usage receipts.</p>
+                                <h4><i class="fa-solid fa-road-barrier"></i> 2.4 Deposit &amp; Toll Fee Responsibility</h4>
+                                <p>Security deposits are pre-authorized upon vehicle release and released upon clean return inspection. Toll fee responsibility is disclosed prior to booking confirmation and locked onto each rental contract under one of four arrangements: (1) renter pays all toll fees separately, (2) company pays toll fees, (3) toll fees included in the rental package, or (4) actual verified toll fees calculated separately and settled after the trip. Current service defaults &mdash; <strong>Self-Drive:</strong> <?= e($pubSelfToll['label']) ?>; <strong>With Driver:</strong> <?= e($pubDrvToll['label']) ?> (vehicle- or booking-specific agreements take precedence).</p>
                             </div>
                         </div>
                     </article>

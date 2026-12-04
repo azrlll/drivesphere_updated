@@ -106,6 +106,7 @@ try {
     }
 
     $price = $resolvedPricing;
+    $tollResp = resolve_vehicle_toll_responsibility($pdo, $vehicle, $serviceType);
     $next  = (int)$pdo->query("SELECT COALESCE(MAX(id),0)+1 FROM reservations")->fetchColumn();
     $ref   = 'DS-RN-' . date('Y') . '-' . str_pad($next, 4, '0', STR_PAD_LEFT);
     $cUserId = customer_user_id();
@@ -114,16 +115,16 @@ try {
     $ins = $pdo->prepare("INSERT INTO reservations
       (reference_code, user_id, vehicle_id, branch_id, pickup_location, return_location,
        pickup_date, return_date, pickup_time, return_time, days,
-       service_type, driving_location, daily_rate, base_amount, driver_fee, vat_amount,
+       service_type, driving_location, toll_responsibility, daily_rate, base_amount, driver_fee, vat_amount,
        total_price, deposit_amount, payment_method, payment_reference, payment_status,
        driver_name, driver_phone, driver_license, status)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
 
     $ins->execute([
         $ref, $cUserId, $vehicleId, $branchId, $pLoc, $rLoc,
         $pickup, $return, substr($pickup, 11), substr($return, 11),
         $price['days'],
-        $price['service_type'], $price['driving_location'], $price['daily_rate'],
+        $price['service_type'], $price['driving_location'], $tollResp, $price['daily_rate'],
         $price['base'], $price['driver_fee'], $price['vat'],
         $price['total'], $price['deposit'], $paymentMethod,
         $paymentRef !== '' ? $paymentRef : null, 'pending',

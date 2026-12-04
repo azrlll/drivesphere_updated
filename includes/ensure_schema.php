@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 7;
+    $schemaVersion = 8;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -77,6 +77,8 @@ function ensure_app_schema(PDO $pdo): void {
             ['advance_max_hours', '48', 'Maximum advance booking window (48 hours before pickup)'],
             ['lead_time_min_hours', '1', 'Minimum lead time restriction (1 hour before pickup)'],
             ['same_day_rental_allowed', '1', 'Allow same-day pickup and return durations if advance policy is satisfied'],
+            ['toll_policy_self_drive', 'renter_pays', 'Default toll fee responsibility for Self-Drive rentals'],
+            ['toll_policy_with_driver', 'renter_pays', 'Default toll fee responsibility for With-Driver rentals'],
         ];
         $stSet = $pdo->prepare("INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `description`) VALUES (?, ?, ?)");
         foreach ($defaults as $d) {
@@ -109,6 +111,7 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_self_out_of_town', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_driver_city', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_driver_out_of_town', "DECIMAL(10,2) DEFAULT NULL");
+            $addColIfMissing($pdo, 'vehicles', $vCols, 'toll_responsibility', "VARCHAR(30) DEFAULT NULL");
         }
 
         // 4. Ensure reservations columns exist
@@ -126,6 +129,9 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'reservations', $rCols, 'driving_location', "VARCHAR(20) NOT NULL DEFAULT 'city'");
             $addColIfMissing($pdo, 'reservations', $rCols, 'daily_rate', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'driver_fee', "DECIMAL(10,2) NOT NULL DEFAULT 0.00");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'toll_responsibility', "VARCHAR(30) NOT NULL DEFAULT 'renter_pays'");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'toll_fee_amount', "DECIMAL(10,2) DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'toll_notes', "TEXT DEFAULT NULL");
         }
 
         // 5. Ensure inquiries attachment_path exists

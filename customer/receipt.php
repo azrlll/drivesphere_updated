@@ -35,9 +35,13 @@ $drivingLocRcpt = $b['driving_location'] ?? 'city';
 $serviceLabelRcpt = service_type_label($serviceTypeRcpt);
 $drivingLocLabelRcpt = driving_location_label($drivingLocRcpt);
 $driverFeeRcpt = (float)($b['driver_fee'] ?? 0);
+$tollKeyRcpt = $b['toll_responsibility'] ?? 'renter_pays';
+$tollMetaRcpt = get_toll_policy_meta($tollKeyRcpt);
+$tollAmtRcpt = ($b['toll_fee_amount'] !== null && $b['toll_fee_amount'] !== '') ? (float)$b['toll_fee_amount'] : null;
+$tollNotesRcpt = trim((string)($b['toll_notes'] ?? ''));
 $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
     ? (float)$b['final_total']
-    : max(0, (float)$b['total_price'] + $damageAmtRcpt - $discountAmtRcpt);
+    : max(0, (float)$b['total_price'] + $damageAmtRcpt + ($tollAmtRcpt ?? 0) - $discountAmtRcpt);
 ?>
 
 <div class="rcpt-container">
@@ -196,6 +200,22 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['vat_amount'], 2) ?></div>
                 </div>
+                <div class="rcpt-breakdown-row">
+                    <div class="rcpt-fiscal-left">
+                        <div class="rcpt-breakdown-title">Toll Fee Responsibility</div>
+                        <div class="rcpt-breakdown-sub"><?= e($tollMetaRcpt['description']) ?></div>
+                    </div>
+                    <div class="rcpt-breakdown-val" style="color:<?= e($tollMetaRcpt['badge_color']) ?>; font-size:12.5px;"><?= e($tollMetaRcpt['breakdown_val']) ?></div>
+                </div>
+                <?php if ($tollAmtRcpt !== null && $tollAmtRcpt > 0): ?>
+                    <div class="rcpt-breakdown-row">
+                        <div class="rcpt-fiscal-left">
+                            <div class="rcpt-breakdown-title">Confirmed Post-Trip Toll Fees</div>
+                            <div class="rcpt-breakdown-sub">Verified expressway / RFID usage settled after trip</div>
+                        </div>
+                        <div class="rcpt-breakdown-val">&#8369;<?= number_format($tollAmtRcpt, 2) ?></div>
+                    </div>
+                <?php endif; ?>
                 <?php if ($damageAmtRcpt > 0): ?>
                     <div class="rcpt-breakdown-row">
                         <div class="rcpt-fiscal-left">
@@ -260,6 +280,20 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                     </div>
                 </div>
                 <img src="<?= BASE_URL ?>images/history_color_codes.png" alt="Pass Bar" style="height: 28px; width: 60px; object-fit: cover; border-radius: 4px;">
+            </div>
+
+            <!-- Rental Contract: Agreed Toll Fee Responsibility -->
+            <div style="margin-top:14px; padding:13px 16px; border-radius:10px; background:<?= e($tollMetaRcpt['badge_bg']) ?>; border:1px solid <?= e($tollMetaRcpt['badge_border']) ?>; font-size:12.5px; color:#1e293b; line-height:1.5;">
+                <div style="font-weight:800; color:<?= e($tollMetaRcpt['badge_color']) ?>; margin-bottom:4px;">
+                    <i class="fa-solid fa-file-contract" style="margin-right:5px;"></i>Rental Contract &mdash; Agreed Toll Fee Responsibility: <?= e($tollMetaRcpt['label']) ?>
+                </div>
+                <div><?= e($tollMetaRcpt['contract_clause']) ?></div>
+                <?php if ($tollNotesRcpt !== ''): ?>
+                    <div style="margin-top:8px; padding-top:8px; border-top:1px dashed <?= e($tollMetaRcpt['badge_border']) ?>; font-size:11.5px; color:#334155;">
+                        <strong>Recorded Agreement Updates:</strong>
+                        <div style="white-space:pre-line; margin-top:3px;"><?= e($tollNotesRcpt) ?></div>
+                    </div>
+                <?php endif; ?>
             </div>
 
             <div class="rcpt-bottom-actions noprint">
@@ -447,6 +481,13 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                     </div>
                     <div class="rcpt-breakdown-val">&#8369;<?= number_format($b['vat_amount'], 2) ?></div>
                 </div>
+                <div class="rcpt-breakdown-row">
+                    <div class="rcpt-fiscal-left">
+                        <div class="rcpt-breakdown-title">Toll Fee Responsibility</div>
+                        <div class="rcpt-breakdown-sub"><?= e($tollMetaRcpt['description']) ?></div>
+                    </div>
+                    <div class="rcpt-breakdown-val" style="color:<?= e($tollMetaRcpt['badge_color']) ?>; font-size:12.5px;"><?= e($tollMetaRcpt['breakdown_val']) ?></div>
+                </div>
                 <div class="rcpt-hold-card">
                     <span class="rcpt-hold-lbl">TOTAL RESERVATION HOLD</span>
                     <span class="rcpt-hold-amt">&#8369;<?= number_format($b['total_price'], 2) ?></span>
@@ -462,6 +503,20 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 </div>
                 <div style="font-size: 11px; font-style: italic; color: #64748b; margin-top: 10px;">
                     *Refundable post-inspection upon vehicle return with full fuel tank and zero damage.
+                </div>
+
+                <!-- Rental Contract Clause: Agreed Toll Fee Responsibility -->
+                <div style="margin-top:14px; padding:12px 15px; border-radius:10px; background:<?= e($tollMetaRcpt['badge_bg']) ?>; border:1px solid <?= e($tollMetaRcpt['badge_border']) ?>; font-size:12.5px; color:#1e293b; line-height:1.5;">
+                    <div style="font-weight:800; color:<?= e($tollMetaRcpt['badge_color']) ?>; margin-bottom:4px;">
+                        <i class="fa-solid fa-file-contract" style="margin-right:5px;"></i>Rental Contract &mdash; Agreed Toll Fee Responsibility: <?= e($tollMetaRcpt['label']) ?>
+                    </div>
+                    <div><?= e($tollMetaRcpt['contract_clause']) ?></div>
+                    <?php if ($tollNotesRcpt !== ''): ?>
+                        <div style="margin-top:8px; padding-top:8px; border-top:1px dashed <?= e($tollMetaRcpt['badge_border']) ?>; font-size:11.5px; color:#334155;">
+                            <strong>Recorded Agreement Updates:</strong>
+                            <div style="white-space:pre-line; margin-top:3px;"><?= e($tollNotesRcpt) ?></div>
+                        </div>
+                    <?php endif; ?>
                 </div>
             </div>
 

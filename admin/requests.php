@@ -113,6 +113,8 @@ $advCfgReq = get_advance_policy_config($pdo);
               <small class="sub"><i class="fa-solid fa-location-dot" style="color:#0284c7;"></i> <?= e($r['branch_name'] ?: ($r['pickup_location'] ?: 'BGC Hub')) ?></small><br>
               <small class="sub">Plate: <?= e($r['plate_number'] ?: '—') ?></small><br>
               <span class="badge b-blue" style="font-size:10px; margin-top:3px; display:inline-block;"><?= e(service_type_short_label($r['service_type'] ?? 'self_drive')) ?> &middot; <?= e(driving_location_short_label($r['driving_location'] ?? 'city')) ?></span>
+              <?php $rTollMeta = get_toll_policy_meta($r['toll_responsibility'] ?? 'renter_pays'); ?>
+              <br><span style="display:inline-block; margin-top:3px; font-size:10px; font-weight:700; padding:2px 6px; border-radius:4px; background:<?= e($rTollMeta['badge_bg']) ?>; border:1px solid <?= e($rTollMeta['badge_border']) ?>; color:<?= e($rTollMeta['badge_color']) ?>;"><?= e($rTollMeta['short']) ?></span>
             </td>
             <td>
               <?= date('M j, Y', strtotime($r['pickup_date'])) ?><br>

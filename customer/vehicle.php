@@ -170,6 +170,13 @@ $lateFeeRate = $hasValidRate ? $pricing['late_fee_per_day'] : round($dailyRate *
 $deposit = $hasValidRate ? $pricing['deposit'] : SECURITY_DEPOSIT;
 $total = $hasValidRate ? $pricing['total'] : 0.0;
 
+// Resolve toll fee responsibility per service type (vehicle override -> service policy -> default)
+$tollByService = [
+    'self_drive'  => get_toll_policy_meta(resolve_vehicle_toll_responsibility($pdo, $v, 'self_drive')),
+    'with_driver' => get_toll_policy_meta(resolve_vehicle_toll_responsibility($pdo, $v, 'with_driver')),
+];
+$activeTollMeta = $tollByService[$selectedService] ?? $tollByService['self_drive'];
+
 // Initial server-side availability & policy check
 $isMaintenance = ($v['status'] === 'maintenance' || empty($v['is_posted']));
 $schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBranch['id'] ?? 1);
@@ -346,6 +353,18 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <span class="v-overview-lbl">GPS NAVIGATION</span>
                         <span class="v-overview-val">Built-in Apple CarPlay &amp; Android Auto GPS</span>
                     </div>
+                </div>
+            </div>
+
+            <!-- Vehicle Details: Toll Fee Responsibility Notice -->
+            <div id="vehicleDetailsTollBox" style="margin:14px 0 22px; padding:13px 16px; border-radius:12px; background:<?= e($activeTollMeta['badge_bg']) ?>; border:1px solid <?= e($activeTollMeta['badge_border']) ?>; display:flex; align-items:flex-start; gap:12px;">
+                <div style="width:34px; height:34px; border-radius:9px; background:#ffffff; border:1px solid <?= e($activeTollMeta['badge_border']) ?>; color:<?= e($activeTollMeta['badge_color']) ?>; display:inline-flex; align-items:center; justify-content:center; flex-shrink:0; font-size:15px;">
+                    <i class="fa-solid fa-road-barrier"></i>
+                </div>
+                <div style="font-size:12.5px; line-height:1.5; color:#1e293b;">
+                    <div style="font-size:10.5px; font-weight:800; text-transform:uppercase; letter-spacing:0.05em; color:<?= e($activeTollMeta['badge_color']) ?>;">Toll Fee Responsibility</div>
+                    <div style="font-weight:700; color:#0f172a; margin-top:1px;" id="vehDetailTollTitle"><?= e($activeTollMeta['label']) ?></div>
+                    <div style="font-size:12px; color:#475569; margin-top:2px;" id="vehDetailTollDesc"><?= e($activeTollMeta['description']) ?></div>
                 </div>
             </div>
 
@@ -817,7 +836,19 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <div class="merged-item-val" id="itemVatAmount">₱<?= number_format($vatAmount, 2) ?></div>
                     </div>
 
-                    <!-- Line 4: Additional Charges — Late Return Fee Policy -->
+                    <!-- Line 4: Additional Charges — Toll Fee Responsibility -->
+                    <div class="merged-item-row" id="itemTollRow">
+                        <div class="merged-item-left">
+                            <div class="merged-item-title">
+                                Toll Fees
+                                <i class="fa-solid fa-road-barrier" style="color: #94a3b8; font-size: 12px; margin-left: 3px;"></i>
+                            </div>
+                            <div class="merged-item-sub" id="itemTollDesc"><?= e($activeTollMeta['description']) ?></div>
+                        </div>
+                        <div class="merged-item-val" id="itemTollVal" style="color:<?= e($activeTollMeta['badge_color']) ?>; font-size:12.5px; text-align:right; max-width:140px; line-height:1.25;"><?= e($activeTollMeta['breakdown_val']) ?></div>
+                    </div>
+
+                    <!-- Line 5: Additional Charges — Late Return Fee Policy -->
                     <div class="merged-item-row">
                         <div class="merged-item-left">
                             <div class="merged-item-title">
@@ -875,7 +906,16 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <p class="req-terms-p" id="termsRule1"><?= $selectedService === 'with_driver'
                             ? '1. A professional DriveSphere chauffeur is assigned for your booking. Primary passenger must present a valid government-issued ID at pickup.'
                             : '1. Primary driver must be at least 21 years of age with a valid government LTO driver\'s license (non-professional or professional).' ?></p>
-                        <p class="req-terms-p">2. Vehicle is delivered clean and inspected; fuel and toll policies follow the selected City or Out-of-Town rental schedule.</p>
+                        <p class="req-terms-p">2. Vehicle is delivered clean and inspected; fuel policies follow the selected City or Out-of-Town rental schedule.</p>
+                        <p class="req-terms-p" id="termsRuleToll">3. <strong>Toll Fee Responsibility:</strong> <?= e($activeTollMeta['contract_clause']) ?></p>
+                    </div>
+
+                    <!-- Highlighted Toll Fee Confirmation Notice in Booking Form -->
+                    <div id="bookingFormTollBox" style="margin:10px 0 12px; padding:10px 13px; border-radius:9px; background:<?= e($activeTollMeta['badge_bg']) ?>; border:1px solid <?= e($activeTollMeta['badge_border']) ?>; font-size:12px; line-height:1.45; color:#1e293b;">
+                        <div style="font-weight:800; color:<?= e($activeTollMeta['badge_color']) ?>; margin-bottom:2px;">
+                            <i class="fa-solid fa-road-barrier" style="margin-right:5px;"></i>Toll Fee Arrangement: <span id="bookingFormTollLabel"><?= e($activeTollMeta['label']) ?></span>
+                        </div>
+                        <div id="bookingFormTollDesc" style="color:#475569;"><?= e($activeTollMeta['description']) ?></div>
                     </div>
 
                     <!-- Terms agreement checkbox -->
@@ -974,6 +1014,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const travelTimeBox = document.getElementById('travelTimeEstimate');
     const vehicleId = <?= (int)$v['id'] ?>;
     const rateMatrix = <?= json_encode($rateMatrix) ?>;
+    const tollByService = <?= json_encode($tollByService) ?>;
     const vatRate = <?= (float)VAT_RATE ?>;
 
     const headerDailyRateVal = document.getElementById('headerDailyRateVal');
@@ -1062,6 +1103,31 @@ document.addEventListener('DOMContentLoaded', function() {
         if (driverLicenseLabel) driverLicenseLabel.textContent = isWithDriver ? 'Government ID / License Number (Optional for With-Driver)' : 'Philippine LTO Driver\'s License Number';
         if (driverLicenseBadge) driverLicenseBadge.textContent = isWithDriver ? 'Optional' : 'Verified Member';
         if (driverLicenseInput) driverLicenseInput.required = !isWithDriver;
+
+        // Update Toll Fee Responsibility display across Vehicle Details, Price Breakdown, and Booking Form
+        const tMeta = tollByService[svc] || tollByService.self_drive;
+        if (tMeta) {
+            const vdBox = document.getElementById('vehicleDetailsTollBox');
+            const vdTitle = document.getElementById('vehDetailTollTitle');
+            const vdDesc = document.getElementById('vehDetailTollDesc');
+            if (vdBox) { vdBox.style.background = tMeta.badge_bg; vdBox.style.borderColor = tMeta.badge_border; }
+            if (vdTitle) vdTitle.textContent = tMeta.label;
+            if (vdDesc) vdDesc.textContent = tMeta.description;
+
+            const itDesc = document.getElementById('itemTollDesc');
+            const itVal = document.getElementById('itemTollVal');
+            if (itDesc) itDesc.textContent = tMeta.description;
+            if (itVal) { itVal.textContent = tMeta.breakdown_val; itVal.style.color = tMeta.badge_color; }
+
+            const bfBox = document.getElementById('bookingFormTollBox');
+            const bfLbl = document.getElementById('bookingFormTollLabel');
+            const bfDesc = document.getElementById('bookingFormTollDesc');
+            const trToll = document.getElementById('termsRuleToll');
+            if (bfBox) { bfBox.style.background = tMeta.badge_bg; bfBox.style.borderColor = tMeta.badge_border; }
+            if (bfLbl) bfLbl.textContent = tMeta.label;
+            if (bfDesc) bfDesc.textContent = tMeta.description;
+            if (trToll) trToll.innerHTML = '3. <strong>Toll Fee Responsibility:</strong> ' + tMeta.contract_clause;
+        }
     }
 
     function recalculateAndCheck() {

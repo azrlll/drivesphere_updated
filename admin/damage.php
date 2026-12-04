@@ -11,9 +11,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$settled) {
     $desc = trim($_POST['damage_description'] ?? '');
     $sev  = in_array($_POST['damage_severity'] ?? '', ['Minor', 'Moderate', 'Major']) ? $_POST['damage_severity'] : null;
     $dmg  = max(0, (float)($_POST['damage_charge'] ?? 0));
+    $tollRaw = trim((string)($_POST['toll_fee_amount'] ?? ''));
+    $tollFee = ($tollRaw !== '' && is_numeric($tollRaw)) ? max(0, round((float)$tollRaw, 2)) : null;
     $disc = max(0, (float)($_POST['discount'] ?? 0));
-    $final = max(0, $b['total_price'] + $dmg - $disc);
-    $pdo->prepare("UPDATE reservations SET damage_description=?, damage_severity=?, damage_charge=?, discount=? WHERE id=?")->execute([$desc !== '' ? $desc : null, $sev, $dmg, $disc, $b['id']]);
+    $final = max(0, round($b['total_price'] + $dmg + ($tollFee ?? 0) - $disc, 2));
+    $pdo->prepare("UPDATE reservations SET damage_description=?, damage_severity=?, damage_charge=?, toll_fee_amount=?, discount=? WHERE id=?")->execute([$desc !== '' ? $desc : null, $sev, $dmg, $tollFee, $disc, $b['id']]);
     $op = $_POST['op'] ?? 'save';
     if ($op === 'settle') {
         $nowPht = date('Y-m-d H:i:s');
@@ -25,10 +27,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$settled) {
     if ($op === 'send' && $b['user_id']) {
         add_notification($pdo, $b['user_id'], 'customer', 'payment', 'Charges breakdown available', 'See the damage overview and final charges for ' . $b['reference_code'] . '.', 'customer/charges.php?ref=' . $b['reference_code']);
         flash_set('success', 'Charges sent to the customer.');
-    } else { flash_set('success', 'Damage details saved.'); }
+    } else { flash_set('success', 'Damage and settlement details saved.'); }
     redirect('admin/damage.php?id=' . $b['id']);
 }
-$final = $settled ? $b['final_total'] : ($b['total_price'] + $b['damage_charge'] - $b['discount']);
+$tollAmtDmg = ($b['toll_fee_amount'] !== null && $b['toll_fee_amount'] !== '') ? (float)$b['toll_fee_amount'] : 0.0;
+$final = $settled ? $b['final_total'] : max(0, round($b['total_price'] + $b['damage_charge'] + $tollAmtDmg - $b['discount'], 2));
 $dis = $settled ? 'disabled' : '';
 ?>
 <div class="crumb"><a href="<?= $A ?>rentals.php">Rentals</a> &rsaquo; Check-in &rsaquo; Damage audit &amp; settlement</div>
@@ -50,15 +53,23 @@ $dis = $settled ? 'disabled' : '';
     $svcTypeDmg = $b['service_type'] ?? 'self_drive';
     $drvLocDmg = $b['driving_location'] ?? 'city';
     $driverFeeDmg = (float)($b['driver_fee'] ?? 0);
+    $tollMetaDmg = get_toll_policy_meta($b['toll_responsibility'] ?? 'renter_pays');
   ?>
   <div class="card"><h3>Fiscal breakdown</h3>
     <div class="line"><span>Service &amp; location</span><b><?= e(service_type_short_label($svcTypeDmg)) ?> &middot; <?= e(driving_location_short_label($drvLocDmg)) ?></b></div>
+    <div class="line"><span>Toll responsibility</span><b style="color:<?= e($tollMetaDmg['badge_color']) ?>;"><?= e($tollMetaDmg['short']) ?></b></div>
     <div class="line"><span>Agreed price per day</span><b><?= money($appliedRateDmg) ?></b></div>
     <div class="line"><span>Rented days</span><b><?= (int)$b['days'] ?></b></div>
     <?php if ($svcTypeDmg === 'with_driver' || $driverFeeDmg > 0): ?><div class="line"><span>Driver fee</span><b><?= $driverFeeDmg > 0 ? money($driverFeeDmg) : 'Included' ?></b></div><?php endif; ?>
     <div class="line"><span>Base rental + VAT</span><b><?= money($b['total_price']) ?></b></div>
     <div class="line"><span>Damage charges</span><b><?= money($b['damage_charge']) ?></b></div>
-    <div class="field" style="margin-top:12px"><label>Discount (₱)</label><input type="number" step="0.01" min="0" name="discount" value="<?= e($b['discount']) ?>" <?= $dis ?>></div>
+    <?php if ($tollAmtDmg > 0): ?><div class="line"><span>Confirmed post-trip toll fees</span><b><?= money($tollAmtDmg) ?></b></div><?php endif; ?>
+    <div class="field" style="margin-top:12px">
+      <label>Confirmed Post-Trip Toll Fee (₱, Optional)</label>
+      <input type="number" step="0.01" min="0" name="toll_fee_amount" value="<?= $b['toll_fee_amount'] !== null ? e($b['toll_fee_amount']) : '' ?>" placeholder="Leave blank unless verified post-trip" <?= $dis ?>>
+      <small style="font-size:11px; color:#64748b;">Only enter actual verified RFID / tollway receipt charges (never an estimate).</small>
+    </div>
+    <div class="field" style="margin-top:10px"><label>Discount (₱)</label><input type="number" step="0.01" min="0" name="discount" value="<?= e($b['discount']) ?>" <?= $dis ?>></div>
     <div class="total"><span>OVERALL TOTAL COST<br><small>All VAT inclusive</small></span><b><?= money($final) ?></b></div>
     <p class="sub">Security deposit <?= money($b['deposit_amount']) ?> — ready for release after settlement.</p>
     <?php if (!$settled): ?>

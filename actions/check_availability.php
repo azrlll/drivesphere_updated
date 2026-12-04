@@ -130,6 +130,8 @@ if ($pricing === null) {
 }
 
 $ohCfgApi = get_office_hours_config($pdo);
+$tollKeyApi = resolve_vehicle_toll_responsibility($pdo, $vehicle, $pricing['service_type']);
+$tollMetaApi = get_toll_policy_meta($tollKeyApi);
 echo json_encode([
     'available'   => true,
     'message'     => 'Vehicle is verified in fleet stock and open for booking for your selected dates!',
@@ -142,6 +144,10 @@ echo json_encode([
     'service_label'           => $pricing['service_label'],
     'driving_location'        => $pricing['driving_location'],
     'location_label'          => $pricing['location_label'],
+    'toll_responsibility'     => $tollKeyApi,
+    'toll_label'              => $tollMetaApi['label'],
+    'toll_breakdown_val'      => $tollMetaApi['breakdown_val'],
+    'toll_description'        => $tollMetaApi['description'],
     'daily_rate'              => $pricing['daily_rate'],
     'vehicle_daily_rate'      => $pricing['vehicle_daily_rate'],
     'driver_fee_per_day'      => $pricing['driver_fee_per_day'],
