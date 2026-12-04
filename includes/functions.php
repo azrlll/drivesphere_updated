@@ -1007,6 +1007,130 @@ function ensure_rental_contract_for_confirmed_booking($pdo, $reservationId) {
     return get_rental_contract_by_reservation($pdo, $reservationId);
 }
 
+/* ---------- vehicle inspection & damage report helpers ---------- */
+function get_damage_report_status_options() {
+    return [
+        'reported'            => ['label' => 'Reported (Pending Review)', 'bg' => '#fef3c7', 'border' => '#fde68a', 'color' => '#92400e'],
+        'under_review'        => ['label' => 'Under Contract & Insurance Review', 'bg' => '#e0f2fe', 'border' => '#bae6fd', 'color' => '#0369a1'],
+        'approved_for_repair' => ['label' => 'Approved for Repair', 'bg' => '#ffedd5', 'border' => '#fed7aa', 'color' => '#c2410c'],
+        'in_repair'           => ['label' => 'In Repair / Shop', 'bg' => '#f3e8ff', 'border' => '#e9d5ff', 'color' => '#7e22ce'],
+        'resolved'            => ['label' => 'Resolved & Documented', 'bg' => '#dcfce7', 'border' => '#bbf7d0', 'color' => '#15803d'],
+        'closed_no_charge'    => ['label' => 'Closed — No Charge to Renter', 'bg' => '#f1f5f9', 'border' => '#cbd5e1', 'color' => '#475569'],
+    ];
+}
+
+function get_damage_responsibility_options() {
+    return [
+        'under_review'      => 'Under Review (Pending Contract & Insurance Assessment)',
+        'renter_liable'     => 'Renter Responsible (Per Contract & Inspection Evidence)',
+        'insurance_covered' => 'Covered Under Applicable Insurance Policy',
+        'normal_wear'       => 'Normal Wear & Tear (No Charge to Renter)',
+        'company_absorbed'  => 'Absorbed by Company / Pre-Existing Condition',
+        'shared_agreement'  => 'Shared / Documented Settlement Agreement',
+    ];
+}
+
+/**
+ * Validates and decodes stored local photo paths (strictly local uploads/ assets; never external URLs).
+ */
+function decode_local_photos_json($json) {
+    $arr = json_decode((string)$json, true);
+    if (!is_array($arr)) return [];
+    $root = dirname(__DIR__);
+    $out = [];
+    foreach ($arr as $p) {
+        $clean = ltrim(str_replace('\\', '/', trim((string)$p)), '/');
+        if ($clean === '' || str_contains($clean, '..')) continue;
+        if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://')) continue;
+        if (!str_starts_with($clean, 'uploads/inspections/') && !str_starts_with($clean, 'uploads/damages/')) continue;
+        if (is_file($root . '/' . $clean)) {
+            $out[] = $clean;
+        }
+    }
+    return array_values(array_unique($out));
+}
+
+/**
+ * Handles multi-file image uploads into local uploads/inspections or uploads/damages.
+ * Returns ['paths' => string[], 'errors' => string[]].
+ */
+function save_uploaded_report_photos($fileInputName, $subFolder = 'inspections', $prefix = 'photo') {
+    $paths = [];
+    $errors = [];
+    if (empty($_FILES[$fileInputName])) {
+        return ['paths' => $paths, 'errors' => $errors];
+    }
+
+    $sub = ($subFolder === 'damages') ? 'damages' : 'inspections';
+    $targetDir = dirname(__DIR__) . '/uploads/' . $sub;
+    if (!is_dir($targetDir)) {
+        @mkdir($targetDir, 0775, true);
+    }
+
+    $f = $_FILES[$fileInputName];
+    $isMulti = is_array($f['name']);
+    $count = $isMulti ? count($f['name']) : 1;
+    $allowedExts = ['jpg', 'jpeg', 'png', 'webp'];
+    $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+
+    for ($i = 0; $i < $count; $i++) {
+        $name = $isMulti ? ($f['name'][$i] ?? '') : ($f['name'] ?? '');
+        $err  = $isMulti ? (int)($f['error'][$i] ?? UPLOAD_ERR_NO_FILE) : (int)($f['error'] ?? UPLOAD_ERR_NO_FILE);
+        $tmp  = $isMulti ? ($f['tmp_name'][$i] ?? '') : ($f['tmp_name'] ?? '');
+        $size = $isMulti ? (int)($f['size'][$i] ?? 0) : (int)($f['size'] ?? 0);
+
+        if ($name === '' || $err === UPLOAD_ERR_NO_FILE) continue;
+        if ($err !== UPLOAD_ERR_OK) {
+            $errors[] = 'Upload failed for ' . $name . ' (error code ' . $err . ').';
+            continue;
+        }
+        if ($size <= 0 || $size > 5 * 1024 * 1024) {
+            $errors[] = $name . ' exceeds the 5 MB file size limit.';
+            continue;
+        }
+        $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+        $imgInfo = @getimagesize($tmp);
+        if (!in_array($ext, $allowedExts, true) || !$imgInfo || !in_array($imgInfo['mime'] ?? '', $allowedMimes, true)) {
+            $errors[] = $name . ' is not a valid JPG, PNG, or WebP image.';
+            continue;
+        }
+
+        $safePrefix = preg_replace('/[^a-z0-9_\-]/i', '', $prefix) ?: 'photo';
+        $filename = $safePrefix . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(4)) . '.' . $ext;
+        $dest = $targetDir . '/' . $filename;
+        if (move_uploaded_file($tmp, $dest)) {
+            $paths[] = 'uploads/' . $sub . '/' . $filename;
+        } else {
+            $errors[] = 'Could not save ' . $name . ' to server storage.';
+        }
+    }
+
+    return ['paths' => $paths, 'errors' => $errors];
+}
+
+function get_booking_inspections($pdo, $reservationId) {
+    $out = ['pre_release' => null, 'post_return' => null];
+    try {
+        $st = $pdo->prepare("SELECT * FROM vehicle_inspections WHERE reservation_id = ? ORDER BY id ASC");
+        $st->execute([(int)$reservationId]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if ($row['inspection_type'] === 'pre_release') $out['pre_release'] = $row;
+            if ($row['inspection_type'] === 'post_return') $out['post_return'] = $row;
+        }
+    } catch (Throwable $e) {}
+    return $out;
+}
+
+function get_booking_damage_reports($pdo, $reservationId) {
+    try {
+        $st = $pdo->prepare("SELECT * FROM damage_reports WHERE reservation_id = ? ORDER BY created_at DESC, id DESC");
+        $st->execute([(int)$reservationId]);
+        return $st->fetchAll(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {
+        return [];
+    }
+}
+
 /* ---------- vehicle image resolver ---------- */
 function resolve_vehicle_local_image($pathOrUrl, $brandModel = '') {
     $root = dirname(__DIR__);

@@ -51,9 +51,12 @@ $isConfirmedByCustomer = !empty($b['customer_return_confirmed_at']);
 ?>
 
 <div class="ret-record-container">
-    <div class="ret-record-crumb noprint">
+    <div class="ret-record-crumb noprint" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
         <a href="<?= $C ?>history.php">
             <i class="fa-solid fa-arrow-left"></i> Back to Rental History
+        </a>
+        <a href="<?= $C ?>inspection.php?ref=<?= urlencode($b['reference_code']) ?>" style="color:#0284c7; font-weight:700; text-decoration:none;">
+            <i class="fa-solid fa-clipboard-check"></i> View Full Inspection &amp; Damage Reports &rarr;
         </a>
     </div>
 

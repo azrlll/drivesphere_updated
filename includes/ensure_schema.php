@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 9;
+    $schemaVersion = 10;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -198,6 +198,76 @@ function ensure_app_schema(PDO $pdo): void {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
             $tables[] = 'rental_contracts';
+        }
+
+        // 4D. Ensure vehicle_inspections table exists (before-release and after-return condition records)
+        if (!$hasTable('vehicle_inspections')) {
+            $pdo->exec("
+                CREATE TABLE `vehicle_inspections` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `reservation_id` INT NOT NULL,
+                  `vehicle_id` INT NOT NULL,
+                  `user_id` INT DEFAULT NULL,
+                  `inspection_type` ENUM('pre_release','post_return') NOT NULL,
+                  `inspected_by` INT DEFAULT NULL,
+                  `inspector_name` VARCHAR(120) NOT NULL DEFAULT '',
+                  `inspected_at` DATETIME NOT NULL,
+                  `existing_scratches` TEXT DEFAULT NULL,
+                  `existing_dents` TEXT DEFAULT NULL,
+                  `broken_missing_parts` TEXT DEFAULT NULL,
+                  `interior_condition` VARCHAR(120) DEFAULT NULL,
+                  `tire_condition` VARCHAR(120) DEFAULT NULL,
+                  `other_issues` TEXT DEFAULT NULL,
+                  `return_condition` VARCHAR(120) DEFAULT NULL,
+                  `new_visible_damage` TEXT DEFAULT NULL,
+                  `missing_accessories` TEXT DEFAULT NULL,
+                  `fuel_level` VARCHAR(50) NOT NULL DEFAULT '',
+                  `odometer_reading` INT NOT NULL DEFAULT 0,
+                  `remarks` TEXT DEFAULT NULL,
+                  `photos_json` TEXT DEFAULT NULL,
+                  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  UNIQUE KEY `uq_res_insp_type` (`reservation_id`, `inspection_type`),
+                  INDEX `idx_vi_vehicle` (`vehicle_id`),
+                  INDEX `idx_vi_user` (`user_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $tables[] = 'vehicle_inspections';
+        }
+
+        // 4E. Ensure damage_reports table exists (documented damage reports separate from automatic billing)
+        if (!$hasTable('damage_reports')) {
+            $pdo->exec("
+                CREATE TABLE `damage_reports` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `report_code` VARCHAR(32) NOT NULL UNIQUE,
+                  `reservation_id` INT NOT NULL,
+                  `vehicle_id` INT NOT NULL,
+                  `user_id` INT DEFAULT NULL,
+                  `inspection_id` INT DEFAULT NULL,
+                  `title` VARCHAR(160) NOT NULL,
+                  `severity` ENUM('Minor','Moderate','Major') NOT NULL DEFAULT 'Minor',
+                  `description` TEXT NOT NULL,
+                  `photos_json` TEXT DEFAULT NULL,
+                  `estimated_repair_cost` DECIMAL(10,2) DEFAULT NULL,
+                  `final_approved_cost` DECIMAL(10,2) DEFAULT NULL,
+                  `repair_expenses` DECIMAL(10,2) DEFAULT NULL,
+                  `responsibility_determination` VARCHAR(50) NOT NULL DEFAULT 'under_review',
+                  `status` VARCHAR(30) NOT NULL DEFAULT 'reported',
+                  `admin_remarks` TEXT DEFAULT NULL,
+                  `reported_by` INT DEFAULT NULL,
+                  `reported_by_name` VARCHAR(120) NOT NULL DEFAULT '',
+                  `reviewed_by` INT DEFAULT NULL,
+                  `reviewed_at` DATETIME DEFAULT NULL,
+                  `created_at` DATETIME NOT NULL,
+                  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  INDEX `idx_dr_res` (`reservation_id`),
+                  INDEX `idx_dr_veh` (`vehicle_id`),
+                  INDEX `idx_dr_user` (`user_id`),
+                  INDEX `idx_dr_status` (`status`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $tables[] = 'damage_reports';
         }
 
         // 5. Ensure inquiries attachment_path exists

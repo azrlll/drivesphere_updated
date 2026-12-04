@@ -21,6 +21,23 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     }
     $pdo->prepare("UPDATE reservations SET status='returned', returned_at=?, odometer_in=?, fuel_level=?, damage_description=? WHERE id=?")->execute([$when, $odoIn, $fuel, $notes !== '' ? $notes : null, $b['id']]);
     $pdo->prepare("UPDATE vehicles SET status='available', odometer=? WHERE id=?")->execute([$odoIn, $b['vehicle_id']]);
+
+    // Sync a post-return inspection record automatically if not yet logged
+    $hasPostInsp = get_booking_inspections($pdo, (int)$b['id'])['post_return'];
+    if (!$hasPostInsp) {
+        $pdo->prepare("
+            INSERT INTO vehicle_inspections
+              (reservation_id, vehicle_id, user_id, inspection_type, inspected_by, inspector_name, inspected_at,
+               return_condition, new_visible_damage, fuel_level, odometer_reading, remarks, photos_json)
+            VALUES (?,?,?,'post_return',?,?,?,?,?,?,?,?,?)
+        ")->execute([
+            (int)$b['id'], (int)$b['vehicle_id'], $b['user_id'] ?: null,
+            admin_user_id(), admin_user_name(), $when,
+            (($_POST['next'] ?? '') === 'no_damage') ? 'Good Condition' : 'Needs Review',
+            $notes !== '' ? $notes : null,
+            $fuel, $odoIn, $notes !== '' ? $notes : null, json_encode([])
+        ]);
+    }
     if ($b['user_id']) add_notification($pdo, $b['user_id'], 'customer', 'security', 'Vehicle return recorded', 'Your ' . $b['make'] . ' ' . $b['model'] . ' was checked in. Final charges will follow.', 'customer/return_record.php?ref=' . $b['reference_code']);
 
     if (($_POST['next'] ?? '') === 'no_damage') {   // close the rental right away
@@ -48,7 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         </div>
       </div>
       <div class="field"><label>Visual inspection notes (optional)</label><textarea name="notes" rows="3" placeholder="e.g. Minor clearcoat abrasion on driver-side rear quarter panel."></textarea></div>
-      <div class="act"><button class="btn-d" name="next" value="damage">Proceed to Damage Overview &amp; Final Charges &rarr;</button><button class="btn-o" name="next" value="no_damage" data-noconfirm>Confirm Return Without Damage</button><a class="btn-o" href="<?= $A ?>rentals.php">Cancel</a></div>
+      <div class="act"><button class="btn-d" name="next" value="damage">Proceed to Damage Overview &amp; Final Charges &rarr;</button><button class="btn-o" name="next" value="no_damage" data-noconfirm>Confirm Return Without Damage</button><a class="btn-b" href="<?= $A ?>inspection.php?id=<?= (int)$b['id'] ?>#postReturnSection">Full Inspection &amp; Photos</a><a class="btn-o" href="<?= $A ?>rentals.php">Cancel</a></div>
     </div>
   </div>
   <div>

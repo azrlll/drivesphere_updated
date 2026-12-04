@@ -54,12 +54,15 @@ $exteriorColor = !empty($b['exterior_color']) ? $b['exterior_color'] : 'Standard
 ?>
 
 <div class="dmg-overview-container">
-    <!-- Top Bar Navigation -->
-    <div class="dmg-overview-crumb noprint">
-        <a href="<?= $C ?>return_record.php?ref=<?= urlencode($b['reference_code']) ?>">
-            <i class="fa-solid fa-arrow-left"></i> Back to Returned Vehicle Record
-        </a>
-    </div>
+            <!-- Top Bar Navigation -->
+            <div class="dmg-overview-crumb noprint" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px;">
+                <a href="<?= $C ?>return_record.php?ref=<?= urlencode($b['reference_code']) ?>">
+                    <i class="fa-solid fa-arrow-left"></i> Back to Returned Vehicle Record
+                </a>
+                <a href="<?= $C ?>inspection.php?ref=<?= urlencode($b['reference_code']) ?>" style="color:#0284c7; font-weight:700; text-decoration:none;">
+                    <i class="fa-solid fa-clipboard-check"></i> View Inspections &amp; Damage Reports &rarr;
+                </a>
+            </div>
 
     <!-- Main Card Container -->
     <div class="dmg-main-card" id="damageChargesCard">

@@ -301,6 +301,9 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                     <a href="<?= $C ?>contract.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-rcpt-confirm" style="background:#0284c7; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-file-contract"></i> View Rental Contract
                     </a>
+                    <a href="<?= $C ?>inspection.php?ref=<?= urlencode($b['reference_code']) ?>" class="rcpt-pdf-link" style="display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage
+                    </a>
                 <?php endif; ?>
                 <a href="#" onclick="exportReceiptPDF(); return false;" class="rcpt-pdf-link">
                     <i class="fa-solid fa-download"></i> Download Official PDF
@@ -530,6 +533,9 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <?php if ($b['status'] === 'reserved'): ?>
                     <a href="<?= $C ?>contract.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-rcpt-confirm" style="background:#0f172a; color:#ffffff; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
                         <i class="fa-solid fa-file-contract"></i> View Rental Contract
+                    </a>
+                    <a href="<?= $C ?>inspection.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-rcpt-confirm" style="background:#f8fafc; color:#0f172a; border:1px solid #cbd5e1; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage
                     </a>
                     <?php
                         $calTitle = 'DriveSphere Rental: ' . trim(($b['brand'] ?: $b['make']) . ' ' . $b['model']);

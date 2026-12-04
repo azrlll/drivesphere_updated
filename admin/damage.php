@@ -38,7 +38,35 @@ $dis = $settled ? 'disabled' : '';
 <form method="post" class="split"><?= csrf_field() ?><input type="hidden" name="id" value="<?= (int)$b['id'] ?>">
   <div>
     <div class="card"><h1 class="t">Damage Overview &amp; Final Charges Breakdown</h1>
-      <p class="sub">Contract <?= e($b['reference_code']) ?> &middot; <?= e($b['make'] . ' ' . $b['model']) ?> &middot; Renter: <?= e($b['cust_name']) ?> <?= $settled ? '<span class="badge b-green">Settled</span>' : '' ?></p></div>
+      <p class="sub">Contract <?= e($b['reference_code']) ?> &middot; <?= e($b['make'] . ' ' . $b['model']) ?> &middot; Renter: <?= e($b['cust_name']) ?> <?= $settled ? '<span class="badge b-green">Settled</span>' : '' ?></p>
+      <div class="act" style="margin-top:8px;">
+        <a class="btn-o btn-sm" href="<?= $A ?>inspection.php?id=<?= (int)$b['id'] ?>"><i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage Reports</a>
+        <a class="btn-o btn-sm" href="<?= $A ?>contract.php?id=<?= (int)$b['id'] ?>"><i class="fa-solid fa-file-contract"></i> Rental Contract</a>
+      </div>
+    </div>
+    <?php
+      $linkedDmgReports = get_booking_damage_reports($pdo, (int)$b['id']);
+      $linkedDmgStats = get_damage_report_status_options();
+      $linkedDmgResps = get_damage_responsibility_options();
+      if (!empty($linkedDmgReports)):
+    ?>
+    <div class="card">
+      <h3 style="margin-top:0;"><i class="fa-solid fa-file-shield" style="color:#0284c7; margin-right:5px;"></i>Linked Damage Reports (Reference Only &mdash; Not Auto-Charged)</h3>
+      <?php foreach ($linkedDmgReports as $ldr): $lsm = $linkedDmgStats[$ldr['status']] ?? $linkedDmgStats['reported']; ?>
+        <div style="border:1px solid #e2e8f0; border-radius:8px; padding:10px 12px; margin-bottom:8px; font-size:12.5px;">
+          <div style="display:flex; justify-content:space-between; gap:8px; flex-wrap:wrap;">
+            <strong><?= e($ldr['report_code']) ?>: <?= e($ldr['title']) ?> (<?= e($ldr['severity']) ?>)</strong>
+            <span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:999px; background:<?= e($lsm['bg']) ?>; color:<?= e($lsm['color']) ?>;"><?= e($lsm['label']) ?></span>
+          </div>
+          <div style="color:#475569; margin-top:4px;">
+            Estimated: <strong><?= $ldr['estimated_repair_cost'] !== null ? money($ldr['estimated_repair_cost']) : '—' ?></strong> &middot;
+            Final Approved: <strong><?= $ldr['final_approved_cost'] !== null ? money($ldr['final_approved_cost']) : 'Pending' ?></strong> &middot;
+            Responsibility: <strong><?= e($linkedDmgResps[$ldr['responsibility_determination']] ?? $ldr['responsibility_determination']) ?></strong>
+          </div>
+        </div>
+      <?php endforeach; ?>
+    </div>
+    <?php endif; ?>
     <div class="card"><h3>Damage overview</h3>
       <div class="row2">
         <div class="field"><label>Severity</label><select name="damage_severity" <?= $dis ?>><option value="">None</option><?php foreach (['Minor', 'Moderate', 'Major'] as $s): ?><option <?= $b['damage_severity'] === $s ? 'selected' : '' ?>><?= $s ?></option><?php endforeach; ?></select></div>

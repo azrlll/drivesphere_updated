@@ -20,6 +20,7 @@ $pendingN = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status='pe
 <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
   <div><div class="crumb">Rentals console &middot; Live fleet operations</div><h1 class="t">Rental Overview</h1></div>
   <div class="act"><div class="stat"><small>Active en route</small><b><?= $enRoute ?> vehicle(s)</b></div><div class="stat"><small>Returned today</small><b><?= $retToday ?> unit(s)</b></div>
+  <a class="btn-o" href="<?= $A ?>inspections.php"><i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage</a>
   <a class="btn-d" href="<?= $A ?>requests.php">Pending inflow requests (<?= $pendingN ?>)</a></div>
 </div>
 <div class="card" style="margin-top:16px">
@@ -36,7 +37,7 @@ $pendingN = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status='pe
     <td><?= e($r['make'] . ' ' . $r['model']) ?><br><small class="sub"><?= e($r['plate_number']) ?></small><br><span class="badge b-blue" style="font-size:10px;margin-top:2px;display:inline-block;"><?= e(service_type_short_label($r['service_type'] ?? 'self_drive')) ?> &middot; <?= e(driving_location_short_label($r['driving_location'] ?? 'city')) ?></span> <span style="display:inline-block;margin-top:2px;font-size:10px;font-weight:700;padding:1px 6px;border-radius:4px;background:<?= e($rlTollMeta['badge_bg']) ?>;border:1px solid <?= e($rlTollMeta['badge_border']) ?>;color:<?= e($rlTollMeta['badge_color']) ?>;"><?= e($rlTollMeta['short']) ?></span></td>
     <td><?= date('M j, g:i A', strtotime($r['pickup_date'])) ?></td><td><?= date('M j, g:i A', strtotime($r['return_date'])) ?></td><td><?= (int)$r['days'] ?></td><td><?= status_badge($r['status']) ?></td>
     <td><div class="act"><a class="btn-o btn-sm" href="<?= $A ?>receipt.php?id=<?= (int)$r['id'] ?>">Open Receipt</a>
-      <?php if (is_confirmed_booking_status($r['status'])): ?><a class="btn-o btn-sm" href="<?= $A ?>contract.php?id=<?= (int)$r['id'] ?>"><i class="fa-solid fa-file-contract"></i> Contract</a><?php endif; ?>
+      <?php if (is_confirmed_booking_status($r['status'])): ?><a class="btn-o btn-sm" href="<?= $A ?>contract.php?id=<?= (int)$r['id'] ?>"><i class="fa-solid fa-file-contract"></i> Contract</a><a class="btn-o btn-sm" href="<?= $A ?>inspection.php?id=<?= (int)$r['id'] ?>"><i class="fa-solid fa-clipboard-check"></i> Inspect</a><?php endif; ?>
       <?php if ($r['status'] === 'reserved'): ?><form method="post" action="<?= $A ?>action.php"><?= csrf_field() ?><input type="hidden" name="op" value="dispatch"><input type="hidden" name="id" value="<?= (int)$r['id'] ?>"><input type="hidden" name="back" value="admin/rentals.php?tab=reserved"><button class="btn-b btn-sm">Dispatch</button></form><?php endif; ?>
       <?php if ($r['status'] === 'en_route'): ?><a class="btn-d btn-sm" href="<?= $A ?>record_return.php?id=<?= (int)$r['id'] ?>">Record Return</a><?php endif; ?>
       <?php if ($r['status'] === 'returned'): ?><a class="btn-d btn-sm" href="<?= $A ?>damage.php?id=<?= (int)$r['id'] ?>">Settle</a><?php endif; ?></div></td></tr><?php endforeach; ?>
