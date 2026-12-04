@@ -264,21 +264,17 @@ function restore_persistent_login($role) {
             return false;
         }
 
-        // Valid persistent token: restore session safely without breaking concurrent requests
-        if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
-            session_regenerate_id(false);
-        }
+        // Valid persistent token: restore session cleanly without rotating PHPSESSID or racing concurrent tabs
         if ($role === 'admin') {
             login_admin($row);
         } else {
             login_customer($row);
         }
-        // Only rotate when headers can still be sent; keep the prior token alive for a 60s grace window
-        // so simultaneous background requests (e.g. live_state / AJAX) never race and wipe the cookie.
+        // Extend sliding 30-day token expiry without invalidating concurrent requests across tabs
+        $pdo->prepare("UPDATE auth_tokens SET expires_at = DATE_ADD(NOW(), INTERVAL 30 DAY) WHERE id = ?")
+            ->execute([(int)$row['token_id']]);
         if (!headers_sent()) {
-            $pdo->prepare("UPDATE auth_tokens SET expires_at = LEAST(expires_at, DATE_ADD(NOW(), INTERVAL 60 SECOND)) WHERE id = ?")
-                ->execute([(int)$row['token_id']]);
-            issue_persistent_token($pdo, (int)$row['user_id'], $role, 30);
+            set_remember_cookie($cookieName, $raw, time() + (30 * 86400));
         }
         return true;
     } catch (Exception $e) {
@@ -391,9 +387,10 @@ function require_admin() {
     }
 }
 
-// Start a fresh login session (prevents session fixation without killing concurrent requests).
+// Start a login session without clobbering a concurrent customer/admin tab in the same browser.
 function login_user($user) {
-    if (session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
+    $hasOtherPortalSession = !empty($_SESSION['admin_user_id']) || !empty($_SESSION['customer_user_id']);
+    if (!$hasOtherPortalSession && session_status() === PHP_SESSION_ACTIVE && !headers_sent()) {
         session_regenerate_id(false);
     }
     if (($user['role'] ?? '') === 'admin') {

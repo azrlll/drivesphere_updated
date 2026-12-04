@@ -100,7 +100,11 @@ function get_notif_meta($n) {
 
 function resolve_notif_url($n, $meta) {
     if (!empty($n['link'])) {
-        return str_starts_with($n['link'], 'http') ? $n['link'] : BASE_URL . ltrim($n['link'], '/');
+        $lnk = ltrim((string)$n['link'], '/');
+        // Never send an admin to a customer-only route (which redirects to customer login.php)
+        if (!str_starts_with($lnk, 'customer/')) {
+            return str_starts_with($lnk, 'http') ? $lnk : BASE_URL . $lnk;
+        }
     }
     return BASE_URL . match ($meta['category'] ?? '') {
         'Fleet Ops'     => 'admin/manage.php?status=maintenance',

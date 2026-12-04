@@ -24,16 +24,6 @@ if (session_status() === PHP_SESSION_NONE && !headers_sent()) {
         'samesite' => 'Lax'
     ]);
     session_start();
-    // Sliding 30-day session cookie refresh so active users do not experience sudden timeouts
-    if (!empty($_COOKIE[session_name()])) {
-        setcookie(session_name(), session_id(), [
-            'expires'  => time() + 2592000,
-            'path'     => '/',
-            'secure'   => $isHttps,
-            'httponly' => true,
-            'samesite' => 'Lax',
-        ]);
-    }
 }
 
 // Buffer output so pages can still redirect after the layout is included.

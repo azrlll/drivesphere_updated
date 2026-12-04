@@ -66,12 +66,17 @@ foreach ($dbRows as $row) {
     $actionLink = '';
     $actionLabel = '';
     if (!empty($row['link'])) {
-        $actionLink = str_starts_with($row['link'], 'http') ? $row['link'] : (BASE_URL . ltrim($row['link'], '/'));
-        if (str_contains($row['link'], 'charges.php')) {
+        $rawLink = trim((string)$row['link']);
+        if (str_starts_with($rawLink, 'http://') || str_starts_with($rawLink, 'https://')) {
+            $actionLink = is_https_request() ? preg_replace('#^http://#i', 'https://', $rawLink) : $rawLink;
+        } else {
+            $actionLink = BASE_URL . ltrim($rawLink, '/');
+        }
+        if (str_contains($rawLink, 'charges.php')) {
             $actionLabel = 'View Final Charges &rarr;';
-        } elseif (str_contains($row['link'], 'return_record.php')) {
+        } elseif (str_contains($rawLink, 'return_record.php')) {
             $actionLabel = 'View Return Record &rarr;';
-        } elseif (str_contains($row['link'], 'receipt.php')) {
+        } elseif (str_contains($rawLink, 'receipt.php')) {
             $actionLabel = 'View Booking Receipt &rarr;';
         } else {
             $actionLabel = 'Open Details &rarr;';
