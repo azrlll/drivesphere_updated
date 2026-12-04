@@ -191,14 +191,7 @@ $pdo = getDBConnection();
                 </div>
             </a>
             <div class="card-content">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                    <h3 style="margin:0;"><a href="<?= e($fLoginLink) ?>" style="color:inherit;text-decoration:none;"><?= e($fTitle) ?></a></h3>
-                    <?php if ($revInfo): ?>
-                        <span style="font-size:12px; font-weight:700; color:#f59e0b; white-space:nowrap;">
-                            <i class="fa-solid fa-star"></i> <?= e($revInfo['avg_r']) ?> <span style="color:#64748b; font-weight:500;">(<?= (int)$revInfo['cnt'] ?>)</span>
-                        </span>
-                    <?php endif; ?>
-                </div>
+                <h3 style="margin:0;"><a href="<?= e($fLoginLink) ?>" style="color:inherit;text-decoration:none;"><?= e($fTitle) ?></a></h3>
                 <p class="description"><?= e($fv['description']) ?></p>
 
                 <div class="specs-grid">

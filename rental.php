@@ -306,13 +306,6 @@ $query = $baseQuery;
                     <div class="card-info-col">
                         <div class="brand-rating">
                             <span class="brand"><?= e($division) ?> &bull; <i class="fa-solid fa-location-dot" style="color:#0284c7;"></i> <?= e($branchDisp) ?></span>
-                            <span class="star-rating">
-                                <?php if ($rating): ?>
-                                    <i class="fa-solid fa-star"></i> <?= e($rating) ?> <span>(<?= e($reviews) ?>)</span>
-                                <?php else: ?>
-                                    <i class="fa-regular fa-star" style="color:#94a3b8;"></i> <span style="color:#64748b;">(<?= e($reviews) ?>)</span>
-                                <?php endif; ?>
-                            </span>
                         </div>
                         <h3><a href="<?= e($vehicleLink) ?>" style="color:inherit; text-decoration:none;"><?= e($title) ?></a></h3>
                         <p class="vehicle-desc"><?= e($desc) ?></p>
