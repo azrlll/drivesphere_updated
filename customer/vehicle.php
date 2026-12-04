@@ -58,6 +58,7 @@ $currentBranch = get_branch_by_id_or_code($pdo, $hubParam) ?: $assignedBranch;
 $pickupLocationDisplay = $currentBranch['name'] ?? ($hubLabels[$hubParam] ?? reset($hubLabels));
 
 // Dynamic office hours & advance reservation policy from system_settings
+$activeTermsBooking = get_active_terms_version($pdo);
 $ohCfg = get_office_hours_config($pdo);
 $advCfg = get_advance_policy_config($pdo);
 $branchOpHours = $ohCfg['label'];
@@ -937,14 +938,36 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                     </div>
 
                     <!-- Reservation Agreement Box -->
-                    <div class="merged-sec-tag">RESERVATION AGREEMENT</div>
+                    <div class="merged-sec-tag" style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap;">
+                        <span>RESERVATION AGREEMENT</span>
+                        <?php if ($activeTermsBooking): ?>
+                            <span style="font-size:10.5px; font-weight:700; color:#0369a1; background:#e0f2fe; padding:2px 8px; border-radius:999px;">
+                                Terms <?= e($activeTermsBooking['version_code']) ?> &middot; Eff. <?= date('M j, Y', strtotime($activeTermsBooking['effective_date'])) ?>
+                            </span>
+                        <?php endif; ?>
+                    </div>
                     <div class="req-terms-box">
                         <div class="req-terms-head" id="termsHeadTitle"><?= $selectedService === 'with_driver' ? 'DriveSphere With-Driver Service Terms:' : 'DriveSphere Self-Drive Operating Terms:' ?></div>
                         <p class="req-terms-p" id="termsRule1"><?= $selectedService === 'with_driver'
-                            ? '1. A professional DriveSphere chauffeur is assigned for your booking. Primary passenger must present a valid government-issued ID at pickup.'
-                            : '1. Primary driver must be at least 21 years of age with a valid government LTO driver\'s license (non-professional or professional).' ?></p>
-                        <p class="req-terms-p">2. Vehicle is delivered clean and inspected; fuel policies follow the selected City or Out-of-Town rental schedule.</p>
+                            ? '1. An authorized DriveSphere driver operates the vehicle for your booking. Primary passenger must complete required identity verification.'
+                            : '1. Self-Drive rentals require completed identity verification and an approved, valid Driver\'s License.' ?></p>
+                        <p class="req-terms-p">2. Vehicle condition, fuel level, and mileage are recorded before release and after return; normal wear and tear is distinguished from actual damage.</p>
                         <p class="req-terms-p" id="termsRuleToll">3. <strong>Toll Fee Responsibility:</strong> <?= e($activeTollMeta['contract_clause']) ?></p>
+                        <details style="margin-top:8px; background:#ffffff; border:1px solid #e2e8f0; border-radius:8px; padding:8px 11px; font-size:12px; color:#334155;">
+                            <summary style="cursor:pointer; font-weight:700; color:#0284c7; list-style:none; display:flex; justify-content:space-between; align-items:center;">
+                                <span><i class="fa-solid fa-file-contract" style="margin-right:5px;"></i>Review Relevant Rental Terms Before Confirming</span>
+                                <i class="fa-solid fa-chevron-down" style="font-size:10px;"></i>
+                            </summary>
+                            <ul style="margin:8px 0 6px; padding-left:18px; line-height:1.55;">
+                                <li><strong>Confirmation &amp; Same-Day Rules:</strong> All bookings (including same-day requests) are pending administrator review and confirmation.</li>
+                                <li><strong>Rates &amp; Deposit:</strong> Your quoted rate snapshot and refundable ₱<?= number_format((float)SECURITY_DEPOSIT, 2) ?> security deposit are locked on the booking; no unauthorized automatic deductions are made.</li>
+                                <li><strong>Early/Late Return &amp; Damage:</strong> Governed by the approved policies snapshotted in your Rental Contract; damage reports require documented review and do not auto-charge.</li>
+                                <li><strong>Privacy:</strong> Uploaded verification documents are stored in protected server storage for authorized verification and contract fulfillment only.</li>
+                            </ul>
+                            <a href="<?= BASE_URL ?>terms.php<?= !empty($activeTermsBooking['version_code']) ? '?version=' . urlencode($activeTermsBooking['version_code']) : '' ?>" target="_blank" style="display:inline-flex; align-items:center; gap:5px; font-weight:700; color:#0284c7; text-decoration:underline;">
+                                Read Complete 20-Section Terms &amp; Conditions (<?= e($activeTermsBooking['version_code'] ?? 'v1.0') ?>) <i class="fa-solid fa-up-right-from-square" style="font-size:10px;"></i>
+                            </a>
+                        </details>
                     </div>
 
                     <!-- Highlighted Toll Fee Confirmation Notice in Booking Form -->
@@ -955,10 +978,11 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <div id="bookingFormTollDesc" style="color:#475569;"><?= e($activeTollMeta['description']) ?></div>
                     </div>
 
-                    <!-- Terms agreement checkbox -->
+                    <!-- Terms agreement checkbox (records accepted version permanently on booking) -->
+                    <input type="hidden" name="terms_version_id" value="<?= (int)($activeTermsBooking['id'] ?? 0) ?>">
                     <label class="req-agree-row">
-                        <input type="checkbox" name="agree" value="1" required checked>
-                        <span>I have read and agree to the <a href="<?= BASE_URL ?>customer/policies.php" target="_blank" style="color: #0284c7; font-weight: 600; text-decoration: underline;">Terms of Rental</a> and Driver Requirements.</span>
+                        <input type="checkbox" name="agree" value="1" required>
+                        <span>I have reviewed and agree to the DriveSphere <a href="<?= BASE_URL ?>terms.php<?= !empty($activeTermsBooking['version_code']) ? '?version=' . urlencode($activeTermsBooking['version_code']) : '' ?>" target="_blank" style="color: #0284c7; font-weight: 600; text-decoration: underline;">Terms and Conditions (<?= e($activeTermsBooking['version_code'] ?? 'v1.0') ?>)</a> and Rental Requirements.</span>
                     </label>
 
                     <!-- Driver Full Name -->

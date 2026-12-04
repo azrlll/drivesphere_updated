@@ -83,7 +83,7 @@ if (!$vehicle) {
 } elseif (!$isLicenseValid) {
     $error = 'Please enter a valid driver\'s license or ID number (5–30 alphanumeric characters or hyphens, e.g., N02-14-048291).';
 } elseif (empty($_POST['agree'])) {
-    $error = 'You must agree to the Terms of Rental and Driver Requirements.';
+    $error = 'You must review and agree to the DriveSphere Terms and Conditions before submitting a booking.';
 } else {
     // Branch lookup
     $branch = get_branch_by_id_or_code($pdo, $pLoc) ?: get_branch_by_id_or_code($pdo, $vehicle['branch_id'] ?? 1);
@@ -119,13 +119,24 @@ try {
     $cUserId = customer_user_id();
     $cUserName = customer_user_name() ?: $driver;
 
+    // Record the exact Terms & Conditions version accepted for this booking (immutable historical reference)
+    $postedTermsId = (int)($_POST['terms_version_id'] ?? 0);
+    $acceptedTermsRow = ($postedTermsId > 0) ? get_terms_version_by_id($pdo, $postedTermsId) : null;
+    if (!$acceptedTermsRow) {
+        $acceptedTermsRow = get_active_terms_version($pdo);
+    }
+    $termsVerId   = $acceptedTermsRow ? (int)$acceptedTermsRow['id'] : null;
+    $termsVerCode = $acceptedTermsRow ? $acceptedTermsRow['version_code'] : null;
+    $termsAccAt   = date('Y-m-d H:i:s');
+
     $ins = $pdo->prepare("INSERT INTO reservations
       (reference_code, user_id, vehicle_id, branch_id, pickup_location, return_location,
        pickup_date, return_date, pickup_time, return_time, days,
        service_type, driving_location, toll_responsibility, daily_rate, base_amount, driver_fee, vat_amount,
        total_price, deposit_amount, payment_method, payment_reference, payment_status,
-       driver_name, driver_phone, driver_license, renter_address, is_same_day, status)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+       driver_name, driver_phone, driver_license, renter_address, is_same_day,
+       terms_version_id, terms_version_code, terms_accepted_at, status)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
 
     $ins->execute([
         $ref, $cUserId, $vehicleId, $branchId, $pLoc, $rLoc,
@@ -136,7 +147,8 @@ try {
         $price['total'], $price['deposit'], $paymentMethod,
         $paymentRef !== '' ? $paymentRef : null, 'pending',
         $driver, $phone, $licNo !== '' ? $licNo : null, $renterAddress !== '' ? $renterAddress : null,
-        $isSameDayBooking
+        $isSameDayBooking,
+        $termsVerId, $termsVerCode, $termsAccAt
     ]);
 
     // Update user profile info for faster future bookings

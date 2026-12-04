@@ -29,6 +29,9 @@ $genTsCtr = strtotime($contract['generated_at']);
 $tollAddendum = trim((string)($booking['toll_notes'] ?? ''));
 $isRenterAcked = !empty($contract['renter_acknowledged_at']);
 $isCompanyAcked = !empty($contract['company_acknowledged_at']);
+$ctrTermsCode = trim((string)($contract['terms_version_code'] ?? ($booking['terms_version_code'] ?? '')));
+$ctrTermsAcceptedAt = $contract['terms_accepted_at'] ?? ($booking['terms_accepted_at'] ?? null);
+$ctrTermsUrl = BASE_URL . 'terms.php' . ($ctrTermsCode !== '' ? '?version=' . urlencode($ctrTermsCode) : '');
 ?>
 <style>
 .ctr-wrap { max-width: 920px; margin: 0 auto 36px; }
@@ -98,6 +101,9 @@ $isCompanyAcked = !empty($contract['company_acknowledged_at']);
                     <span class="ctr-meta-pill"><i class="fa-solid fa-file-contract"></i> Contract #: <?= e($contract['contract_number']) ?></span>
                     <span class="ctr-meta-pill"><i class="fa-solid fa-hashtag"></i> Booking Ref: <?= e($contract['booking_reference']) ?></span>
                     <span class="ctr-meta-pill"><i class="fa-regular fa-calendar"></i> Issued: <?= date('M j, Y · g:i A', $genTsCtr) ?> PHT</span>
+                    <?php if ($ctrTermsCode !== ''): ?>
+                        <span class="ctr-meta-pill"><i class="fa-solid fa-scale-balanced"></i> Terms Accepted: <?= e($ctrTermsCode) ?></span>
+                    <?php endif; ?>
                 </div>
             </div>
             <div style="text-align:right;">
@@ -277,6 +283,23 @@ $isCompanyAcked = !empty($contract['company_acknowledged_at']);
                 <div class="ctr-clause-card">
                     <strong>Approved Late-Return &amp; Overtime Rules</strong>
                     <div><?= e($contract['late_return_policy_snapshot']) ?></div>
+                </div>
+            </section>
+
+            <!-- Governing Terms and Conditions Version Snapshot -->
+            <section class="ctr-sec">
+                <h2 class="ctr-sec-head"><span class="ctr-sec-num"><i class="fa-solid fa-scale-balanced" style="font-size:11px;"></i></span> Governing Terms and Conditions</h2>
+                <div class="ctr-clause-card" style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; background:#eff6ff; border-color:#bfdbfe;">
+                    <div>
+                        <strong>Accepted Terms Version: <?= e($ctrTermsCode !== '' ? $ctrTermsCode : 'Recorded at Booking') ?></strong>
+                        <div>
+                            This Rental Contract incorporates the DriveSphere Terms and Conditions version accepted by the renter for this booking<?= !empty($ctrTermsAcceptedAt) ? (' on ' . date('M j, Y · g:i A', strtotime($ctrTermsAcceptedAt)) . ' PHT') : '' ?>.
+                            Future updates to DriveSphere Terms and Conditions do not alter this historical agreement.
+                        </div>
+                    </div>
+                    <a href="<?= e($ctrTermsUrl) ?>" target="_blank" class="noprint" style="display:inline-flex; align-items:center; gap:6px; padding:8px 13px; border-radius:8px; background:#0284c7; color:#ffffff; font-size:12px; font-weight:700; text-decoration:none; white-space:nowrap;">
+                        <i class="fa-solid fa-up-right-from-square"></i> View Accepted Terms<?= $ctrTermsCode !== '' ? ' (' . e($ctrTermsCode) . ')' : '' ?>
+                    </a>
                 </div>
             </section>
 

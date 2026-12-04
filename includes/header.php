@@ -15,7 +15,7 @@ $navLinks = [
 $activePage = $currentPage;
 if ($currentPage === 'book.php') {
     $activePage = 'rental.php';
-} elseif (in_array($currentPage, ['policies.php', 'contact.php'])) {
+} elseif (in_array($currentPage, ['terms.php', 'policies.php', 'contact.php'])) {
     $activePage = 'help.php';
 }
 ?>

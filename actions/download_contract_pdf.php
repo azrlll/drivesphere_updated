@@ -276,6 +276,13 @@ $pdf->addParagraph("Approved Policy: " . $earlyLbl, (string)$contract['early_ret
 $pdf->addSectionTitle("6. LATE RETURN POLICY");
 $pdf->addParagraph("Approved Late-Return & Overtime Rules", (string)$contract['late_return_policy_snapshot']);
 
+// Governing Terms & Conditions Reference
+$pdfTermsCode = trim((string)($contract['terms_version_code'] ?? ($booking['terms_version_code'] ?? '')));
+$pdfTermsAt   = $contract['terms_accepted_at'] ?? ($booking['terms_accepted_at'] ?? null);
+if ($pdfTermsCode !== '') {
+    $pdf->addKV("Accepted Terms Version", $pdfTermsCode . (!empty($pdfTermsAt) ? (' (Accepted ' . date('M j, Y g:i A', strtotime($pdfTermsAt)) . ' PHT)') : ''));
+}
+
 // 7. Contract Acknowledgment Record
 $pdf->addSectionTitle("7. CONTRACT ACKNOWLEDGMENT RECORD");
 $pdf->addParagraph(

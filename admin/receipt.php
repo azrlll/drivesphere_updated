@@ -64,7 +64,18 @@ $allTollOptsAdm = get_toll_responsibility_options();
     </div>
   </div>
   <div>
-    <div class="card"><h3>Customer</h3><p style="margin:0"><b><?= e($b['cust_name']) ?></b><br><?= e($b['cust_email'] ?? '') ?><br><?= e($b['driver_phone'] ?: $b['cust_phone']) ?><br>License: <?= e($b['driver_license'] ?: '—') ?></p></div>
+    <div class="card"><h3>Customer</h3><p style="margin:0"><b><?= e($b['cust_name']) ?></b><br><?= e($b['cust_email'] ?? '') ?><br><?= e($b['driver_phone'] ?: $b['cust_phone']) ?><br>License: <?= e($b['driver_license'] ?: '—') ?></p>
+      <?php if (!empty($b['terms_version_code'])): ?>
+        <div style="margin-top:10px; padding-top:10px; border-top:1px solid #f1f5f9; font-size:12px; color:#334155;">
+          <i class="fa-solid fa-scale-balanced" style="color:#0284c7; margin-right:4px;"></i>
+          <strong>Accepted Terms:</strong>
+          <a href="<?= BASE_URL ?>terms.php?version=<?= urlencode($b['terms_version_code']) ?>" target="_blank" style="color:#0284c7; font-weight:700; text-decoration:underline;"><?= e($b['terms_version_code']) ?></a>
+          <?php if (!empty($b['terms_accepted_at'])): ?>
+            <div style="font-size:11px; color:#64748b; margin-top:2px;">Accepted <?= date('M j, Y · g:i A', strtotime($b['terms_accepted_at'])) ?> PHT</div>
+          <?php endif; ?>
+        </div>
+      <?php endif; ?>
+    </div>
 
     <div class="card noprint">
       <h3><i class="fa-solid fa-road-barrier" style="color:#0284c7; margin-right:5px;"></i>Toll Fee Arrangement</h3>

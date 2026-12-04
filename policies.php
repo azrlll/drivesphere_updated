@@ -32,8 +32,11 @@
                         
                         <div class="ph-meta-tags">
                             <span class="meta-tag"><i class="fa-regular fa-calendar"></i> Effective Date: January 1, <?= date('Y') ?></span>
-                            <span class="meta-tag"><i class="fa-solid fa-code-branch"></i> Version 2.4</span>
                             <span class="meta-tag"><i class="fa-solid fa-scale-balanced"></i> Applicable across Philippine Jurisdictions</span>
+                        </div>
+                        <div style="margin-top:16px; display:inline-flex; align-items:center; gap:12px; flex-wrap:wrap; background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:11px 15px; font-size:13px; color:#1e3a8a;">
+                            <span><i class="fa-solid fa-file-contract" style="color:#0284c7; margin-right:5px;"></i>Looking for the official, versioned <strong>DriveSphere Terms and Conditions</strong> (all 20 rental sections)?</span>
+                            <a href="<?= BASE_URL ?>terms.php" style="padding:7px 13px; border-radius:8px; background:#0284c7; color:#ffffff; font-weight:700; text-decoration:none;">View Official Terms &amp; Conditions &rarr;</a>
                         </div>
                     </div>
                 </div>

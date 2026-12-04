@@ -385,3 +385,27 @@ FROM DUAL WHERE NOT EXISTS (SELECT 1 FROM `notifications`);
 INSERT INTO `notifications` (`user_id`,`audience`,`type`,`title`,`message`,`link`)
 SELECT NULL,'admin','booking','Rental Request Awaiting Approval','Eduardo Reyes requested the Mazda 3 Fastback Premium (DS-RN-2026-0006).','admin/requests.php'
 FROM DUAL WHERE (SELECT COUNT(*) FROM `notifications` WHERE `audience`='admin')=0;
+
+-- ---------- 5. Versioned Terms and Conditions Schema ----------
+CREATE TABLE IF NOT EXISTS `terms_versions` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `version_code` VARCHAR(32) NOT NULL UNIQUE,
+  `title` VARCHAR(180) NOT NULL DEFAULT 'DriveSphere Vehicle Rental Terms and Conditions',
+  `effective_date` DATE NOT NULL,
+  `summary_of_changes` TEXT DEFAULT NULL,
+  `sections_json` LONGTEXT NOT NULL,
+  `is_active` TINYINT(1) NOT NULL DEFAULT 0,
+  `published_by` INT DEFAULT NULL,
+  `published_by_name` VARCHAR(120) DEFAULT NULL,
+  `published_at` DATETIME NOT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_tv_active` (`is_active`),
+  INDEX `idx_tv_code` (`version_code`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+ALTER TABLE `reservations` ADD COLUMN IF NOT EXISTS `terms_version_id` INT DEFAULT NULL;
+ALTER TABLE `reservations` ADD COLUMN IF NOT EXISTS `terms_version_code` VARCHAR(32) DEFAULT NULL;
+ALTER TABLE `reservations` ADD COLUMN IF NOT EXISTS `terms_accepted_at` DATETIME DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `terms_version_id` INT DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `terms_version_code` VARCHAR(32) DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `terms_accepted_at` DATETIME DEFAULT NULL;

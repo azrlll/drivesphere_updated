@@ -10,6 +10,7 @@ if (!empty($_GET['confirmed'])) {
 if (is_customer()) {
     redirect($redirectTarget);
 }
+$activeTermsReg = get_active_terms_version(getDBConnection());
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -90,9 +91,10 @@ if (is_customer()) {
                 </div>
 
                 <div class="auth-checkbox-row" style="margin-top: 18px;">
+                    <input type="hidden" name="terms_version_id" value="<?= (int)($activeTermsReg['id'] ?? 0) ?>">
                     <input type="checkbox" id="agreeTerms" name="agree" value="1" required>
                     <label for="agreeTerms">
-                        I agree to the DriveSphere <a href="<?= BASE_URL ?>policies.php" class="auth-link">Terms of Rental Service</a>, <a href="<?= BASE_URL ?>policies.php" class="auth-link">Security Deposit Guidelines</a>, and confirm compliance with Philippine Data Privacy Act (RA 10173).
+                        I have reviewed and agree to the DriveSphere <a href="<?= BASE_URL ?>terms.php<?= !empty($activeTermsReg['version_code']) ? '?version=' . urlencode($activeTermsReg['version_code']) : '' ?>" target="_blank" class="auth-link">Terms and Conditions (<?= e($activeTermsReg['version_code'] ?? 'v1.0') ?>)</a> and acknowledge DriveSphere's document handling and verification procedures.
                     </label>
                 </div>
 

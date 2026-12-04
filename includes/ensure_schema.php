@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 12;
+    $schemaVersion = 13;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -147,12 +147,18 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'reservations', $rCols, 'toll_notes', "TEXT DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'renter_address', "VARCHAR(255) DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'is_same_day', "TINYINT(1) NOT NULL DEFAULT 0");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'terms_version_id', "INT DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'terms_version_code', "VARCHAR(32) DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'terms_accepted_at', "DATETIME DEFAULT NULL");
         }
 
-        // 4B. Ensure users.address exists
+        // 4B. Ensure users.address & terms acceptance columns exist
         if ($hasTable('users')) {
             $uCols = $getCols($pdo, 'users');
             $addColIfMissing($pdo, 'users', $uCols, 'address', "VARCHAR(255) DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'terms_version_id', "INT DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'terms_version_code', "VARCHAR(32) DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'terms_accepted_at', "DATETIME DEFAULT NULL");
         }
 
         // 4C. Ensure rental_contracts table exists (immutable historical snapshot per confirmed booking)
@@ -202,6 +208,9 @@ function ensure_app_schema(PDO $pdo): void {
                   `company_rep_name` VARCHAR(120) DEFAULT NULL,
                   `company_rep_title` VARCHAR(100) DEFAULT NULL,
                   `company_acknowledged_at` DATETIME DEFAULT NULL,
+                  `terms_version_id` INT DEFAULT NULL,
+                  `terms_version_code` VARCHAR(32) DEFAULT NULL,
+                  `terms_accepted_at` DATETIME DEFAULT NULL,
                   `generated_at` DATETIME NOT NULL,
                   `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                   INDEX `idx_rc_user` (`user_id`),
@@ -209,6 +218,11 @@ function ensure_app_schema(PDO $pdo): void {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
             $tables[] = 'rental_contracts';
+        } else {
+            $rcCols = $getCols($pdo, 'rental_contracts');
+            $addColIfMissing($pdo, 'rental_contracts', $rcCols, 'terms_version_id', "INT DEFAULT NULL");
+            $addColIfMissing($pdo, 'rental_contracts', $rcCols, 'terms_version_code', "VARCHAR(32) DEFAULT NULL");
+            $addColIfMissing($pdo, 'rental_contracts', $rcCols, 'terms_accepted_at', "DATETIME DEFAULT NULL");
         }
 
         // 4D. Ensure vehicle_inspections table exists (before-release and after-return condition records)
@@ -309,6 +323,28 @@ function ensure_app_schema(PDO $pdo): void {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
             $tables[] = 'customer_documents';
+        }
+
+        // 4G. Ensure terms_versions table exists (immutable published Terms & Conditions versions)
+        if (!$hasTable('terms_versions')) {
+            $pdo->exec("
+                CREATE TABLE `terms_versions` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `version_code` VARCHAR(32) NOT NULL UNIQUE,
+                  `title` VARCHAR(180) NOT NULL DEFAULT 'DriveSphere Vehicle Rental Terms and Conditions',
+                  `effective_date` DATE NOT NULL,
+                  `summary_of_changes` TEXT DEFAULT NULL,
+                  `sections_json` LONGTEXT NOT NULL,
+                  `is_active` TINYINT(1) NOT NULL DEFAULT 0,
+                  `published_by` INT DEFAULT NULL,
+                  `published_by_name` VARCHAR(120) DEFAULT NULL,
+                  `published_at` DATETIME NOT NULL,
+                  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  INDEX `idx_tv_active` (`is_active`),
+                  INDEX `idx_tv_code` (`version_code`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $tables[] = 'terms_versions';
         }
 
         // 5. Ensure inquiries attachment_path exists

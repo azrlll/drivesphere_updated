@@ -27,7 +27,8 @@
       <!-- Links 2: Legal & Compliance -->
       <div class="p-foot-col">
         <h4>LEGAL &amp; COMPLIANCE</h4>
-        <a href="<?= BASE_URL ?>customer/policies.php">Privacy Policy</a>
+        <a href="<?= BASE_URL ?>terms.php">Terms and Conditions</a>
+        <a href="<?= BASE_URL ?>customer/policies.php">Privacy &amp; Policies</a>
       </div>
 
       <!-- Links 3: Get Help -->

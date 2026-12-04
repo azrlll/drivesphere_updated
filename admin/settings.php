@@ -291,7 +291,10 @@ $currSameDayCfg = get_same_day_policy_config($pdo);
     <small style="font-size:11px; color:#64748b;">Specify the approved company grace period and overtime/additional-day rules without inventing unapproved penalty amounts.</small>
   </div>
 
-  <button class="btn-d">Save Contract Policies</button>
+  <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+    <button class="btn-d">Save Contract Policies</button>
+    <a href="<?= BASE_URL ?>admin/terms.php" class="btn-o" style="text-decoration:none;"><i class="fa-solid fa-file-contract"></i> Manage Terms &amp; Conditions Versions</a>
+  </div>
 </form>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="merchant"><h3>Legal entity &amp; contact details</h3>
   <div class="field"><label>Merchant name <span style="color:#dc2626">*</span></label><input name="merchant_name" required value="<?= e($m['merchant_name']) ?>"></div>

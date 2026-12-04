@@ -296,6 +296,18 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 <?php endif; ?>
             </div>
 
+            <?php if (!empty($b['terms_version_code'])): ?>
+            <div style="margin-top:12px; padding:11px 15px; border-radius:10px; background:#f8fafc; border:1px solid #cbd5e1; font-size:12px; color:#334155; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div>
+                    <i class="fa-solid fa-scale-balanced" style="color:#0284c7; margin-right:5px;"></i>
+                    <strong>Accepted Terms &amp; Conditions:</strong> Version <?= e($b['terms_version_code']) ?><?= !empty($b['terms_accepted_at']) ? (' &middot; Accepted ' . date('M j, Y · g:i A', strtotime($b['terms_accepted_at'])) . ' PHT') : '' ?>
+                </div>
+                <a href="<?= BASE_URL ?>terms.php?version=<?= urlencode($b['terms_version_code']) ?>" target="_blank" class="noprint" style="color:#0284c7; font-weight:700; text-decoration:underline;">
+                    View Accepted Terms (<?= e($b['terms_version_code']) ?>)
+                </a>
+            </div>
+            <?php endif; ?>
+
             <div class="rcpt-bottom-actions noprint">
                 <?php if (is_confirmed_booking_status($b['status'])): ?>
                     <a href="<?= $C ?>contract.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-rcpt-confirm" style="background:#0284c7; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
@@ -526,6 +538,18 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                         </div>
                     <?php endif; ?>
                 </div>
+
+                <?php if (!empty($b['terms_version_code'])): ?>
+                <div style="margin-top:12px; padding:11px 15px; border-radius:10px; background:#f8fafc; border:1px solid #cbd5e1; font-size:12px; color:#334155; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <div>
+                        <i class="fa-solid fa-scale-balanced" style="color:#0284c7; margin-right:5px;"></i>
+                        <strong>Accepted Terms &amp; Conditions:</strong> Version <?= e($b['terms_version_code']) ?><?= !empty($b['terms_accepted_at']) ? (' &middot; Accepted ' . date('M j, Y · g:i A', strtotime($b['terms_accepted_at'])) . ' PHT') : '' ?>
+                    </div>
+                    <a href="<?= BASE_URL ?>terms.php?version=<?= urlencode($b['terms_version_code']) ?>" target="_blank" class="noprint" style="color:#0284c7; font-weight:700; text-decoration:underline;">
+                        View Accepted Terms (<?= e($b['terms_version_code']) ?>)
+                    </a>
+                </div>
+                <?php endif; ?>
             </div>
 
             <!-- Action Buttons (Rental Contract & Add to Calendar ONLY for Confirmed/Reserved; Cancel for Pending/Reserved) -->

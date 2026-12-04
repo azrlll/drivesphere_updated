@@ -43,8 +43,17 @@ $parts = explode(' ', $fullName, 2);
 $first = $parts[0];
 $last  = $parts[1] ?? '-';
 
-$insert = $pdo->prepare("INSERT INTO users (first_name, last_name, email, password, role, phone_verified) VALUES (?, ?, ?, ?, 'customer', 0)");
-$insert->execute([$first, $last, $email, password_hash($password, PASSWORD_DEFAULT)]);
+$reqTermsId = (int)($_POST['terms_version_id'] ?? 0);
+$acceptedTerms = ($reqTermsId > 0) ? get_terms_version_by_id($pdo, $reqTermsId) : null;
+if (!$acceptedTerms) {
+    $acceptedTerms = get_active_terms_version($pdo);
+}
+$regTermsId   = $acceptedTerms ? (int)$acceptedTerms['id'] : null;
+$regTermsCode = $acceptedTerms ? $acceptedTerms['version_code'] : null;
+$regTermsAt   = date('Y-m-d H:i:s');
+
+$insert = $pdo->prepare("INSERT INTO users (first_name, last_name, email, password, role, phone_verified, terms_version_id, terms_version_code, terms_accepted_at) VALUES (?, ?, ?, ?, 'customer', 0, ?, ?, ?)");
+$insert->execute([$first, $last, $email, password_hash($password, PASSWORD_DEFAULT), $regTermsId, $regTermsCode, $regTermsAt]);
 
 $userId = $pdo->lastInsertId();
 $_SESSION['registered_email'] = $email;

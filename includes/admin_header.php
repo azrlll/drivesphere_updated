@@ -43,6 +43,7 @@ $A = BASE_URL . 'admin/';
       <div class="who"><b><?= e(!empty($merchant['merchant_name']) ? $merchant['merchant_name'] : 'Merchant') ?></b><span><?= e(!empty($merchant['contact_name']) ? $merchant['contact_name'] : 'Contact Person') ?> &middot; <?= e(!empty($merchant['email']) ? $merchant['email'] : admin_user_email()) ?></span></div>
       <a href="<?= $A ?>verifications.php"><span><i class="fa-solid fa-id-card-clip"></i> Renter Verifications</span></a>
       <a href="<?= $A ?>inspections.php"><span><i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage</span></a>
+      <a href="<?= $A ?>terms.php"><span><i class="fa-solid fa-file-contract"></i> Terms &amp; Conditions</span></a>
       <a href="<?= $A ?>settings.php"><span><i class="fa-solid fa-gear"></i> Settings</span></a>
       <a href="<?= $A ?>notifications.php"><span><i class="fa-solid fa-bell"></i> Notifications</span><?php if ($unread): ?><span class="dot"><?= $unread ?></span><?php endif; ?></a>
       <a href="<?= $A ?>help.php"><span><i class="fa-solid fa-circle-question"></i> Help &amp; Support</span></a>

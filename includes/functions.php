@@ -957,6 +957,21 @@ function ensure_rental_contract_for_confirmed_booking($pdo, $reservationId) {
     $contractNumber = 'DS-CTR-' . date('Y') . '-' . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
     $generatedAt = !empty($r['approved_at']) ? $r['approved_at'] : date('Y-m-d H:i:s');
 
+    // Preserve exact Terms & Conditions version accepted at booking time (never overwritten by future policy edits)
+    $ctrTermsId = !empty($r['terms_version_id']) ? (int)$r['terms_version_id'] : null;
+    $ctrTermsCode = trim((string)($r['terms_version_code'] ?? ''));
+    $ctrTermsAcceptedAt = !empty($r['terms_accepted_at']) ? $r['terms_accepted_at'] : null;
+    if ($ctrTermsId === null || $ctrTermsCode === '') {
+        $activeTerms = get_active_terms_version($pdo);
+        if ($activeTerms) {
+            $ctrTermsId = (int)$activeTerms['id'];
+            $ctrTermsCode = $activeTerms['version_code'];
+            if ($ctrTermsAcceptedAt === null) {
+                $ctrTermsAcceptedAt = $r['created_at'] ?? $generatedAt;
+            }
+        }
+    }
+
     $ins = $pdo->prepare("
         INSERT INTO rental_contracts (
             contract_number, reservation_id, user_id, vehicle_id, booking_reference,
@@ -968,6 +983,7 @@ function ensure_rental_contract_for_confirmed_booking($pdo, $reservationId) {
             other_agreed_charges, total_agreed_amount,
             damage_policy_snapshot, early_return_policy_key, early_return_policy_snapshot,
             late_return_policy_snapshot, company_name_snapshot, company_contact_snapshot,
+            terms_version_id, terms_version_code, terms_accepted_at,
             generated_at
         ) VALUES (
             ?,?,?,?,?,
@@ -977,6 +993,7 @@ function ensure_rental_contract_for_confirmed_booking($pdo, $reservationId) {
             ?,?,?,?,
             ?,?,?,
             ?,?,
+            ?,?,?,
             ?,?,?,
             ?,?,?,
             ?
@@ -995,6 +1012,7 @@ function ensure_rental_contract_for_confirmed_booking($pdo, $reservationId) {
             $otherChargesText, (float)($r['total_price'] ?? 0),
             $damageSnapshotJson, $polSettings['early_return_key'], $polSettings['early_return_details'],
             $polSettings['late_return_rules'], $companyName, $companyContact,
+            $ctrTermsId, $ctrTermsCode !== '' ? $ctrTermsCode : null, $ctrTermsAcceptedAt,
             $generatedAt
         ]);
     } catch (PDOException $e) {
@@ -2046,5 +2064,310 @@ function customer_can_review_vehicle($pdo, $userId, $vehicleId) {
     } catch (PDOException $e) {
         error_log('DriveSphere Review Eligibility Error: ' . $e->getMessage());
         return false;
+    }
+}
+
+/* ---------- versioned DriveSphere Terms and Conditions helpers ---------- */
+function get_default_terms_sections($pdo = null) {
+    $ohLabel = '8:00 AM – 8:00 PM';
+    $advMin = 48;
+    $advMax = 72;
+    $sdCutoffLabel = '1 hour';
+    $depositFormatted = '₱' . number_format((float)SECURITY_DEPOSIT, 2);
+
+    if ($pdo instanceof PDO) {
+        $oh = get_office_hours_config($pdo);
+        $ohLabel = $oh['label'];
+        $adv = get_advance_policy_config($pdo);
+        $advMin = (int)$adv['min'];
+        $advMax = (int)$adv['max'];
+        $sd = get_same_day_policy_config($pdo);
+        $sdCutoffLabel = $sd['cutoff_label'];
+    }
+
+    return [
+        [
+            'number' => 1,
+            'slug'   => 'general-rental-conditions',
+            'title'  => 'General Rental Conditions',
+            'body'   => "DriveSphere provides vehicle rental reservations subject to real-time vehicle availability, completed renter verification, administrator confirmation, and execution of the individual booking's Rental Contract.\n\nSubmitting a booking request through DriveSphere creates a pending request and does not constitute automatic approval. A reservation becomes confirmed only after authorized DriveSphere administration reviews and approves the request and issues the corresponding Rental Contract.\n\nEach booking is governed by the specific Terms and Conditions version accepted by the renter at the time of booking. Future updates to these Terms and Conditions will apply only to new bookings and will not alter previously accepted or signed rental agreements.\n\nAdditional corporate representations, statutory notices, and governing legal clauses: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 2,
+            'slug'   => 'renter-eligibility-and-verification',
+            'title'  => 'Renter Eligibility and Verification',
+            'body'   => "Customers must maintain a registered DriveSphere account and complete the required document verification process before becoming eligible to confirm a vehicle rental.\n\nVerification requirements depend on the selected service option (Self-Drive vs. With Driver) and DriveSphere's active verification policy. Submitted documents are reviewed by authorized administrators and assigned a clear status: Pending Review, Approved, Rejected, or Expired. Unverified accounts or accounts with expired/rejected required documents cannot complete restricted bookings.\n\nMinimum renter age requirements, minimum years of driving experience, and eligibility rules for secondary/additional drivers: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 3,
+            'slug'   => 'required-documents',
+            'title'  => 'Required Documents',
+            'body'   => "Customers upload verification documents through the protected Verification & Documents section of their DriveSphere account. Supported document categories include:\n- Identity Documents: Philippine National ID (PhilSys), Passport, PRC ID, or other accepted government-issued IDs.\n- Driving Documents: Valid, unexpired Driver's License (required for Self-Drive rentals).\n- Additional Verification: Selfie photo holding the submitted ID, Proof of Billing or Proof of Address, and Company ID (if applicable).\n- NBI Clearance: Treated strictly as an optional/conditional document required only when enabled by DriveSphere administration for a documented, approved business reason.\n\nDriveSphere does not request or store complete payment card numbers, CVV codes, or sensitive card credentials directly within the platform. Any additional payment or deposit verification instruments: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 4,
+            'slug'   => 'self-drive-rental-rules',
+            'title'  => 'Self-Drive Rental Rules',
+            'body'   => "Self-Drive (Without Driver) is available only for vehicles explicitly configured with Self-Drive rates in DriveSphere. Renters selecting Self-Drive must hold an approved, valid Driver's License and complete all required identity verification checks prior to booking and vehicle release.\n\nThe renter is responsible for lawful, careful operation and safekeeping of the vehicle, keys, and accessories throughout the agreed rental period.\n\nRules governing authorized additional drivers, mileage limits (if any), and overnight parking requirements: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 5,
+            'slug'   => 'with-driver-rental-rules',
+            'title'  => 'With-Driver Rental Rules',
+            'body'   => "With-Driver service is available only for vehicles explicitly configured with With-Driver rates in DriveSphere. An authorized DriveSphere driver operates the vehicle for the booking, and the renter/primary passenger must still satisfy applicable identity verification requirements.\n\nDriver daily working-hour limits, overtime chauffeur charges, driver meal allowances, and overnight lodging arrangements for multi-day or out-of-town trips: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 6,
+            'slug'   => 'city-driving-and-out-of-town-driving',
+            'title'  => 'City Driving and Out-of-Town Driving',
+            'body'   => "Customers must accurately select either Within City / City Driving or Out-of-Town Driving during booking. Applicable rates vary by vehicle, service type, and driving location as configured by DriveSphere administration. If a vehicle does not support a particular driving location or service option, that option is not offered.\n\nExact geographic definitions of City Driving limits, approved out-of-town provinces/island travel permissions, and procedures or charges if a renter travels outside the declared driving zone: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 7,
+            'slug'   => 'rental-rates-and-additional-charges',
+            'title'  => 'Rental Rates and Additional Charges',
+            'body'   => "Before submitting a booking, DriveSphere displays a clear price breakdown showing the selected vehicle, rental duration, driving location, service type, base rental rate, applicable driver fee, 12% VAT-inclusive calculation, toll fee arrangement, security deposit, and estimated total.\n\nAll rates are loaded from DriveSphere's configured vehicle pricing database. Once a booking is created, its agreed rental rate and pricing snapshot are preserved permanently even if vehicle rates are updated later.\n\nAny optional or ancillary charges not itemized in the booking summary (such as delivery/drop-off fees, special cleaning fees, child seats, or extra accessories): For Admin/Business Approval.",
+        ],
+        [
+            'number' => 8,
+            'slug'   => 'toll-fees-and-parking-fees',
+            'title'  => 'Toll Fees and Parking Fees',
+            'body'   => "Toll fee responsibility is disclosed prior to booking confirmation and locked onto both the booking record and the Rental Contract under one of four approved arrangements:\n1. Renter pays all toll fees.\n2. Company pays toll fees.\n3. Toll fees are included in the rental package.\n4. Toll fees are calculated separately or settled after the trip.\n\nWhen toll fees are not included in the rental rate, the renter pays actual toll charges separately. DriveSphere does not bill unconfirmed toll estimates as exact charges; post-trip toll settlement requires verified calculation and documented records.\n\nParking fees, terminal entry fees, and valet charges responsibility: For Admin/Business Approval (unless expressly stated as included in the booking agreement).",
+        ],
+        [
+            'number' => 9,
+            'slug'   => 'fuel-policy',
+            'title'  => 'Fuel Policy',
+            'body'   => "DriveSphere staff record the vehicle's fuel level during both the Before-Release Inspection and the After-Return Inspection so both parties have a clear record of fuel condition at handover and return.\n\nOfficial fuel return standard (e.g., same-level-to-same-level or full-to-full), acceptable fuel grade requirements, and any refueling service fee or fuel shortage billing structure: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 10,
+            'slug'   => 'security-deposit-and-refunds',
+            'title'  => 'Security Deposit and Refunds',
+            'body'   => "The currently configured refundable security deposit in DriveSphere ({$depositFormatted}, unless a different deposit amount is explicitly agreed on the booking and Rental Contract) is disclosed prior to booking confirmation and recorded in the Rental Contract.\n\nSecurity deposit release is subject to completion of the After-Return Inspection and documented settlement review. DriveSphere does not automatically charge or deduct money from a security deposit without an approved policy rule and documented agreement.\n\nVehicle-tier deposit variations, exact deposit refund turnaround timelines, accepted payment/refund channels, and itemized deduction procedures: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 11,
+            'slug'   => 'vehicle-pickup-and-return',
+            'title'  => 'Vehicle Pickup and Return',
+            'body'   => "Vehicle pickups and returns must take place within DriveSphere's official office operating hours ({$ohLabel} PHT, unless updated by administration) at the agreed pickup and return location stated in the Rental Contract.\n\nStandard future reservations follow DriveSphere's advance reservation notice policy ({$advMin} to {$advMax} hours before scheduled pickup, unless updated by management). Both vehicle release and vehicle return include a documented Vehicle Inspection recording mileage/odometer reading, fuel level, interior and tire condition, existing or new exterior marks, missing accessories, and supporting photos.",
+        ],
+        [
+            'number' => 12,
+            'slug'   => 'early-return-policy',
+            'title'  => 'Early Return Policy',
+            'body'   => "If a renter returns a vehicle earlier than the scheduled return date and time, unused rental time is governed by DriveSphere's approved Early Return Policy snapshotted onto the booking's Rental Contract (non-refundable, partially refundable, or refundable per approved company policy).\n\nNo automatic charge, forfeiture, or refund adjustment is processed without an approved company rule and documented agreement.\n\nExact partial-refund percentages, minimum billing periods, or prorated credit formulas (if offered): For Admin/Business Approval.",
+        ],
+        [
+            'number' => 13,
+            'slug'   => 'late-return-and-overtime-charges',
+            'title'  => 'Late Return and Overtime Charges',
+            'body'   => "Renters must return the vehicle on or before the expected return date and time stated in the Rental Contract and must notify DriveSphere promptly if any delay is anticipated so fleet schedules can be coordinated.\n\nLate returns are governed by the approved Late Return Policy snapshotted into each booking's Rental Contract. Any grace period duration, hourly overtime rates, daily late extension charges, or unauthorized holdover penalties not yet finalized by management: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 14,
+            'slug'   => 'vehicle-damage-and-repair-responsibility',
+            'title'  => 'Vehicle Damage and Repair Responsibility',
+            'body'   => "Pre-existing scratches, dents, broken or missing parts, interior condition, tire condition, mileage, and fuel level are documented in the Before-Release Inspection before handover. Any new visible damage discovered during the After-Return Inspection is logged in a formal Damage Report linked to the booking and vehicle, with descriptions and supporting photos.\n\nNormal wear and tear is distinguished from actual new damage. Creating a damage report does NOT automatically charge the renter. Damage responsibility, estimated repair costs, final approved repair costs, and resolution status are determined only after documented review based on the signed Rental Contract, before/after inspection evidence, and applicable insurance terms.\n\nStandard repair assessment rates, authorized repair shop guidelines, loss-of-use/downtime rules, and insurance deductible allocation: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 15,
+            'slug'   => 'accidents-and-emergencies',
+            'title'  => 'Accidents and Emergencies',
+            'body'   => "In the event of a traffic accident, mechanical breakdown, theft, or roadside emergency, the renter must:\n1. Prioritize the safety of all passengers and bystanders and contact local emergency authorities immediately if needed.\n2. Notify DriveSphere support promptly using the contact details listed on the Rental Contract.\n3. Document the incident, obtain official police or traffic incident reports where applicable, and cooperate with inspection and insurance documentation.\n4. Refrain from authorizing repairs, settling third-party claims on DriveSphere's behalf, or abandoning the vehicle without company instruction.\n\nSpecific insurance coverage scope, policy limits, emergency roadside assistance coverage, and replacement vehicle guarantees: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 16,
+            'slug'   => 'cancellation-and-rescheduling',
+            'title'  => 'Cancellation and Rescheduling',
+            'body'   => "Customers who need to cancel or reschedule a pending or confirmed reservation should notify DriveSphere as early as possible through their account or official customer support channels.\n\nExact cancellation notice cutoffs, cancellation fees, no-show charges, refund percentages, and rescheduling limits or rebooking fees: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 17,
+            'slug'   => 'same-day-booking-rules',
+            'title'  => 'Same-Day Booking Rules',
+            'body'   => "Same-day booking requests are subject to DriveSphere's active administrative controls (which may allow same-day requests for all available vehicles, disable them, restrict them to selected vehicles, or limit them to selected hours within office operating hours).\n\nWhen available, a same-day request must meet all of the following conditions:\n- The vehicle is genuinely available (not booked and not under maintenance).\n- The pickup and return times fall within official office hours ({$ohLabel} PHT) and any active same-day hours window.\n- The pickup time meets the required preparation cutoff (currently {$sdCutoffLabel} before pickup unless modified by management).\n- The renter has completed all required document verification.\n\nSame-day booking requests are never automatically approved; every request is saved as Pending Confirmation for review and approval or rejection by an authorized administrator.",
+        ],
+        [
+            'number' => 18,
+            'slug'   => 'prohibited-vehicle-use',
+            'title'  => 'Prohibited Vehicle Use',
+            'body'   => "DriveSphere vehicles must be operated lawfully and responsibly at all times. Prohibited uses include:\n- Operating the vehicle for any unlawful purpose or in violation of Philippine traffic laws.\n- Driving under the influence of alcohol, narcotics, or impairing substances.\n- Sub-leasing, lending, or transferring possession of the vehicle to any unauthorized driver.\n- Racing, reckless driving, off-road abuse outside vehicle capability, or exceeding seating/load capacity.\n- Tampering with odometer readings, vehicle identification, plates, or safety equipment.\n\nAdditional restricted uses (such as commercial ride-hailing, hazardous cargo transport, smoking/pet restrictions, and corresponding violation procedures): For Admin/Business Approval.",
+        ],
+        [
+            'number' => 19,
+            'slug'   => 'privacy-and-handling-of-customer-documents',
+            'title'  => 'Privacy and Handling of Customer Documents',
+            'body'   => "Personal information and verification documents submitted to DriveSphere are collected strictly for account verification, booking eligibility checks, Rental Contract issuance, vehicle handover documentation, and customer support.\n\nUploaded identity and verification files are stored in protected server storage blocked from direct public web access and are accessible only to the submitting customer and authorized DriveSphere administrators via authenticated sessions. Sensitive payment card credentials (such as full card numbers and CVV codes) are never collected or stored directly in DriveSphere.\n\nFormal document retention timelines, automated deletion schedules, Data Protection Officer contact details, and full Data Privacy Notice disclosures: For Admin/Business Approval.",
+        ],
+        [
+            'number' => 20,
+            'slug'   => 'disputes-and-customer-support',
+            'title'  => 'Disputes and Customer Support',
+            'body'   => "Customers may review their booking breakdown, accepted Terms and Conditions version, issued Rental Contract, Before-Release and After-Return Vehicle Inspections, and any Damage Reports directly within their DriveSphere account.\n\nFor questions, billing clarifications, inspection reviews, or dispute inquiries, customers may contact DriveSphere Customer Support using the official contact channels listed in the portal and on the Rental Contract.\n\nFormal dispute resolution timelines, escalation procedures, mediation or arbitration rules, and governing legal jurisdiction/venue clauses: For Admin/Business Approval.",
+        ],
+    ];
+}
+
+function decode_terms_version_row($row) {
+    if (!$row || !is_array($row)) return null;
+    $sections = json_decode((string)($row['sections_json'] ?? ''), true);
+    if (!is_array($sections)) {
+        $sections = [];
+    }
+    $row['sections'] = $sections;
+    return $row;
+}
+
+function ensure_default_terms_version($pdo) {
+    try {
+        $cnt = (int)$pdo->query("SELECT COUNT(*) FROM terms_versions")->fetchColumn();
+        if ($cnt > 0) {
+            return;
+        }
+        $sections = get_default_terms_sections($pdo);
+        $ins = $pdo->prepare("
+            INSERT INTO terms_versions
+                (version_code, title, effective_date, summary_of_changes, sections_json, is_active, published_by, published_by_name, published_at)
+            VALUES (?, ?, ?, ?, ?, 1, NULL, ?, ?)
+        ");
+        $ins->execute([
+            'v1.0',
+            'DriveSphere Vehicle Rental Terms and Conditions',
+            date('Y-m-d'),
+            'Initial published 20-section DriveSphere Terms and Conditions aligned with active system policies; undecided commercial and legal items are marked For Admin/Business Approval.',
+            json_encode($sections, JSON_UNESCAPED_UNICODE),
+            'DriveSphere Fleet Administration',
+            date('Y-m-d H:i:s'),
+        ]);
+    } catch (Throwable $e) {
+        error_log('DriveSphere Terms Seed Warning: ' . $e->getMessage());
+    }
+}
+
+function get_active_terms_version($pdo) {
+    ensure_default_terms_version($pdo);
+    try {
+        $row = $pdo->query("SELECT * FROM terms_versions WHERE is_active = 1 ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            $row = $pdo->query("SELECT * FROM terms_versions ORDER BY id DESC LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+        }
+        return decode_terms_version_row($row);
+    } catch (Throwable $e) {
+        error_log('DriveSphere Active Terms Error: ' . $e->getMessage());
+        return null;
+    }
+}
+
+function get_terms_version_by_id($pdo, $id) {
+    ensure_default_terms_version($pdo);
+    if ((int)$id <= 0) return null;
+    try {
+        $st = $pdo->prepare("SELECT * FROM terms_versions WHERE id = ? LIMIT 1");
+        $st->execute([(int)$id]);
+        return decode_terms_version_row($st->fetch(PDO::FETCH_ASSOC));
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function get_terms_version_by_code($pdo, $code) {
+    ensure_default_terms_version($pdo);
+    $code = trim((string)$code);
+    if ($code === '') return null;
+    try {
+        $st = $pdo->prepare("SELECT * FROM terms_versions WHERE version_code = ? LIMIT 1");
+        $st->execute([$code]);
+        return decode_terms_version_row($st->fetch(PDO::FETCH_ASSOC));
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+function get_all_terms_versions($pdo) {
+    ensure_default_terms_version($pdo);
+    try {
+        $rows = $pdo->query("
+            SELECT tv.*,
+                   (SELECT COUNT(*) FROM reservations r WHERE r.terms_version_id = tv.id) AS bookings_count,
+                   (SELECT COUNT(*) FROM rental_contracts rc WHERE rc.terms_version_id = tv.id) AS contracts_count
+            FROM terms_versions tv
+            ORDER BY tv.is_active DESC, tv.id DESC
+        ")->fetchAll(PDO::FETCH_ASSOC);
+        return array_map('decode_terms_version_row', $rows);
+    } catch (Throwable $e) {
+        error_log('DriveSphere List Terms Error: ' . $e->getMessage());
+        return [];
+    }
+}
+
+function publish_new_terms_version($pdo, $versionCode, $title, $effectiveDate, $summaryOfChanges, $sections, $adminUserId = null, $adminUserName = 'Administrator') {
+    $versionCode = trim((string)$versionCode);
+    $title = trim((string)$title);
+    $effectiveDate = trim((string)$effectiveDate);
+    $summaryOfChanges = trim((string)$summaryOfChanges);
+
+    if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/', $versionCode)) {
+        return ['ok' => false, 'error' => 'Version code must be 1–32 characters using letters, numbers, dots, underscores, or hyphens (e.g., v1.1 or 2026.2).'];
+    }
+    if ($title === '') {
+        return ['ok' => false, 'error' => 'Terms title cannot be empty.'];
+    }
+    if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $effectiveDate)) {
+        return ['ok' => false, 'error' => 'Please enter a valid effective date (YYYY-MM-DD).'];
+    }
+    if (!is_array($sections) || count($sections) < 20) {
+        return ['ok' => false, 'error' => 'All 20 required Terms and Conditions sections must be present.'];
+    }
+
+    $cleanSections = [];
+    foreach ($sections as $idx => $sec) {
+        $sTitle = trim((string)($sec['title'] ?? ''));
+        $sBody  = trim((string)($sec['body'] ?? ''));
+        $sSlug  = trim((string)($sec['slug'] ?? ('section-' . ($idx + 1))));
+        if ($sTitle === '' || $sBody === '') {
+            return ['ok' => false, 'error' => 'Section ' . ($idx + 1) . ' must have both a title and content.'];
+        }
+        $cleanSections[] = [
+            'number' => $idx + 1,
+            'slug'   => preg_replace('/[^a-z0-9\-]+/', '-', strtolower($sSlug)) ?: ('section-' . ($idx + 1)),
+            'title'  => $sTitle,
+            'body'   => $sBody,
+        ];
+    }
+
+    // Ensure unique version_code
+    $dup = $pdo->prepare("SELECT id FROM terms_versions WHERE version_code = ? LIMIT 1");
+    $dup->execute([$versionCode]);
+    if ($dup->fetch()) {
+        return ['ok' => false, 'error' => "Version code '{$versionCode}' already exists. Please use a new version identifier so historical versions stay immutable."];
+    }
+
+    try {
+        $pdo->beginTransaction();
+        $pdo->exec("UPDATE terms_versions SET is_active = 0 WHERE is_active = 1");
+        $ins = $pdo->prepare("
+            INSERT INTO terms_versions
+                (version_code, title, effective_date, summary_of_changes, sections_json, is_active, published_by, published_by_name, published_at)
+            VALUES (?, ?, ?, ?, ?, 1, ?, ?, ?)
+        ");
+        $ins->execute([
+            $versionCode,
+            $title,
+            $effectiveDate,
+            $summaryOfChanges !== '' ? $summaryOfChanges : null,
+            json_encode($cleanSections, JSON_UNESCAPED_UNICODE),
+            $adminUserId ?: null,
+            $adminUserName ?: 'Administrator',
+            date('Y-m-d H:i:s'),
+        ]);
+        $newId = (int)$pdo->lastInsertId();
+        $pdo->commit();
+        return ['ok' => true, 'id' => $newId, 'version_code' => $versionCode];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        return ['ok' => false, 'error' => 'Failed to publish new terms version: ' . $e->getMessage()];
     }
 }
