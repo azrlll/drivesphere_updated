@@ -20,14 +20,14 @@ $bWhereVeh = $branchFilter > 0 ? "WHERE branch_id = $branchFilter" : "";
 $bWhereVehAnd = $branchFilter > 0 ? "AND branch_id = $branchFilter" : "";
 $bWhereResAnd = $branchFilter > 0 ? "AND v.branch_id = $branchFilter" : "";
 
-// Live Database Inventory Figures
+// Live Database Inventory Figures (synced 1:1 with Rentals & Manage Vehicles)
 $totalAllFleet  = (int)$pdo->query("SELECT COUNT(*) FROM vehicles")->fetchColumn();
 $totalUnits     = (int)$pdo->query("SELECT COUNT(*) FROM vehicles $bWhereVeh")->fetchColumn();
-$rentedUnits    = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE status='rented' $bWhereVehAnd")->fetchColumn();
 $maintUnits     = (int)$pdo->query("SELECT COUNT(*) FROM vehicles WHERE status='maintenance' $bWhereVehAnd")->fetchColumn();
-$reservedUnits  = (int)$pdo->query("SELECT COUNT(DISTINCT r.vehicle_id) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='reserved' AND v.status='available' $bWhereResAnd")->fetchColumn();
-$availUnits     = max(0, $totalUnits - $rentedUnits - $maintUnits - $reservedUnits);
-$unavailableUnits = $rentedUnits + $maintUnits;
+$rentedUnits    = (int)$pdo->query("SELECT COUNT(DISTINCT r.vehicle_id) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='en_route' AND v.status!='maintenance' $bWhereResAnd")->fetchColumn();
+$reservedUnits  = (int)$pdo->query("SELECT COUNT(DISTINCT r.vehicle_id) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='reserved' AND v.status!='maintenance' AND NOT EXISTS (SELECT 1 FROM reservations r2 WHERE r2.vehicle_id = v.id AND r2.status='en_route') $bWhereResAnd")->fetchColumn();
+$unavailableUnits = (int)$pdo->query("SELECT COUNT(*) FROM vehicles v WHERE (v.status='maintenance' OR v.is_posted=0 OR EXISTS (SELECT 1 FROM reservations r WHERE r.vehicle_id = v.id AND r.status='en_route')) " . ($branchFilter > 0 ? "AND v.branch_id = $branchFilter" : ""))->fetchColumn();
+$availUnits     = (int)$pdo->query("SELECT COUNT(*) FROM vehicles v WHERE v.status='available' AND v.is_posted=1 AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.vehicle_id = v.id AND r.status IN ('pending','reserved','en_route') AND r.return_date >= NOW()) " . ($branchFilter > 0 ? "AND v.branch_id = $branchFilter" : ""))->fetchColumn();
 $pendingRequests = (int)$pdo->query("SELECT COUNT(*) FROM reservations r JOIN vehicles v ON r.vehicle_id = v.id WHERE r.status='pending' $bWhereResAnd")->fetchColumn();
 
 // Mutually exclusive Donut percentages (sum <= 100%)
@@ -264,7 +264,7 @@ $currentMonthLabel = date('F Y');
         <i class="fa-solid fa-ban" style="color:#64748b; font-size:13px;"></i>
       </div>
       <div style="font-size:24px; font-weight:800; color:#0f172a; line-height:1;"><?= $unavailableUnits ?></div>
-      <div style="font-size:11px; color:#64748b; margin-top:4px;">Rented + Shop</div>
+      <div style="font-size:11px; color:#64748b; margin-top:4px;">Rented + Shop + Unposted</div>
     </a>
   </div>
 

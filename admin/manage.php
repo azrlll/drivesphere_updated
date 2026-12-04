@@ -33,9 +33,9 @@ if ($statusFilter === 'posted') {
 } elseif ($statusFilter === 'maintenance') {
     $where[] = "v.status = 'maintenance'";
 } elseif ($statusFilter === 'available') {
-    $where[] = "v.status = 'available'";
+    $where[] = "v.status = 'available' AND v.is_posted = 1 AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.vehicle_id = v.id AND r.status IN ('pending','reserved','en_route') AND r.return_date >= NOW())";
 } elseif ($statusFilter === 'unavailable') {
-    $where[] = "v.status IN ('rented', 'maintenance')";
+    $where[] = "(v.status = 'maintenance' OR v.is_posted = 0 OR EXISTS (SELECT 1 FROM reservations r WHERE r.vehicle_id = v.id AND r.status = 'en_route'))";
 }
 
 if ($catFilter !== 'all' && $catFilter !== '') {
