@@ -494,7 +494,7 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                                 <option value="1">1 Star — Poor</option>
                             </select>
                         </div>
-                        <textarea name="review_text" required minlength="5" maxlength="1000" rows="3" placeholder="Share how the vehicle performed, cleanliness, and pickup experience..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; font-family:inherit; resize:vertical;"></textarea>
+                        <textarea name="review_text" required minlength="5" maxlength="1000" rows="3" placeholder="Share how the vehicle performed, cleanliness, and pickup experience..." style="width:100%; padding:10px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; font-family:inherit; resize:none;"></textarea>
                         <div style="margin-top:10px; text-align:right;">
                             <button type="submit" class="btn-d" style="padding:8px 16px; border-radius:8px; font-size:12.5px; font-weight:700; cursor:pointer;">Submit Review</button>
                         </div>

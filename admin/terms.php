@@ -70,7 +70,7 @@ if ($activeTerms && preg_match('/^v?(\d+)\.(\d+)$/i', $activeTerms['version_code
 .at-sec-editor { background:#f8fafc; border:1px solid #e2e8f0; border-radius:10px; padding:14px 16px; margin-bottom:12px; }
 .at-sec-editor label { display:block; font-size:11.5px; font-weight:700; color:#334155; margin-bottom:4px; }
 .at-input { width:100%; padding:9px 11px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; font-family:inherit; box-sizing:border-box; background:#ffffff; }
-.at-textarea { width:100%; min-height:110px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; font-family:inherit; line-height:1.55; box-sizing:border-box; background:#ffffff; resize:vertical; }
+.at-textarea { width:100%; min-height:110px; padding:10px 12px; border:1px solid #cbd5e1; border-radius:8px; font-size:13px; font-family:inherit; line-height:1.55; box-sizing:border-box; background:#ffffff; resize:none; }
 @media (max-width: 760px) {
     .at-grid-3 { grid-template-columns:1fr; }
     .at-table { display:block; overflow-x:auto; }

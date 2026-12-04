@@ -4633,6 +4633,9 @@ svg {
 html, body {
     overflow-x: clip;
 }
+textarea {
+    resize: none !important;
+}
 
 /* Public Header Auth Action Links (Clear Login / Register for Guests) */
 .ds-pub-auth-links {

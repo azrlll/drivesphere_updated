@@ -8984,6 +8984,9 @@ body.portal {
 html, body.portal {
   overflow-x: clip;
 }
+textarea {
+  resize: none !important;
+}
 
 /* Consistent Portal Nav Links with Badges (Customer + Admin) */
 .p-links {
