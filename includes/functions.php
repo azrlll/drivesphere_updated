@@ -1576,19 +1576,25 @@ function add_notification($pdo, $userId, $audience, $type, $title, $message, $li
 }
 
 /* ---------- system settings & branches ---------- */
+function clear_system_settings_cache() {
+    $GLOBALS['_ds_settings_cache'] = [];
+}
+
 function get_system_setting($pdo, $key, $default = null) {
-    static $settingsCache = [];
-    if (!isset($settingsCache[$key])) {
+    if (!isset($GLOBALS['_ds_settings_cache']) || !is_array($GLOBALS['_ds_settings_cache'])) {
+        $GLOBALS['_ds_settings_cache'] = [];
+    }
+    if (!array_key_exists($key, $GLOBALS['_ds_settings_cache'])) {
         try {
             $st = $pdo->prepare("SELECT setting_value FROM system_settings WHERE setting_key = ?");
             $st->execute([$key]);
             $val = $st->fetchColumn();
-            $settingsCache[$key] = ($val !== false) ? $val : $default;
+            $GLOBALS['_ds_settings_cache'][$key] = ($val !== false) ? $val : $default;
         } catch (Exception $e) {
-            $settingsCache[$key] = $default;
+            $GLOBALS['_ds_settings_cache'][$key] = $default;
         }
     }
-    return $settingsCache[$key];
+    return $GLOBALS['_ds_settings_cache'][$key];
 }
 
 function get_all_branches($pdo, $activeOnly = true, $onlyWithAvailableVehicles = false) {
@@ -1652,8 +1658,8 @@ function get_office_hours_config($pdo) {
 }
 
 function get_advance_policy_config($pdo) {
-    $min  = (float)get_system_setting($pdo, 'advance_min_hours', 24);
-    $max  = (float)get_system_setting($pdo, 'advance_max_hours', 48);
+    $min  = (float)get_system_setting($pdo, 'advance_min_hours', 48);
+    $max  = (float)get_system_setting($pdo, 'advance_max_hours', 72);
     $lead = (float)get_system_setting($pdo, 'lead_time_min_hours', 1);
     if ($max < $min) {
         $max = $min + 24;
@@ -1661,26 +1667,148 @@ function get_advance_policy_config($pdo) {
     return ['min' => $min, 'max' => $max, 'lead' => $lead];
 }
 
-/* ---------- office hours & advance reservation policy validation ---------- */
-function validate_booking_schedule($pdo, $pickupDateTime, $returnDateTime, $branchIdOrCode = null) {
-    $now = time();
+function get_same_day_mode_options() {
+    return [
+        'enabled'           => 'Enabled (All Available Vehicles)',
+        'disabled'          => 'Disabled (Advance Reservations Only)',
+        'selected_vehicles' => 'Available Only for Selected Vehicles',
+        'selected_hours'    => 'Available Only During Selected Hours',
+    ];
+}
+
+function get_same_day_policy_config($pdo) {
+    $mode = trim((string)get_system_setting($pdo, 'same_day_booking_mode', 'enabled'));
+    $opts = get_same_day_mode_options();
+    if (!isset($opts[$mode])) $mode = 'enabled';
+
+    $oh = get_office_hours_config($pdo);
+    $hStart = substr(trim((string)get_system_setting($pdo, 'same_day_hours_start', $oh['start'])), 0, 5);
+    $hEnd   = substr(trim((string)get_system_setting($pdo, 'same_day_hours_end', '18:00')), 0, 5);
+    if (!preg_match('/^\d{2}:\d{2}$/', $hStart)) $hStart = $oh['start'];
+    if (!preg_match('/^\d{2}:\d{2}$/', $hEnd))   $hEnd   = $oh['end'];
+
+    $sTs = strtotime('2000-01-01 ' . $hStart . ':00');
+    $eTs = strtotime('2000-01-01 ' . $hEnd . ':00');
+    if (!$sTs || !$eTs || $eTs <= $sTs) {
+        $hStart = $oh['start'];
+        $hEnd   = $oh['end'];
+        $sTs = strtotime('2000-01-01 ' . $hStart . ':00');
+        $eTs = strtotime('2000-01-01 ' . $hEnd . ':00');
+    }
+
+    $cutoff = (float)get_system_setting($pdo, 'same_day_cutoff_hours', get_system_setting($pdo, 'lead_time_min_hours', 1));
+    if ($cutoff < 0.5) $cutoff = 1.0;
+
+    return [
+        'mode'         => $mode,
+        'mode_label'   => $opts[$mode],
+        'hours_start'  => $hStart,
+        'hours_end'    => $hEnd,
+        'hours_label'  => date('g:i A', $sTs) . ' – ' . date('g:i A', $eTs),
+        'cutoff_hours' => $cutoff,
+        'cutoff_label' => ($cutoff == 1.0) ? '1 hour' : (rtrim(rtrim(number_format($cutoff, 2, '.', ''), '0'), '.') . ' hours'),
+    ];
+}
+
+/**
+ * Evaluates whether a vehicle currently supports same-day booking requests under active admin settings.
+ */
+function get_vehicle_same_day_status($pdo, $vehicle, $nowOverride = null) {
+    $now = $nowOverride !== null ? (int)$nowOverride : time();
+    $oh = get_office_hours_config($pdo);
+    $sd = get_same_day_policy_config($pdo);
+    $isMaint = (($vehicle['status'] ?? '') === 'maintenance' || empty($vehicle['is_posted']));
+
+    if ($isMaint) {
+        return [
+            'allowed'       => false,
+            'has_slot_today'=> false,
+            'earliest_slot' => null,
+            'badge_label'   => 'Unavailable (Maintenance)',
+            'description'   => 'Same-day booking is unavailable because this vehicle is currently under maintenance or unlisted.',
+        ];
+    }
+
+    if ($sd['mode'] === 'disabled') {
+        return [
+            'allowed'       => false,
+            'has_slot_today'=> false,
+            'earliest_slot' => null,
+            'badge_label'   => 'Same-Day Disabled',
+            'description'   => 'Same-day bookings are currently disabled by Fleet Command. Please schedule an advance reservation.',
+        ];
+    }
+
+    if ($sd['mode'] === 'selected_vehicles' && empty($vehicle['allow_same_day'])) {
+        return [
+            'allowed'       => false,
+            'has_slot_today'=> false,
+            'earliest_slot' => null,
+            'badge_label'   => 'Advance Booking Only',
+            'description'   => 'This vehicle is reserved for advance bookings only. Same-day booking is enabled only for selected fleet units.',
+        ];
+    }
+
+    // Compute earliest valid 30-min pickup slot today that respects cutoff, office hours, and optional selected_hours window
+    $today = date('Y-m-d', $now);
+    $minStartStr = ($sd['mode'] === 'selected_hours' && $sd['hours_start'] > $oh['start']) ? $sd['hours_start'] : $oh['start'];
+    $maxEndStr   = ($sd['mode'] === 'selected_hours' && $sd['hours_end'] < $oh['end']) ? $sd['hours_end'] : $oh['end'];
+    $cutoffTs = $now + (int)ceil($sd['cutoff_hours'] * 3600);
+    $earliestSlot = null;
+
+    foreach ($oh['slots'] as $tKey => $tLabel) {
+        if ($tKey < $minStartStr || $tKey > $maxEndStr) continue;
+        $slotTs = strtotime($today . ' ' . $tKey . ':00');
+        // Ensure at least 30 minutes before closing so a valid return slot today or later exists
+        if ($slotTs >= $cutoffTs) {
+            $earliestSlot = $tKey;
+            break;
+        }
+    }
+
+    $windowNote = ($sd['mode'] === 'selected_hours')
+        ? ('Same-day pickup hours: ' . $sd['hours_label'] . ' PHT. ')
+        : ('Office hours: ' . $oh['label'] . ' PHT. ');
+
+    if ($earliestSlot === null) {
+        return [
+            'allowed'       => true,
+            'has_slot_today'=> false,
+            'earliest_slot' => null,
+            'badge_label'   => 'Same-Day Cutoff Passed Today',
+            'description'   => $windowNote . 'Same-day bookings require at least ' . $sd['cutoff_label'] . ' before pickup. No pickup slots remain today; please choose an advance date.',
+        ];
+    }
+
+    return [
+        'allowed'       => true,
+        'has_slot_today'=> true,
+        'earliest_slot' => $earliestSlot,
+        'badge_label'   => 'Same-Day Requests Available (Subject to Confirmation)',
+        'description'   => $windowNote . 'Requires at least ' . $sd['cutoff_label'] . ' before pickup (earliest today: ' . date('g:i A', strtotime($today . ' ' . $earliestSlot . ':00')) . ' PHT), verified documents, and admin confirmation.',
+    ];
+}
+
+/* ---------- office hours, same-day & advance reservation policy validation ---------- */
+function validate_booking_schedule($pdo, $pickupDateTime, $returnDateTime, $branchIdOrCode = null, $vehicle = null, $nowOverride = null) {
+    $now = $nowOverride !== null ? (int)$nowOverride : time();
     $pickupTime = strtotime($pickupDateTime);
     $returnTime = strtotime($returnDateTime);
 
     if (!$pickupTime || !$returnTime) {
-        return ['valid' => false, 'error' => 'Please provide valid pick-up and return dates and times.'];
+        return ['valid' => false, 'error' => 'Please provide valid pick-up and return dates and times.', 'is_same_day' => false];
     }
 
     if ($returnTime <= $pickupTime) {
-        return ['valid' => false, 'error' => 'Return date and time must be after the pick-up date and time.'];
+        return ['valid' => false, 'error' => 'Return date and time must be after the pick-up date and time.', 'is_same_day' => false];
     }
 
     // 1. Past date & time validation
     if ($pickupTime < $now) {
-        return ['valid' => false, 'error' => 'Pick-up date and time cannot be in the past.'];
+        return ['valid' => false, 'error' => 'Pick-up date and time cannot be in the past.', 'is_same_day' => false];
     }
 
-    // 2. Official office operating hours from system_settings
+    // 2. Official office operating hours from system_settings (always enforced)
     $oh = get_office_hours_config($pdo);
     $openStr = $oh['start_sql'];
     $closeStr = $oh['end_sql'];
@@ -1690,34 +1818,86 @@ function validate_booking_schedule($pdo, $pickupDateTime, $returnDateTime, $bran
     $returnTimeOfDay = date('H:i:s', $returnTime);
 
     if ($pickupTimeOfDay < $openStr || $pickupTimeOfDay > $closeStr) {
-        return ['valid' => false, 'error' => "Pick-up time must be within official operating hours ($opHoursLabel)."];
+        return ['valid' => false, 'error' => "Pick-up time must be within official operating hours ($opHoursLabel PHT).", 'is_same_day' => false];
     }
     if ($returnTimeOfDay < $openStr || $returnTimeOfDay > $closeStr) {
-        return ['valid' => false, 'error' => "Return time must be within official operating hours ($opHoursLabel)."];
+        return ['valid' => false, 'error' => "Return time must be within official operating hours ($opHoursLabel PHT).", 'is_same_day' => false];
     }
 
-    // 3. Minimum lead time before pickup
     $policy = get_advance_policy_config($pdo);
-    $leadMinHours = $policy['lead'];
-    $diffFromNowSeconds = $pickupTime - $now;
-    if ($diffFromNowSeconds < ($leadMinHours * 3600)) {
-        return ['valid' => false, 'error' => 'Please select a pickup time at least one hour from now.'];
-    }
-
-    // 4. Advance Reservation Policy (24–48 hours by default, configurable in Admin Settings)
     $advMinHours = $policy['min'];
     $advMaxHours = $policy['max'];
+    $diffFromNowSeconds = $pickupTime - $now;
     $diffHours = $diffFromNowSeconds / 3600;
+    $isSameDay = (date('Y-m-d', $pickupTime) === date('Y-m-d', $now));
+
+    // 3. Same-Day Booking Validation (Preserving 1-hour preparation cutoff & admin controls)
+    if ($isSameDay) {
+        $sd = get_same_day_policy_config($pdo);
+
+        if ($sd['mode'] === 'disabled') {
+            return [
+                'valid' => false,
+                'is_same_day' => true,
+                'error' => "Same-day bookings are currently disabled. Please schedule an advance reservation ({$advMinHours} to {$advMaxHours} hours before pickup)."
+            ];
+        }
+
+        if ($sd['mode'] === 'selected_vehicles') {
+            if ($vehicle === null || empty($vehicle['allow_same_day'])) {
+                return [
+                    'valid' => false,
+                    'is_same_day' => true,
+                    'error' => "Same-day booking is not enabled for this vehicle. Please select an advance reservation ({$advMinHours} to {$advMaxHours} hours ahead) or choose a same-day eligible vehicle."
+                ];
+            }
+        }
+
+        if ($sd['mode'] === 'selected_hours') {
+            $sdStartSql = $sd['hours_start'] . ':00';
+            $sdEndSql   = $sd['hours_end'] . ':00';
+            if ($pickupTimeOfDay < $sdStartSql || $pickupTimeOfDay > $sdEndSql) {
+                return [
+                    'valid' => false,
+                    'is_same_day' => true,
+                    'error' => "Same-day pickup requests are only available between {$sd['hours_label']} PHT."
+                ];
+            }
+        }
+
+        $cutoffSecs = $sd['cutoff_hours'] * 3600;
+        if ($diffFromNowSeconds < $cutoffSecs) {
+            return [
+                'valid' => false,
+                'is_same_day' => true,
+                'error' => "Same-day booking cutoff: Please select a pickup time at least {$sd['cutoff_label']} from now so staff can prepare the vehicle."
+            ];
+        }
+
+        return [
+            'valid'       => true,
+            'error'       => null,
+            'is_same_day' => true,
+            'notice'      => 'Same-day booking request is eligible and is subject to administrator review and confirmation (not instant approval).'
+        ];
+    }
+
+    // 4. Future / Advance Reservation Policy (48–72 hours or admin-configured advance window preserved intact)
+    $leadMinHours = $policy['lead'];
+    if ($diffFromNowSeconds < ($leadMinHours * 3600)) {
+        return ['valid' => false, 'error' => 'Please select a pickup time at least one hour from now.', 'is_same_day' => false];
+    }
 
     if ($diffHours < $advMinHours || $diffHours > $advMaxHours) {
         $leadStr = round($diffHours, 1);
         return [
             'valid' => false,
-            'error' => "Advance Booking Notice: Reservations must be made {$advMinHours} to {$advMaxHours} hours before the scheduled pickup time. (Selected pickup is {$leadStr} hours from right now). Same-day rental durations are supported when booked within the advance window."
+            'is_same_day' => false,
+            'error' => "Advance Booking Notice: Future reservations must be made {$advMinHours} to {$advMaxHours} hours before the scheduled pickup time. (Selected pickup is {$leadStr} hours from right now)."
         ];
     }
 
-    return ['valid' => true, 'error' => null];
+    return ['valid' => true, 'error' => null, 'is_same_day' => false, 'notice' => null];
 }
 
 /* ---------- status badges ---------- */

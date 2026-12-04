@@ -193,8 +193,11 @@ $isInitiallyVerified = !empty($activeVerif['eligible']);
 
 // Initial server-side availability & policy check
 $isMaintenance = ($v['status'] === 'maintenance' || empty($v['is_posted']));
-$schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBranch['id'] ?? 1);
+$sameDayCfg = get_same_day_policy_config($pdo);
+$vehSameDay = get_vehicle_same_day_status($pdo, $v);
+$schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBranch['id'] ?? 1, $v);
 $isScheduleValid = $schedCheck['valid'];
+$isSelectedSameDay = ($pickupDateVal === date('Y-m-d'));
 $isInitiallyAvailable = !$isMaintenance && $hasValidRate && $isScheduleValid && vehicle_is_available($pdo, $v['id'], $pickupSql, $returnSql);
 
 // Check if vehicle currently has an Admin-approved reservation ('reserved' or 'en_route')
@@ -691,14 +694,33 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <span class="merged-days-badge" id="daysBadge"><?= $days ?> Day<?= $days > 1 ? 's' : '' ?> Rental</span>
                     </div>
 
-                    <!-- Policy & Operating Hours Notice Banner (Dynamic from system_settings) -->
+                    <!-- Policy, Operating Hours & Same-Day Availability Banner (Dynamic from system_settings) -->
                     <div style="background: #eff6ff; border: 1px solid #bfdbfe; border-radius: 8px; padding: 10px 14px; font-size: 11.5px; line-height: 1.5; color: #1e40af;">
-                        <div style="display: flex; align-items: center; gap: 6px; font-weight: 700; margin-bottom: 2px;">
-                            <i class="fa-solid fa-clock"></i> Official Office Hours: <?= e($branchOpHours) ?> (PHT)
+                        <div style="display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px; font-weight: 700; margin-bottom: 3px;">
+                            <span><i class="fa-solid fa-clock"></i> Official Office Hours: <?= e($branchOpHours) ?> (PHT)</span>
+                            <span style="font-size:10.5px; font-weight:800; padding:2px 8px; border-radius:999px; background:<?= $vehSameDay['has_slot_today'] ? '#dcfce7' : ($vehSameDay['allowed'] ? '#fef3c7' : '#f1f5f9') ?>; color:<?= $vehSameDay['has_slot_today'] ? '#15803d' : ($vehSameDay['allowed'] ? '#92400e' : '#475569') ?>;">
+                                <i class="fa-solid fa-bolt"></i> <?= e($vehSameDay['badge_label']) ?>
+                            </span>
                         </div>
                         <div>
-                            <strong>Advance Booking Policy:</strong> Reservations must be made <?= e($advCfg['min']) ?> to <?= e($advCfg['max']) ?> hours before the scheduled pickup time. (Same-day pickup and return durations supported).
+                            <strong>Advance Reservations:</strong> Future reservations require <?= e($advCfg['min']) ?> to <?= e($advCfg['max']) ?> hours advance notice.
                         </div>
+                        <div style="margin-top:3px;">
+                            <strong>Same-Day Requests:</strong> <?= e($vehSameDay['description']) ?>
+                        </div>
+                        <?php if ($vehSameDay['has_slot_today'] && !empty($vehSameDay['earliest_slot'])): ?>
+                            <div style="margin-top:7px;">
+                                <button type="button" id="btnPickSameDay" data-today="<?= date('Y-m-d') ?>" data-slot="<?= e($vehSameDay['earliest_slot']) ?>" data-ret-slot="<?= e($ohCfg['end']) ?>" style="padding:4px 10px; border-radius:6px; border:1px solid #0284c7; background:#ffffff; color:#0369a1; font-size:11px; font-weight:700; cursor:pointer;">
+                                    <i class="fa-solid fa-bolt"></i> Request Same-Day Pickup Today (Earliest: <?= date('g:i A', strtotime(date('Y-m-d') . ' ' . $vehSameDay['earliest_slot'] . ':00')) ?> PHT)
+                                </button>
+                            </div>
+                        <?php endif; ?>
+                    </div>
+
+                    <!-- Explicit Same-Day Pending Confirmation Notice -->
+                    <div id="sameDayPendingNotice" style="margin-top:10px; <?= $isSelectedSameDay ? '' : 'display:none;' ?> background:#fff7ed; border:1px solid #fdba74; border-left:4px solid #ea580c; border-radius:8px; padding:9px 12px; font-size:11.5px; color:#9a3412; line-height:1.45;">
+                        <strong><i class="fa-solid fa-hourglass-half"></i> Same-Day Booking Request &mdash; Subject to Admin Confirmation:</strong>
+                        Same-day booking requests are <strong>not instantly approved</strong>. An administrator will review vehicle availability, preparation time (minimum <?= e($sameDayCfg['cutoff_label']) ?> cutoff), and your approved verification documents before confirming or declining.
                     </div>
 
                     <!-- Date & Time Grid -->
@@ -1205,6 +1227,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         if (!pVal || !rVal) return;
 
+        // Show explicit Same-Day Pending Confirmation notice whenever pickup date is today
+        const sdNoticeEl = document.getElementById('sameDayPendingNotice');
+        if (sdNoticeEl) {
+            sdNoticeEl.style.display = (pVal === <?= json_encode(date('Y-m-d')) ?>) ? '' : 'none';
+        }
+
         const pFull = pVal + 'T' + pTime;
         const rFull = rVal + 'T' + rTime;
         const pDate = new Date(pFull);
@@ -1384,6 +1412,21 @@ document.addEventListener('DOMContentLoaded', function() {
     document.querySelectorAll('input[name="service_type"], input[name="driving_location"]').forEach(inp => {
         inp.addEventListener('change', recalculateAndCheck);
     });
+    const btnSameDay = document.getElementById('btnPickSameDay');
+    if (btnSameDay && pickupInput && returnInput) {
+        btnSameDay.addEventListener('click', function() {
+            const todayStr = this.getAttribute('data-today');
+            const slotStr = this.getAttribute('data-slot');
+            const retSlotStr = this.getAttribute('data-ret-slot');
+            pickupInput.value = todayStr;
+            if (pickupTimeInput && slotStr) pickupTimeInput.value = slotStr;
+            if (returnInput.value < todayStr) returnInput.value = todayStr;
+            if (returnInput.value === todayStr && returnTimeInput && retSlotStr) {
+                returnTimeInput.value = retSlotStr;
+            }
+            recalculateAndCheck();
+        });
+    }
     syncOptionCardsUI();
 });
 </script>

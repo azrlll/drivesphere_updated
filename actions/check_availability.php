@@ -73,11 +73,12 @@ if ($branchCode !== '') {
     if ($bRow) $branchId = $bRow['id'];
 }
 
-$sched = validate_booking_schedule($pdo, $pickupSql, $returnSql, $branchId);
+$sched = validate_booking_schedule($pdo, $pickupSql, $returnSql, $branchId, $vehicle);
 if (!$sched['valid']) {
     echo json_encode([
         'available' => false,
         'policy_error' => true,
+        'is_same_day' => !empty($sched['is_same_day']),
         'message' => $sched['error']
     ]);
     exit;
@@ -132,9 +133,14 @@ if ($pricing === null) {
 $ohCfgApi = get_office_hours_config($pdo);
 $tollKeyApi = resolve_vehicle_toll_responsibility($pdo, $vehicle, $pricing['service_type']);
 $tollMetaApi = get_toll_policy_meta($tollKeyApi);
+$isSameDayApi = !empty($sched['is_same_day']);
+$availMsgApi = $isSameDayApi
+    ? 'Same-day booking request is available for your selected time and is subject to administrator review and confirmation (not instant approval).'
+    : 'Vehicle is verified in fleet stock and open for booking for your selected dates!';
 echo json_encode([
     'available'   => true,
-    'message'     => 'Vehicle is verified in fleet stock and open for booking for your selected dates!',
+    'is_same_day' => $isSameDayApi,
+    'message'     => $availMsgApi,
     'vehicle_id'  => $vehicleId,
     'brand'       => $vehicle['brand'] ?: $vehicle['make'],
     'model'       => $vehicle['model'],

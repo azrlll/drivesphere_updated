@@ -89,12 +89,13 @@ if (!$vehicle) {
     $branch = get_branch_by_id_or_code($pdo, $pLoc) ?: get_branch_by_id_or_code($pdo, $vehicle['branch_id'] ?? 1);
     $branchId = $branch ? (int)$branch['id'] : (int)($vehicle['branch_id'] ?? 1);
 
-    // Validate office hours, 1-hour lead time, and 48–72-hour advance reservation policy
-    $schedCheck = validate_booking_schedule($pdo, $pickup, $return, $branchId);
+    // Validate office hours, same-day cutoff/rules, and advance reservation policy (48–72h preserved)
+    $schedCheck = validate_booking_schedule($pdo, $pickup, $return, $branchId, $vehicle);
     if (!$schedCheck['valid']) {
         $error = $schedCheck['error'];
     }
 }
+$isSameDayBooking = !empty($schedCheck['is_same_day']) ? 1 : 0;
 
 if ($error !== '') {
     flash_set('error', $error);
@@ -123,8 +124,8 @@ try {
        pickup_date, return_date, pickup_time, return_time, days,
        service_type, driving_location, toll_responsibility, daily_rate, base_amount, driver_fee, vat_amount,
        total_price, deposit_amount, payment_method, payment_reference, payment_status,
-       driver_name, driver_phone, driver_license, renter_address, status)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+       driver_name, driver_phone, driver_license, renter_address, is_same_day, status)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
 
     $ins->execute([
         $ref, $cUserId, $vehicleId, $branchId, $pLoc, $rLoc,
@@ -134,31 +135,34 @@ try {
         $price['base'], $price['driver_fee'], $price['vat'],
         $price['total'], $price['deposit'], $paymentMethod,
         $paymentRef !== '' ? $paymentRef : null, 'pending',
-        $driver, $phone, $licNo !== '' ? $licNo : null, $renterAddress !== '' ? $renterAddress : null
+        $driver, $phone, $licNo !== '' ? $licNo : null, $renterAddress !== '' ? $renterAddress : null,
+        $isSameDayBooking
     ]);
 
     // Update user profile info for faster future bookings
     $pdo->prepare("UPDATE users SET phone = COALESCE(NULLIF(phone,''), ?), license_number = COALESCE(NULLIF(license_number,''), ?), address = COALESCE(NULLIF(address,''), ?) WHERE id = ?")
         ->execute([$phone, $licNo !== '' ? $licNo : null, $renterAddress !== '' ? $renterAddress : null, $cUserId]);
 
-    $optSummary = service_type_short_label($price['service_type']) . ' · ' . driving_location_short_label($price['driving_location']);
+    $optSummary = service_type_short_label($price['service_type']) . ' · ' . driving_location_short_label($price['driving_location']) . ($isSameDayBooking ? ' · Same-Day Request' : '');
 
     // Customer & Admin in-app notifications
     add_notification($pdo, $cUserId, 'customer', 'booking',
-        'Rental Request Sent — ' . $vehicle['make'] . ' ' . $vehicle['model'],
-        'Request ' . $ref . ' (' . $price['days'] . ' day(s) · ' . $optSummary . ' · ' . money($price['total']) . ') is pending Fleet Merchant approval.',
+        ($isSameDayBooking ? 'Same-Day Rental Request Sent — ' : 'Rental Request Sent — ') . $vehicle['make'] . ' ' . $vehicle['model'],
+        'Request ' . $ref . ' (' . $price['days'] . ' day(s) · ' . $optSummary . ' · ' . money($price['total']) . ') is pending administrator review and confirmation.',
         'customer/receipt.php?ref=' . $ref
     );
 
     add_notification($pdo, null, 'admin', 'booking',
-        'Rental Booking Authorization Required',
-        $cUserName . ' requested the ' . $vehicle['make'] . ' ' . $vehicle['model'] . ' (' . $ref . ' · ' . $optSummary . ' at ' . ($branch['name'] ?? $pLoc) . ').',
+        $isSameDayBooking ? '[SAME-DAY] Rental Booking Authorization Required' : 'Rental Booking Authorization Required',
+        $cUserName . ' submitted a ' . ($isSameDayBooking ? 'SAME-DAY ' : '') . 'request for ' . $vehicle['make'] . ' ' . $vehicle['model'] . ' (' . $ref . ' · ' . $optSummary . ' at ' . ($branch['name'] ?? $pLoc) . ').',
         'admin/requests.php'
     );
 
     $pdo->commit();
 
-    flash_set('success', 'Your rental request was successfully submitted and is awaiting administrator confirmation.');
+    flash_set('success', $isSameDayBooking
+        ? 'Your same-day rental request was submitted and is pending administrator review and confirmation (not instant approval).'
+        : 'Your rental request was successfully submitted and is awaiting administrator confirmation.');
     redirect('customer/receipt.php?ref=' . $ref);
 
 } catch (Exception $e) {

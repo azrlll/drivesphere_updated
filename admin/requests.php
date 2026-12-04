@@ -136,6 +136,9 @@ $advCfgReq = get_advance_policy_config($pdo);
             </td>
             <td>
               <?= status_badge($r['status']) ?>
+              <?php if (!empty($r['is_same_day'])): ?>
+                <div style="margin-top:4px;"><span style="display:inline-block; font-size:10px; font-weight:800; padding:2px 6px; border-radius:4px; background:#ffedd5; border:1px solid #fdba74; color:#c2410c;"><i class="fa-solid fa-bolt"></i> SAME-DAY REQUEST</span></div>
+              <?php endif; ?>
               <?php if ($r['status'] === 'rejected' && !empty($r['rejection_reason'])): ?>
                 <div style="margin-top:4px; font-size:11px; color:#b91c1c; background:#fee2e2; padding:3px 6px; border-radius:4px; max-width:180px;">
                   <i class="fa-solid fa-circle-exclamation"></i> <?= e($r['rejection_reason']) ?>

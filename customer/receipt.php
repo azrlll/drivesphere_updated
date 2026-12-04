@@ -328,7 +328,7 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 </div>
                 <?php if ($b['status'] === 'pending'): ?>
                     <span class="rcpt-status-badge-reserved" style="background:#fef3c7; color:#92400e; border:1px solid #fde68a;">
-                        <span class="rcpt-status-dot-amber"></span> STATUS: PENDING APPROVAL
+                        <span class="rcpt-status-dot-amber"></span> STATUS: <?= !empty($b['is_same_day']) ? 'SAME-DAY · PENDING CONFIRMATION' : 'PENDING APPROVAL' ?>
                     </span>
                 <?php elseif ($b['status'] === 'rejected'): ?>
                     <span class="rcpt-status-badge-reserved" style="background:#fee2e2; color:#b91c1c; border:1px solid #fca5a5;">

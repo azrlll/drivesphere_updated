@@ -38,6 +38,7 @@ $v = [
     'rate_driver_city'      => '',
     'rate_driver_out_of_town' => '',
     'toll_responsibility'   => '',
+    'allow_same_day'        => 1,
     'weekly_rate'      => '',
     'transmission'     => 'Automatic',
     'fuel_type'        => 'Gasoline',
@@ -112,6 +113,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $dailyRate = ($rateError === '' && !empty($enteredRates)) ? min($enteredRates) : 0.0;
     $tollRespIn = trim((string)($_POST['toll_responsibility'] ?? ''));
     $tollResponsibility = ($tollRespIn !== '' && is_valid_toll_responsibility($tollRespIn)) ? $tollRespIn : null;
+    $allowSameDay = !empty($_POST['allow_same_day']) ? 1 : 0;
     $weeklyRate = trim((string)($_POST['weekly_rate'] ?? '')) !== '' ? (float)$_POST['weekly_rate'] : null;
     $transmission = trim($_POST['transmission'] ?? 'Automatic');
     $fuelType = trim($_POST['fuel_type'] ?? 'Gasoline');
@@ -174,11 +176,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             flash_set('error', 'That plate number already exists.');
         } else {
             if ($id) {
-                $upd = $pdo->prepare("UPDATE vehicles SET category_id=?, branch_id=?, brand=?, make=?, model=?, year=?, category=?, tag_label=?, plate_number=?, daily_rate=?, rate_self_city=?, rate_self_out_of_town=?, rate_driver_city=?, rate_driver_out_of_town=?, toll_responsibility=?, image_path=?, weekly_rate=?, transmission=?, fuel_type=?, seating_capacity=?, seats=?, status=?, condition_status=?, condition_type=?, image_url=?, description=?, odometer=? WHERE id=?");
-                $upd->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut, $tollResponsibility, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer, $id]);
+                $upd = $pdo->prepare("UPDATE vehicles SET category_id=?, branch_id=?, brand=?, make=?, model=?, year=?, category=?, tag_label=?, plate_number=?, daily_rate=?, rate_self_city=?, rate_self_out_of_town=?, rate_driver_city=?, rate_driver_out_of_town=?, toll_responsibility=?, allow_same_day=?, image_path=?, weekly_rate=?, transmission=?, fuel_type=?, seating_capacity=?, seats=?, status=?, condition_status=?, condition_type=?, image_url=?, description=?, odometer=? WHERE id=?");
+                $upd->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut, $tollResponsibility, $allowSameDay, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer, $id]);
             } else {
-                $ins = $pdo->prepare("INSERT INTO vehicles (category_id, branch_id, brand, make, model, year, category, tag_label, plate_number, daily_rate, rate_self_city, rate_self_out_of_town, rate_driver_city, rate_driver_out_of_town, toll_responsibility, image_path, weekly_rate, transmission, fuel_type, seating_capacity, seats, status, condition_status, condition_type, is_posted, image_url, description, odometer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)");
-                $ins->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut, $tollResponsibility, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer]);
+                $ins = $pdo->prepare("INSERT INTO vehicles (category_id, branch_id, brand, make, model, year, category, tag_label, plate_number, daily_rate, rate_self_city, rate_self_out_of_town, rate_driver_city, rate_driver_out_of_town, toll_responsibility, allow_same_day, image_path, weekly_rate, transmission, fuel_type, seating_capacity, seats, status, condition_status, condition_type, is_posted, image_url, description, odometer) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,1,?,?,?)");
+                $ins->execute([$categoryId, $branchId, $brand, $make, $model, $year, $category, $tagLabel, $plate, $dailyRate, $rateSelfCity, $rateSelfOut, $rateDriverCity, $rateDriverOut, $tollResponsibility, $allowSameDay, $imagePath, $weeklyRate, $transmission, $fuelType, $seatingCapacity, $seats, $status, $condStatus, $condType, $imageUrl, $description, $odometer]);
             }
             flash_set('success', 'Vehicle and rental rates saved successfully.');
             redirect($back);
@@ -280,6 +282,12 @@ $allBranches = $pdo->query("SELECT id, name, city FROM branches ORDER BY id ASC"
         <?php endforeach; ?>
       </select>
       <small style="font-size:11.5px; color:#64748b;">Overrides the global Self-Drive / With-Driver toll policy for new bookings of this vehicle only.</small>
+    </div>
+    <div style="margin-top:12px; padding-top:12px; border-top:1px dashed #cbd5e1;">
+      <label style="display:flex; align-items:flex-start; gap:8px; cursor:pointer; font-size:13px; color:#0f172a; font-weight:600;">
+        <input type="checkbox" name="allow_same_day" value="1" <?= !isset($v['allow_same_day']) || !empty($v['allow_same_day']) ? 'checked' : '' ?> style="margin-top:2px;">
+        <span>Allow Same-Day Booking Requests for this Vehicle<br><small style="font-weight:400; color:#64748b;">Controls eligibility when Same-Day Booking mode is set to "Available Only for Selected Vehicles" in Corporate Settings.</small></span>
+      </label>
     </div>
   </div>
 

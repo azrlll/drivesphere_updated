@@ -51,17 +51,30 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     } elseif ($action === 'scheduling_policy') {
         $ohStart = trim($_POST['office_hours_start'] ?? '08:00');
         $ohEnd   = trim($_POST['office_hours_end'] ?? '20:00');
-        $advMin  = (float)($_POST['advance_min_hours'] ?? 24);
-        $advMax  = (float)($_POST['advance_max_hours'] ?? 48);
+        $advMin  = (float)($_POST['advance_min_hours'] ?? 48);
+        $advMax  = (float)($_POST['advance_max_hours'] ?? 72);
         $leadMin = (float)($_POST['lead_time_min_hours'] ?? 1);
+        $sdMode  = trim($_POST['same_day_booking_mode'] ?? 'enabled');
+        $sdStart = trim($_POST['same_day_hours_start'] ?? $ohStart);
+        $sdEnd   = trim($_POST['same_day_hours_end'] ?? '18:00');
+        $sdCut   = (float)($_POST['same_day_cutoff_hours'] ?? 1);
 
         $startTs = strtotime('2000-01-01 ' . $ohStart . ':00');
         $endTs   = strtotime('2000-01-01 ' . $ohEnd . ':00');
+        $sdStartTs = strtotime('2000-01-01 ' . $sdStart . ':00');
+        $sdEndTs   = strtotime('2000-01-01 ' . $sdEnd . ':00');
+        $sdModes = get_same_day_mode_options();
 
         if (!$startTs || !$endTs || $endTs <= $startTs) {
             flash_set('error', 'Office closing time must be later than office opening time.');
         } elseif ($advMin < 0 || $advMax < $advMin) {
             flash_set('error', 'Maximum advance notice hours must be greater than or equal to minimum advance notice hours.');
+        } elseif (!isset($sdModes[$sdMode])) {
+            flash_set('error', 'Please select a valid same-day booking mode.');
+        } elseif (!$sdStartTs || !$sdEndTs || $sdEndTs <= $sdStartTs || $sdStartTs < $startTs || $sdEndTs > $endTs) {
+            flash_set('error', 'Same-day selected hours must be valid and fall within official office operating hours.');
+        } elseif ($sdCut < 0.5 || $sdCut > 12) {
+            flash_set('error', 'Same-day booking cutoff must be between 0.5 and 12 hours.');
         } else {
             $updSt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
             $updSt->execute(['office_hours_start', $ohStart]);
@@ -69,13 +82,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $updSt->execute(['advance_min_hours', (string)$advMin]);
             $updSt->execute(['advance_max_hours', (string)$advMax]);
             $updSt->execute(['lead_time_min_hours', (string)$leadMin]);
+            $updSt->execute(['same_day_booking_mode', $sdMode]);
+            $updSt->execute(['same_day_hours_start', $sdStart]);
+            $updSt->execute(['same_day_hours_end', $sdEnd]);
+            $updSt->execute(['same_day_cutoff_hours', (string)$sdCut]);
 
             // Keep branch records synchronized with global office hours
             $opLabel = date('g:i A', $startTs) . ' – ' . date('g:i A', $endTs);
             $pdo->prepare("UPDATE branches SET opening_time = ?, closing_time = ?, operating_hours = ?")
                 ->execute([$ohStart . ':00', $ohEnd . ':00', $opLabel]);
 
-            flash_set('success', 'Fleet operating hours and reservation scheduling policy saved.');
+            flash_set('success', 'Fleet operating hours, advance reservation window, and same-day booking policy saved.');
         }
     } elseif ($action === 'toll_policy') {
         $tpSelf = trim($_POST['toll_policy_self_drive'] ?? '');
@@ -108,13 +125,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $m = $merchant;
 $currOhStart = get_system_setting($pdo, 'office_hours_start', '08:00');
 $currOhEnd   = get_system_setting($pdo, 'office_hours_end', '20:00');
-$currAdvMin  = get_system_setting($pdo, 'advance_min_hours', '24');
-$currAdvMax  = get_system_setting($pdo, 'advance_max_hours', '48');
+$currAdvMin  = get_system_setting($pdo, 'advance_min_hours', '48');
+$currAdvMax  = get_system_setting($pdo, 'advance_max_hours', '72');
 $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
 $tollPolicyOpts = get_toll_responsibility_options();
 $currTollPolicies = get_service_toll_policies($pdo);
 $earlyReturnOpts = get_early_return_policy_options();
 $currContractPolicies = get_contract_policy_settings($pdo);
+$sameDayModeOpts = get_same_day_mode_options();
+$currSameDayCfg = get_same_day_policy_config($pdo);
 ?>
 <div class="crumb"><a href="<?= $A ?>merchant.php">&larr; Back to Merchant Overview</a></div>
 <div style="max-width:760px;margin:0 auto">
@@ -161,7 +180,42 @@ $currContractPolicies = get_contract_policy_settings($pdo);
   <div class="field">
     <label>Minimum Lead Time Before Pickup (Hours)</label>
     <input type="number" step="0.25" min="0" max="24" name="lead_time_min_hours" value="<?= e($currLeadMin) ?>" required>
-    <small style="font-size:11px; color:#64748b;">Standard: 1.0 hour minimum cutoff before scheduled vehicle collection</small>
+    <small style="font-size:11px; color:#64748b;">Standard: 1.0 hour minimum cutoff before scheduled vehicle collection (48–72h advance booking option remains preserved for future reservations).</small>
+  </div>
+
+  <!-- Same-Day Booking Controls -->
+  <div style="margin:14px 0; padding:14px 16px; background:#f8fafc; border:1px solid #cbd5e1; border-radius:10px;">
+    <div style="font-weight:800; font-size:13.5px; color:#0f172a; margin-bottom:4px;">
+      <i class="fa-solid fa-bolt" style="color:#d97706; margin-right:5px;"></i>Same-Day Booking Controls (Always Pending Admin Approval)
+    </div>
+    <p style="margin:0 0 12px; font-size:12px; color:#475569;">
+      Control whether customers can submit same-day booking requests. Same-day requests are never auto-approved &mdash; an admin must always verify vehicle readiness and confirm or decline.
+    </p>
+    <div class="row2">
+      <div class="field" style="margin-bottom:10px;">
+        <label>Same-Day Booking Availability</label>
+        <select name="same_day_booking_mode" required>
+          <?php foreach ($sameDayModeOpts as $mk => $ml): ?>
+            <option value="<?= e($mk) ?>" <?= $currSameDayCfg['mode'] === $mk ? 'selected' : '' ?>><?= e($ml) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <div class="field" style="margin-bottom:10px;">
+        <label>Same-Day Preparation Cutoff (Hours Before Pickup)</label>
+        <input type="number" step="0.5" min="0.5" max="12" name="same_day_cutoff_hours" value="<?= e($currSameDayCfg['cutoff_hours']) ?>" required>
+        <small style="font-size:11px; color:#64748b;">Approved default: 1 hour before selected pickup time.</small>
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label>Selected Hours Window &mdash; Start (PHT)</label>
+        <input type="time" name="same_day_hours_start" value="<?= e($currSameDayCfg['hours_start']) ?>" required>
+        <small style="font-size:11px; color:#64748b;">Applied when mode is "Available Only During Selected Hours".</small>
+      </div>
+      <div class="field" style="margin-bottom:0;">
+        <label>Selected Hours Window &mdash; End (PHT)</label>
+        <input type="time" name="same_day_hours_end" value="<?= e($currSameDayCfg['hours_end']) ?>" required>
+        <small style="font-size:11px; color:#64748b;">Must be within official office hours.</small>
+      </div>
+    </div>
   </div>
 
   <button class="btn-d">Save Scheduling Policy</button>

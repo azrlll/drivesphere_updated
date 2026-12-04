@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 11;
+    $schemaVersion = 12;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -87,6 +87,10 @@ function ensure_app_schema(PDO $pdo): void {
             ['verify_nbi_policy', 'none', 'NBI Clearance policy: none (optional), out_of_town, self_drive, or all'],
             ['verify_nbi_business_reason', '', 'Approved business reason if NBI Clearance is required for a rental policy'],
             ['verify_doc_retention_days', '90', 'Document retention period in days before eligible deletion/purge'],
+            ['same_day_booking_mode', 'enabled', 'Same-day booking mode: enabled, disabled, selected_vehicles, or selected_hours'],
+            ['same_day_hours_start', '08:00', 'Same-day pickup window start (PHT) when mode is selected_hours'],
+            ['same_day_hours_end', '18:00', 'Same-day pickup window end (PHT) when mode is selected_hours'],
+            ['same_day_cutoff_hours', '1', 'Minimum hours before pickup for same-day booking requests (default 1 hour)'],
         ];
         $stSet = $pdo->prepare("INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `description`) VALUES (?, ?, ?)");
         foreach ($defaults as $d) {
@@ -120,6 +124,7 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_driver_city', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'vehicles', $vCols, 'rate_driver_out_of_town', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'vehicles', $vCols, 'toll_responsibility', "VARCHAR(30) DEFAULT NULL");
+            $addColIfMissing($pdo, 'vehicles', $vCols, 'allow_same_day', "TINYINT(1) NOT NULL DEFAULT 1");
         }
 
         // 4. Ensure reservations columns exist
@@ -141,6 +146,7 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'reservations', $rCols, 'toll_fee_amount', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'toll_notes', "TEXT DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'renter_address', "VARCHAR(255) DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'is_same_day', "TINYINT(1) NOT NULL DEFAULT 0");
         }
 
         // 4B. Ensure users.address exists

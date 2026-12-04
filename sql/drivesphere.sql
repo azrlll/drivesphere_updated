@@ -150,7 +150,8 @@ ALTER TABLE `vehicles`
   ADD COLUMN IF NOT EXISTS `rate_self_out_of_town` DECIMAL(10,2) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `rate_driver_city` DECIMAL(10,2) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `rate_driver_out_of_town` DECIMAL(10,2) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `toll_responsibility` VARCHAR(30) DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS `toll_responsibility` VARCHAR(30) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `allow_same_day` TINYINT(1) NOT NULL DEFAULT 1;
 
 -- widen the status list first, convert old rows, then keep the final list
 ALTER TABLE `reservations` MODIFY `status`
@@ -186,7 +187,8 @@ ALTER TABLE `reservations`
   ADD COLUMN IF NOT EXISTS `toll_responsibility` VARCHAR(30) NOT NULL DEFAULT 'renter_pays',
   ADD COLUMN IF NOT EXISTS `toll_fee_amount` DECIMAL(10,2) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `toll_notes` TEXT DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `renter_address` VARCHAR(255) DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS `renter_address` VARCHAR(255) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `is_same_day` TINYINT(1) NOT NULL DEFAULT 0;
 
 CREATE TABLE IF NOT EXISTS `rental_contracts` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
