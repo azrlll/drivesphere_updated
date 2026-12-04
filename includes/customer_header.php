@@ -82,6 +82,9 @@ $C = BASE_URL . 'customer/';
           <?php endif; ?>
         </span>
         <i class="fa-solid fa-chevron-down p-chevron" id="accChevron"></i>
+        <?php if ($unread > 0): ?>
+          <span class="p-acc-notif-badge" aria-label="<?= $unread ?> unread notification<?= $unread === 1 ? '' : 's' ?>"><?= $unread > 99 ? '99+' : $unread ?></span>
+        <?php endif; ?>
       </button>
 
       <div class="p-menu" id="accMenu">

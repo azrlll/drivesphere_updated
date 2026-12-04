@@ -43,6 +43,9 @@ $A = BASE_URL . 'admin/';
         <span class="p-acc-name"><?= e(!empty($merchant['merchant_name']) ? $merchant['merchant_name'] : 'Merchant') ?> <i class="fa-solid fa-chevron-down" style="font-size:9px;margin-left:2px;opacity:0.8;"></i></span>
         <span class="p-acc-sub"><?= e(!empty($merchant['contact_name']) ? $merchant['contact_name'] : 'Administrator') ?></span>
       </span>
+      <?php if ($unread > 0): ?>
+        <span class="p-acc-notif-badge" aria-label="<?= $unread ?> unread notification<?= $unread === 1 ? '' : 's' ?>"><?= $unread > 99 ? '99+' : $unread ?></span>
+      <?php endif; ?>
     </button>
     <div class="p-menu" id="accMenu">
       <div class="who"><b><?= e(!empty($merchant['merchant_name']) ? $merchant['merchant_name'] : 'Merchant') ?></b><span><?= e(!empty($merchant['contact_name']) ? $merchant['contact_name'] : 'Contact Person') ?> &middot; <?= e(!empty($merchant['email']) ? $merchant['email'] : admin_user_email()) ?></span></div>
