@@ -88,6 +88,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $updSt->execute(['toll_policy_with_driver', $tpDrv]);
             flash_set('success', 'Default toll fee responsibility policy updated. Existing bookings retain their original agreed terms.');
         }
+    } elseif ($action === 'contract_policies') {
+        $erKey = trim($_POST['contract_early_return_policy'] ?? 'non_refundable');
+        $erDet = trim($_POST['contract_early_return_details'] ?? '');
+        $lrRul = trim($_POST['contract_late_return_rules'] ?? '');
+        $erOpts = get_early_return_policy_options();
+        if (!isset($erOpts[$erKey]) || $erDet === '' || $lrRul === '') {
+            flash_set('error', 'Please select an early-return policy and fill in both early-return and late-return policy texts.');
+        } else {
+            $updSt = $pdo->prepare("INSERT INTO system_settings (setting_key, setting_value) VALUES (?, ?) ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)");
+            $updSt->execute(['contract_early_return_policy', $erKey]);
+            $updSt->execute(['contract_early_return_details', $erDet]);
+            $updSt->execute(['contract_late_return_rules', $lrRul]);
+            flash_set('success', 'Approved Rental Contract early-return and late-return policies saved. Existing historical contracts remain unchanged.');
+        }
     }
     redirect('admin/settings.php');
 }
@@ -99,6 +113,8 @@ $currAdvMax  = get_system_setting($pdo, 'advance_max_hours', '48');
 $currLeadMin = get_system_setting($pdo, 'lead_time_min_hours', '1');
 $tollPolicyOpts = get_toll_responsibility_options();
 $currTollPolicies = get_service_toll_policies($pdo);
+$earlyReturnOpts = get_early_return_policy_options();
+$currContractPolicies = get_contract_policy_settings($pdo);
 ?>
 <div class="crumb"><a href="<?= $A ?>merchant.php">&larr; Back to Merchant Overview</a></div>
 <div style="max-width:760px;margin:0 auto">
@@ -186,6 +202,42 @@ $currTollPolicies = get_service_toll_policies($pdo);
   </p>
 
   <button class="btn-d">Save Toll Fee Policy</button>
+</form>
+
+<!-- Rental Contract Policies (Early Return & Late Return) -->
+<form method="post" class="card">
+  <?= csrf_field() ?>
+  <input type="hidden" name="action" value="contract_policies">
+  <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:8px; flex-wrap:wrap;">
+    <div>
+      <h3 style="margin:0 0 4px;">Rental Contract Terms (Early &amp; Late Return)</h3>
+      <p style="margin:0; font-size:12px; color:#64748b;">Configure approved company policies snapshotted onto newly confirmed rental contracts. Historical contracts keep their original terms.</p>
+    </div>
+    <span class="badge b-blue">CONTRACT TERMS</span>
+  </div>
+
+  <div class="field">
+    <label>Approved Early-Return Refund Policy</label>
+    <select name="contract_early_return_policy" required>
+      <?php foreach ($earlyReturnOpts as $ek => $el): ?>
+        <option value="<?= e($ek) ?>" <?= $currContractPolicies['early_return_key'] === $ek ? 'selected' : '' ?>><?= e($el) ?></option>
+      <?php endforeach; ?>
+    </select>
+  </div>
+
+  <div class="field">
+    <label>Early-Return Policy Clause (Printed on Contract)</label>
+    <textarea name="contract_early_return_details" rows="3" required><?= e($currContractPolicies['early_return_details']) ?></textarea>
+    <small style="font-size:11px; color:#64748b;">State clearly whether unused time is refundable, partially refundable, or non-refundable, and confirm no automatic charges/deductions apply without documented agreement.</small>
+  </div>
+
+  <div class="field">
+    <label>Late-Return &amp; Overtime Rules (Printed on Contract)</label>
+    <textarea name="contract_late_return_rules" rows="3" required><?= e($currContractPolicies['late_return_rules']) ?></textarea>
+    <small style="font-size:11px; color:#64748b;">Specify the approved company grace period and overtime/additional-day rules without inventing unapproved penalty amounts.</small>
+  </div>
+
+  <button class="btn-d">Save Contract Policies</button>
 </form>
 <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="action" value="merchant"><h3>Legal entity &amp; contact details</h3>
   <div class="field"><label>Merchant name <span style="color:#dc2626">*</span></label><input name="merchant_name" required value="<?= e($m['merchant_name']) ?>"></div>

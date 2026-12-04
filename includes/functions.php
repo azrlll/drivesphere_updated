@@ -786,6 +786,227 @@ function resolve_vehicle_toll_responsibility($pdo, $vehicle, $serviceType = 'sel
     return ($serviceType === 'with_driver') ? $svcPolicies['with_driver'] : $svcPolicies['self_drive'];
 }
 
+/* ---------- rental contract generation & policy helpers ---------- */
+function is_confirmed_booking_status($status) {
+    return in_array((string)$status, ['reserved', 'en_route', 'returned', 'completed'], true);
+}
+
+function get_early_return_policy_options() {
+    return [
+        'non_refundable' => 'Non-Refundable (Unused rental time is not refunded unless agreed in writing)',
+        'partial_refund' => 'Partially Refundable (Unused full days eligible for partial refund per approved company schedule)',
+        'full_refund'    => 'Refundable (Unused full rental days refundable upon documented check-in approval)',
+        'case_by_case'   => 'Subject to Written Approval (Handled per documented agreement with DriveSphere Fleet Command)',
+    ];
+}
+
+function get_contract_policy_settings($pdo) {
+    $erKey = (string)get_system_setting($pdo, 'contract_early_return_policy', 'non_refundable');
+    $opts = get_early_return_policy_options();
+    if (!isset($opts[$erKey])) $erKey = 'non_refundable';
+
+    $erDetails = trim((string)get_system_setting(
+        $pdo,
+        'contract_early_return_details',
+        'Unused rental days resulting from an early vehicle return are non-refundable unless a written modification is explicitly approved by DriveSphere Fleet Command. No automatic charges or deductions are applied without an approved company rule and documented agreement.'
+    ));
+    $lrRules = trim((string)get_system_setting(
+        $pdo,
+        'contract_late_return_rules',
+        'A 30-minute return grace period applies after the scheduled return time. Any anticipated delay must be reported to DriveSphere Fleet Command before the scheduled return deadline. Overtime or additional-day charges apply strictly according to the approved DriveSphere rate schedule and agreed rental rate, and will be documented in the post-rental settlement record.'
+    ));
+
+    return [
+        'early_return_key'     => $erKey,
+        'early_return_label'   => $opts[$erKey],
+        'early_return_details' => $erDetails,
+        'late_return_rules'    => $lrRules,
+    ];
+}
+
+function get_contract_damage_policy_sections($hotline = '(02) 8888-3748') {
+    return [
+        [
+            'title' => 'Pre-Release Inspection & Existing Damage',
+            'body'  => 'All pre-existing scratches, dents, interior wear, odometer reading, and fuel level must be inspected jointly and recorded before vehicle release. The Renter is not liable for pre-existing conditions documented prior to handover.',
+        ],
+        [
+            'title' => 'Mandatory Reporting of New Damage',
+            'body'  => 'Any new vehicle damage, mechanical fault, glass/tire damage, warning indicator, or roadside incident occurring during the rental period must be reported promptly to DriveSphere Fleet Command.',
+        ],
+        [
+            'title' => 'Determination of Damage Responsibility',
+            'body'  => 'Responsibility for vehicle damage is determined objectively based on this Rental Contract, pre-release and return inspection records, incident documentation, and applicable insurance terms and exclusions.',
+        ],
+        [
+            'title' => 'Documentation of Repair Costs & Charges',
+            'body'  => 'Any repair costs, parts replacement, or applicable charges must be supported by documented inspection findings and an itemized repair or assessment statement before final settlement.',
+        ],
+        [
+            'title' => 'Normal Wear and Tear vs. Actual Damage',
+            'body'  => 'Normal wear and tear resulting from ordinary, lawful vehicle operation (such as standard tire tread wear, routine brake wear, or light interior dust) is distinguished from actual damage (such as collisions, dents, broken glass, interior burns/tears, or misuse) and shall not be billed as damage.',
+        ],
+        [
+            'title' => 'Accident Reporting & Emergency Procedures',
+            'body'  => 'In the event of a collision, theft, or roadside emergency: (1) prioritize passenger and public safety and move to a safe location if possible; (2) contact local emergency authorities (911 / PNP / MMDA) and obtain an official police or traffic incident report where required; (3) notify DriveSphere 24/7 Fleet Command immediately at ' . $hotline . '; (4) photograph vehicle positions and damage without admitting unauthorized liability; and (5) do not authorize third-party repairs or towing without DriveSphere approval.',
+        ],
+    ];
+}
+
+function get_rental_contract_by_reservation($pdo, $reservationId) {
+    try {
+        $st = $pdo->prepare("SELECT * FROM rental_contracts WHERE reservation_id = ? LIMIT 1");
+        $st->execute([(int)$reservationId]);
+        return $st->fetch(PDO::FETCH_ASSOC) ?: null;
+    } catch (Throwable $e) {
+        return null;
+    }
+}
+
+/**
+ * Generates (or returns existing) immutable rental contract for a CONFIRMED booking.
+ * Strictly returns null for unconfirmed statuses (pending, rejected, cancelled).
+ * Never overwrites an existing contract so historical prices and terms stay preserved.
+ */
+function ensure_rental_contract_for_confirmed_booking($pdo, $reservationId) {
+    $reservationId = (int)$reservationId;
+    if ($reservationId <= 0) return null;
+
+    $st = $pdo->prepare("
+        SELECT r.*,
+               v.brand, v.make, v.model, v.year, v.category, v.plate_number,
+               v.transmission, v.fuel_type, v.exterior_color, v.daily_rate AS vehicle_daily_rate,
+               u.first_name, u.last_name, u.email AS user_email, u.phone AS user_phone,
+               u.license_number AS user_license, u.address AS user_address
+        FROM reservations r
+        JOIN vehicles v ON r.vehicle_id = v.id
+        LEFT JOIN users u ON r.user_id = u.id
+        WHERE r.id = ?
+        LIMIT 1
+    ");
+    $st->execute([$reservationId]);
+    $r = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$r) return null;
+
+    // Never generate contracts for unconfirmed / declined / cancelled bookings
+    if (!is_confirmed_booking_status($r['status'] ?? '')) {
+        return null;
+    }
+
+    // Preserve existing historical contract untouched
+    $existing = get_rental_contract_by_reservation($pdo, $reservationId);
+    if ($existing) {
+        return $existing;
+    }
+
+    // Load merchant profile snapshot
+    $merchant = null;
+    try {
+        $merchant = $pdo->query("SELECT * FROM merchant_profile WHERE id = 1 LIMIT 1")->fetch(PDO::FETCH_ASSOC);
+    } catch (Throwable $e) {}
+    $companyName = trim((string)($merchant['merchant_name'] ?? 'DriveSphere Mobility'));
+    $companyPhone = trim((string)($merchant['phone'] ?? '(02) 8888-3748'));
+    $companyEmail = trim((string)($merchant['email'] ?? 'support@drivesphere.ph'));
+    $companyAddr = trim((string)($merchant['address'] ?? 'BGC, Taguig City, Philippines'));
+    $companyContact = implode(' · ', array_filter([$companyPhone, $companyEmail, $companyAddr]));
+
+    // Build renter snapshot
+    $renterName = trim((string)($r['driver_name'] ?? ''));
+    if ($renterName === '') {
+        $renterName = trim(($r['first_name'] ?? '') . ' ' . (($r['last_name'] ?? '') === '-' ? '' : ($r['last_name'] ?? '')));
+    }
+    $renterPhone = trim((string)($r['driver_phone'] ?: ($r['user_phone'] ?? '')));
+    $renterEmail = trim((string)($r['user_email'] ?? ''));
+    $renterAddress = trim((string)($r['renter_address'] ?: ($r['user_address'] ?? '')));
+    if ($renterAddress === '') $renterAddress = 'To be verified upon pickup handover';
+    $renterId = trim((string)($r['driver_license'] ?: ($r['user_license'] ?? '')));
+    if ($renterId === '') {
+        $renterId = (($r['service_type'] ?? 'self_drive') === 'with_driver')
+            ? 'Valid Government ID (verified at pickup handover)'
+            : 'Philippine LTO Driver\'s License (verified at pickup handover)';
+    }
+
+    // Build vehicle snapshot
+    $brand = trim((string)($r['brand'] ?: $r['make']));
+    $vehName = trim($brand . ' ' . ($r['model'] ?? ''));
+    $vehPlate = trim((string)($r['plate_number'] ?? ''));
+    $vehIdent = 'Fleet Unit #' . (int)$r['vehicle_id'] . ' · ' . (int)($r['year'] ?: date('Y')) . ' ' . ($r['category'] ?: 'Vehicle')
+        . (!empty($r['exterior_color']) ? (' · ' . $r['exterior_color']) : '')
+        . (!empty($r['transmission']) ? (' · ' . $r['transmission']) : '');
+
+    // Pricing & toll snapshot
+    $appliedRate = get_reservation_applied_rate($r);
+    $tollKey = $r['toll_responsibility'] ?? 'renter_pays';
+    $tollMeta = get_toll_policy_meta($tollKey);
+    $polSettings = get_contract_policy_settings($pdo);
+
+    $otherChargesParts = ['Mandatory Government VAT (12%): Included in total agreed amount (' . money($r['vat_amount'] ?? 0) . ')'];
+    if (!$tollMeta['included']) {
+        $otherChargesParts[] = 'Toll Fees: ' . $tollMeta['label'] . ' (not included in quoted total; paid separately)';
+    }
+    if (!empty($r['payment_method'])) {
+        $otherChargesParts[] = 'Agreed Payment Channel: ' . $r['payment_method'];
+    }
+    $otherChargesText = implode("\n", $otherChargesParts);
+
+    $damageSections = get_contract_damage_policy_sections($companyPhone ?: '(02) 8888-3748');
+    $damageSnapshotJson = json_encode($damageSections, JSON_UNESCAPED_UNICODE);
+
+    // Unique contract number: DS-CTR-YYYY-XXXX
+    $nextNum = (int)$pdo->query("SELECT COALESCE(MAX(id), 0) + 1 FROM rental_contracts")->fetchColumn();
+    $contractNumber = 'DS-CTR-' . date('Y') . '-' . str_pad((string)$nextNum, 4, '0', STR_PAD_LEFT);
+    $generatedAt = !empty($r['approved_at']) ? $r['approved_at'] : date('Y-m-d H:i:s');
+
+    $ins = $pdo->prepare("
+        INSERT INTO rental_contracts (
+            contract_number, reservation_id, user_id, vehicle_id, booking_reference,
+            renter_full_name, renter_phone, renter_email, renter_address, renter_id_details,
+            vehicle_name, vehicle_plate, vehicle_identifier, pickup_location, return_location,
+            pickup_datetime, return_datetime, rental_days, service_type, driving_location,
+            agreed_daily_rate, base_amount, driver_fee, vat_amount,
+            toll_responsibility, toll_clause_snapshot, security_deposit,
+            other_agreed_charges, total_agreed_amount,
+            damage_policy_snapshot, early_return_policy_key, early_return_policy_snapshot,
+            late_return_policy_snapshot, company_name_snapshot, company_contact_snapshot,
+            generated_at
+        ) VALUES (
+            ?,?,?,?,?,
+            ?,?,?,?,?,
+            ?,?,?,?,?,
+            ?,?,?,?,?,
+            ?,?,?,?,
+            ?,?,?,
+            ?,?,
+            ?,?,?,
+            ?,?,?,
+            ?
+        )
+    ");
+
+    try {
+        $ins->execute([
+            $contractNumber, $reservationId, $r['user_id'] ?: null, (int)$r['vehicle_id'], $r['reference_code'],
+            $renterName, $renterPhone, $renterEmail, $renterAddress, $renterId,
+            $vehName, $vehPlate, $vehIdent, $r['pickup_location'], $r['return_location'],
+            $r['pickup_date'], $r['return_date'], max(1, (int)$r['days']),
+            $r['service_type'] ?? 'self_drive', $r['driving_location'] ?? 'city',
+            $appliedRate, (float)($r['base_amount'] ?? 0), (float)($r['driver_fee'] ?? 0), (float)($r['vat_amount'] ?? 0),
+            $tollKey, $tollMeta['contract_clause'], (float)($r['deposit_amount'] ?? SECURITY_DEPOSIT),
+            $otherChargesText, (float)($r['total_price'] ?? 0),
+            $damageSnapshotJson, $polSettings['early_return_key'], $polSettings['early_return_details'],
+            $polSettings['late_return_rules'], $companyName, $companyContact,
+            $generatedAt
+        ]);
+    } catch (PDOException $e) {
+        // Handle rare race condition on unique reservation_id
+        $existing = get_rental_contract_by_reservation($pdo, $reservationId);
+        if ($existing) return $existing;
+        throw $e;
+    }
+
+    return get_rental_contract_by_reservation($pdo, $reservationId);
+}
+
 /* ---------- vehicle image resolver ---------- */
 function resolve_vehicle_local_image($pathOrUrl, $brandModel = '') {
     $root = dirname(__DIR__);

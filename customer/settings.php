@@ -47,6 +47,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
     $name          = trim($_POST['full_name'] ?? '');
     $email         = trim($_POST['email'] ?? '');
     $phone         = trim($_POST['phone'] ?? '');
+    $address       = trim($_POST['address'] ?? '');
     $licenseNumber = strtoupper(trim($_POST['license_number'] ?? ''));
 
     // Philippine mobile/landline format validation (optional field)
@@ -125,8 +126,9 @@ if (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST') {
 
         $phoneToSave = $normalizedPhone;
         $licenseToSave = $licenseNumber !== '' ? $licenseNumber : null;
-        $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, license_number=?, avatar=? WHERE id=?");
-        $up->execute([$firstName, $lastName, $email, $phoneToSave, $licenseToSave, $avatarPath, $me['id']]);
+        $addressToSave = $address !== '' ? $address : null;
+        $up = $pdo->prepare("UPDATE users SET first_name=?, last_name=?, email=?, phone=?, address=?, license_number=?, avatar=? WHERE id=?");
+        $up->execute([$firstName, $lastName, $email, $phoneToSave, $addressToSave, $licenseToSave, $avatarPath, $me['id']]);
 
         $displayName = $firstName . ($lastName !== '-' ? ' ' . $lastName : '');
         $_SESSION['customer_user_name'] = $displayName;
@@ -166,6 +168,7 @@ require_once __DIR__ . '/../includes/customer_header.php';
 
 $userFullName = trim(($me['first_name'] ?? '') . ' ' . (($me['last_name'] ?? '') === '-' ? '' : ($me['last_name'] ?? '')));
 $userPhone    = trim($me['phone'] ?? '');
+$userAddress  = trim($me['address'] ?? '');
 $userLicense  = trim($me['license_number'] ?? '');
 $userEmail    = trim($me['email'] ?? '');
 
@@ -286,6 +289,20 @@ $avatarMeta     = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file cho
                 <div class="settings-input-box">
                     <input type="email" name="email" id="inputEmail" value="<?= e($userEmail) ?>" required autocomplete="email" placeholder="name@domain.com">
                     <i class="fa-regular fa-envelope"></i>
+                </div>
+            </div>
+        </div>
+
+        <!-- Row 6: Residential Address (used for Rental Contracts) -->
+        <div class="settings-row">
+            <div class="settings-row-label">
+                <h4>Residential Address</h4>
+                <p>Printed on confirmed vehicle rental contracts</p>
+            </div>
+            <div class="settings-input-group">
+                <div class="settings-input-box">
+                    <input type="text" name="address" id="inputAddress" value="<?= e($userAddress) ?>" maxlength="255" placeholder="Street, Barangay, City / Province">
+                    <i class="fa-solid fa-location-dot"></i>
                 </div>
             </div>
         </div>

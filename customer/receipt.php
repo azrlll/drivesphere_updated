@@ -297,6 +297,11 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
             </div>
 
             <div class="rcpt-bottom-actions noprint">
+                <?php if (is_confirmed_booking_status($b['status'])): ?>
+                    <a href="<?= $C ?>contract.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-rcpt-confirm" style="background:#0284c7; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-file-contract"></i> View Rental Contract
+                    </a>
+                <?php endif; ?>
                 <a href="#" onclick="exportReceiptPDF(); return false;" class="rcpt-pdf-link">
                     <i class="fa-solid fa-download"></i> Download Official PDF
                 </a>
@@ -520,9 +525,12 @@ $displayFinalAmt = ($b['final_total'] !== null && $b['final_total'] !== '')
                 </div>
             </div>
 
-            <!-- Action Buttons (Add to Calendar ONLY for Reserved; Cancel for Pending/Reserved) -->
+            <!-- Action Buttons (Rental Contract & Add to Calendar ONLY for Confirmed/Reserved; Cancel for Pending/Reserved) -->
             <div class="noprint" style="display:flex; gap:10px; flex-wrap:wrap; margin-top:12px;">
                 <?php if ($b['status'] === 'reserved'): ?>
+                    <a href="<?= $C ?>contract.php?ref=<?= urlencode($b['reference_code']) ?>" class="btn-rcpt-confirm" style="background:#0f172a; color:#ffffff; text-decoration:none; display:inline-flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-file-contract"></i> View Rental Contract
+                    </a>
                     <?php
                         $calTitle = 'DriveSphere Rental: ' . trim(($b['brand'] ?: $b['make']) . ' ' . $b['model']);
                         $calLocation = trim($b['pickup_location'] . ($pickupBranchAddr ? ' — ' . $pickupBranchAddr : ''));

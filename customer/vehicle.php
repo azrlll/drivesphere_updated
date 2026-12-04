@@ -221,6 +221,7 @@ $descP2 = 'Equipped with full safety sensors, adaptive drive controls, and advan
 // User / Driver details from logged-in session (never inject fake defaults)
 $driverName = trim(($me['first_name'] ?? '') . ' ' . (($me['last_name'] ?? '') === '-' ? '' : ($me['last_name'] ?? '')));
 $driverPhone = trim($me['phone'] ?? '');
+$driverAddress = trim($me['address'] ?? '');
 $driverLicense = trim($me['license_number'] ?? '');
 
 $backUrl = (!empty($_SERVER['HTTP_REFERER']) && str_contains($_SERVER['HTTP_REFERER'], 'browse')) ? $C . 'browse.php' : $C . 'dashboard.php';
@@ -943,6 +944,18 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         <div class="req-input-box">
                             <i class="fa-solid fa-phone"></i>
                             <input type="text" name="driver_phone" required maxlength="30" value="<?= e($driverPhone) ?>" placeholder="+63 917 554 9021">
+                        </div>
+                    </div>
+
+                    <!-- Renter Residential Address (for Rental Contract) -->
+                    <div class="req-field">
+                        <div class="req-field-head">
+                            <label class="req-field-label">Renter Address</label>
+                            <span class="req-field-badge">For Contract</span>
+                        </div>
+                        <div class="req-input-box">
+                            <i class="fa-solid fa-house"></i>
+                            <input type="text" name="renter_address" required maxlength="255" value="<?= e($driverAddress) ?>" placeholder="House/Unit, Street, Barangay, City">
                         </div>
                     </div>
 

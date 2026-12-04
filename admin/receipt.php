@@ -53,6 +53,7 @@ $allTollOptsAdm = get_toll_responsibility_options();
     </div>
     <?php if ($st === 'rejected'): ?><div class="note">Rejected: <?= e($b['rejection_reason']) ?></div><?php endif; ?>
     <div class="act noprint" style="margin-top:16px">
+      <?php if (is_confirmed_booking_status($st)): ?><a class="btn-b" href="<?= $A ?>contract.php?id=<?= (int)$b['id'] ?>"><i class="fa-solid fa-file-contract"></i> Rental Contract</a><?php endif; ?>
       <?php if ($b['user_id']): ?><form method="post" action="<?= $A ?>action.php"><?= csrf_field() ?><input type="hidden" name="op" value="send_receipt"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="back" value="admin/receipt.php?id=<?= (int)$b['id'] ?>"><button class="btn-b">Send To User</button></form><?php endif; ?>
       <?php if ($st === 'pending'): ?><a class="btn-d" href="<?= $A ?>requests.php">Review request</a><?php endif; ?>
       <?php if ($st === 'reserved'): ?><form method="post" action="<?= $A ?>action.php"><?= csrf_field() ?><input type="hidden" name="op" value="dispatch"><input type="hidden" name="id" value="<?= (int)$b['id'] ?>"><input type="hidden" name="back" value="admin/receipt.php?id=<?= (int)$b['id'] ?>"><button class="btn-d">Dispatch vehicle</button></form><?php endif; ?>

@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 8;
+    $schemaVersion = 9;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -79,6 +79,9 @@ function ensure_app_schema(PDO $pdo): void {
             ['same_day_rental_allowed', '1', 'Allow same-day pickup and return durations if advance policy is satisfied'],
             ['toll_policy_self_drive', 'renter_pays', 'Default toll fee responsibility for Self-Drive rentals'],
             ['toll_policy_with_driver', 'renter_pays', 'Default toll fee responsibility for With-Driver rentals'],
+            ['contract_early_return_policy', 'non_refundable', 'Approved company policy for unused rental time on early return (non_refundable, partial_refund, full_refund, case_by_case)'],
+            ['contract_early_return_details', 'Unused rental days resulting from an early vehicle return are non-refundable unless a written modification is explicitly approved by DriveSphere Fleet Command. No automatic charges or deductions are applied without an approved company rule and documented agreement.', 'Detailed early-return terms included in generated rental contracts'],
+            ['contract_late_return_rules', 'A 30-minute return grace period applies after the scheduled return time. Any anticipated delay must be reported to DriveSphere Fleet Command before the scheduled return deadline. Overtime or additional-day charges apply strictly according to the approved DriveSphere rate schedule and agreed rental rate, and will be documented in the post-rental settlement record.', 'Approved late-return rules included in generated rental contracts'],
         ];
         $stSet = $pdo->prepare("INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `description`) VALUES (?, ?, ?)");
         foreach ($defaults as $d) {
@@ -132,6 +135,69 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'reservations', $rCols, 'toll_responsibility', "VARCHAR(30) NOT NULL DEFAULT 'renter_pays'");
             $addColIfMissing($pdo, 'reservations', $rCols, 'toll_fee_amount', "DECIMAL(10,2) DEFAULT NULL");
             $addColIfMissing($pdo, 'reservations', $rCols, 'toll_notes', "TEXT DEFAULT NULL");
+            $addColIfMissing($pdo, 'reservations', $rCols, 'renter_address', "VARCHAR(255) DEFAULT NULL");
+        }
+
+        // 4B. Ensure users.address exists
+        if ($hasTable('users')) {
+            $uCols = $getCols($pdo, 'users');
+            $addColIfMissing($pdo, 'users', $uCols, 'address', "VARCHAR(255) DEFAULT NULL");
+        }
+
+        // 4C. Ensure rental_contracts table exists (immutable historical snapshot per confirmed booking)
+        if (!$hasTable('rental_contracts')) {
+            $pdo->exec("
+                CREATE TABLE `rental_contracts` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `contract_number` VARCHAR(32) NOT NULL UNIQUE,
+                  `reservation_id` INT NOT NULL UNIQUE,
+                  `user_id` INT DEFAULT NULL,
+                  `vehicle_id` INT NOT NULL,
+                  `booking_reference` VARCHAR(40) NOT NULL,
+                  `renter_full_name` VARCHAR(120) NOT NULL,
+                  `renter_phone` VARCHAR(40) NOT NULL DEFAULT '',
+                  `renter_email` VARCHAR(120) NOT NULL DEFAULT '',
+                  `renter_address` VARCHAR(255) NOT NULL DEFAULT '',
+                  `renter_id_details` VARCHAR(120) NOT NULL DEFAULT '',
+                  `vehicle_name` VARCHAR(160) NOT NULL,
+                  `vehicle_plate` VARCHAR(30) NOT NULL DEFAULT '',
+                  `vehicle_identifier` VARCHAR(160) NOT NULL DEFAULT '',
+                  `pickup_location` VARCHAR(150) NOT NULL,
+                  `return_location` VARCHAR(150) NOT NULL,
+                  `pickup_datetime` DATETIME NOT NULL,
+                  `return_datetime` DATETIME NOT NULL,
+                  `rental_days` INT NOT NULL DEFAULT 1,
+                  `service_type` VARCHAR(20) NOT NULL DEFAULT 'self_drive',
+                  `driving_location` VARCHAR(20) NOT NULL DEFAULT 'city',
+                  `agreed_daily_rate` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                  `base_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                  `driver_fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                  `vat_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                  `toll_responsibility` VARCHAR(30) NOT NULL DEFAULT 'renter_pays',
+                  `toll_clause_snapshot` TEXT NOT NULL,
+                  `security_deposit` DECIMAL(10,2) NOT NULL DEFAULT 5000.00,
+                  `other_agreed_charges` TEXT DEFAULT NULL,
+                  `total_agreed_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+                  `damage_policy_snapshot` TEXT NOT NULL,
+                  `early_return_policy_key` VARCHAR(30) NOT NULL DEFAULT 'non_refundable',
+                  `early_return_policy_snapshot` TEXT NOT NULL,
+                  `late_return_policy_snapshot` TEXT NOT NULL,
+                  `company_name_snapshot` VARCHAR(150) NOT NULL DEFAULT 'DriveSphere Mobility',
+                  `company_contact_snapshot` VARCHAR(255) NOT NULL DEFAULT '',
+                  `renter_acknowledged_at` DATETIME DEFAULT NULL,
+                  `renter_acknowledged_name` VARCHAR(120) DEFAULT NULL,
+                  `renter_acknowledged_ip` VARCHAR(45) DEFAULT NULL,
+                  `company_rep_user_id` INT DEFAULT NULL,
+                  `company_rep_name` VARCHAR(120) DEFAULT NULL,
+                  `company_rep_title` VARCHAR(100) DEFAULT NULL,
+                  `company_acknowledged_at` DATETIME DEFAULT NULL,
+                  `generated_at` DATETIME NOT NULL,
+                  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+                  INDEX `idx_rc_user` (`user_id`),
+                  INDEX `idx_rc_booking_ref` (`booking_reference`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $tables[] = 'rental_contracts';
         }
 
         // 5. Ensure inquiries attachment_path exists

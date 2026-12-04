@@ -38,6 +38,7 @@ $pLoc   = trim($_POST['pickup_location'] ?? '');
 $rLoc   = $pLoc; // Customers return to the same pick-up location
 $driver = trim($_POST['driver_name'] ?? '');
 $phone  = trim($_POST['driver_phone'] ?? '');
+$renterAddress = trim($_POST['renter_address'] ?? '');
 $licNo  = strtoupper(trim($_POST['driver_license'] ?? ''));
 $serviceType = trim($_POST['service_type'] ?? '');
 $drivingLocation = trim($_POST['driving_location'] ?? '');
@@ -117,8 +118,8 @@ try {
        pickup_date, return_date, pickup_time, return_time, days,
        service_type, driving_location, toll_responsibility, daily_rate, base_amount, driver_fee, vat_amount,
        total_price, deposit_amount, payment_method, payment_reference, payment_status,
-       driver_name, driver_phone, driver_license, status)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
+       driver_name, driver_phone, driver_license, renter_address, status)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'pending')");
 
     $ins->execute([
         $ref, $cUserId, $vehicleId, $branchId, $pLoc, $rLoc,
@@ -128,12 +129,12 @@ try {
         $price['base'], $price['driver_fee'], $price['vat'],
         $price['total'], $price['deposit'], $paymentMethod,
         $paymentRef !== '' ? $paymentRef : null, 'pending',
-        $driver, $phone, $licNo !== '' ? $licNo : null
+        $driver, $phone, $licNo !== '' ? $licNo : null, $renterAddress !== '' ? $renterAddress : null
     ]);
 
     // Update user profile info for faster future bookings
-    $pdo->prepare("UPDATE users SET phone = COALESCE(NULLIF(phone,''), ?), license_number = COALESCE(NULLIF(license_number,''), ?) WHERE id = ?")
-        ->execute([$phone, $licNo !== '' ? $licNo : null, $cUserId]);
+    $pdo->prepare("UPDATE users SET phone = COALESCE(NULLIF(phone,''), ?), license_number = COALESCE(NULLIF(license_number,''), ?), address = COALESCE(NULLIF(address,''), ?) WHERE id = ?")
+        ->execute([$phone, $licNo !== '' ? $licNo : null, $renterAddress !== '' ? $renterAddress : null, $cUserId]);
 
     $optSummary = service_type_short_label($price['service_type']) . ' · ' . driving_location_short_label($price['driving_location']);
 

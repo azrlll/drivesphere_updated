@@ -159,6 +159,9 @@ $advCfgReq = get_advance_policy_config($pdo);
                   <a class="btn-o btn-sm" href="<?= $A ?>receipt.php?id=<?= (int)$r['id'] ?>">Receipt</a>
                 <?php else: ?>
                   <a class="btn-o btn-sm" href="<?= $A ?>receipt.php?id=<?= (int)$r['id'] ?>">View Receipt</a>
+                  <?php if (is_confirmed_booking_status($r['status'])): ?>
+                    <a class="btn-b btn-sm" href="<?= $A ?>contract.php?id=<?= (int)$r['id'] ?>"><i class="fa-solid fa-file-contract"></i> Contract</a>
+                  <?php endif; ?>
                 <?php endif; ?>
               </div>
             </td>

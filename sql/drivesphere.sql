@@ -141,7 +141,8 @@ CREATE TABLE IF NOT EXISTS `phone_otps` (
 
 -- ---------- 3. Upgrades to existing tables ----------
 ALTER TABLE `users`
-  ADD COLUMN IF NOT EXISTS `license_number` VARCHAR(50) DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS `license_number` VARCHAR(50) DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `address` VARCHAR(255) DEFAULT NULL;
 
 ALTER TABLE `vehicles`
   ADD COLUMN IF NOT EXISTS `odometer` INT NOT NULL DEFAULT 12000,
@@ -184,7 +185,58 @@ ALTER TABLE `reservations`
   ADD COLUMN IF NOT EXISTS `driver_fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
   ADD COLUMN IF NOT EXISTS `toll_responsibility` VARCHAR(30) NOT NULL DEFAULT 'renter_pays',
   ADD COLUMN IF NOT EXISTS `toll_fee_amount` DECIMAL(10,2) DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS `toll_notes` TEXT DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS `toll_notes` TEXT DEFAULT NULL,
+  ADD COLUMN IF NOT EXISTS `renter_address` VARCHAR(255) DEFAULT NULL;
+
+CREATE TABLE IF NOT EXISTS `rental_contracts` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `contract_number` VARCHAR(32) NOT NULL UNIQUE,
+  `reservation_id` INT NOT NULL UNIQUE,
+  `user_id` INT DEFAULT NULL,
+  `vehicle_id` INT NOT NULL,
+  `booking_reference` VARCHAR(40) NOT NULL,
+  `renter_full_name` VARCHAR(120) NOT NULL,
+  `renter_phone` VARCHAR(40) NOT NULL DEFAULT '',
+  `renter_email` VARCHAR(120) NOT NULL DEFAULT '',
+  `renter_address` VARCHAR(255) NOT NULL DEFAULT '',
+  `renter_id_details` VARCHAR(120) NOT NULL DEFAULT '',
+  `vehicle_name` VARCHAR(160) NOT NULL,
+  `vehicle_plate` VARCHAR(30) NOT NULL DEFAULT '',
+  `vehicle_identifier` VARCHAR(160) NOT NULL DEFAULT '',
+  `pickup_location` VARCHAR(150) NOT NULL,
+  `return_location` VARCHAR(150) NOT NULL,
+  `pickup_datetime` DATETIME NOT NULL,
+  `return_datetime` DATETIME NOT NULL,
+  `rental_days` INT NOT NULL DEFAULT 1,
+  `service_type` VARCHAR(20) NOT NULL DEFAULT 'self_drive',
+  `driving_location` VARCHAR(20) NOT NULL DEFAULT 'city',
+  `agreed_daily_rate` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `base_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `driver_fee` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `vat_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `toll_responsibility` VARCHAR(30) NOT NULL DEFAULT 'renter_pays',
+  `toll_clause_snapshot` TEXT NOT NULL,
+  `security_deposit` DECIMAL(10,2) NOT NULL DEFAULT 5000.00,
+  `other_agreed_charges` TEXT DEFAULT NULL,
+  `total_agreed_amount` DECIMAL(10,2) NOT NULL DEFAULT 0.00,
+  `damage_policy_snapshot` TEXT NOT NULL,
+  `early_return_policy_key` VARCHAR(30) NOT NULL DEFAULT 'non_refundable',
+  `early_return_policy_snapshot` TEXT NOT NULL,
+  `late_return_policy_snapshot` TEXT NOT NULL,
+  `company_name_snapshot` VARCHAR(150) NOT NULL DEFAULT 'DriveSphere Mobility',
+  `company_contact_snapshot` VARCHAR(255) NOT NULL DEFAULT '',
+  `renter_acknowledged_at` DATETIME DEFAULT NULL,
+  `renter_acknowledged_name` VARCHAR(120) DEFAULT NULL,
+  `renter_acknowledged_ip` VARCHAR(45) DEFAULT NULL,
+  `company_rep_user_id` INT DEFAULT NULL,
+  `company_rep_name` VARCHAR(120) DEFAULT NULL,
+  `company_rep_title` VARCHAR(100) DEFAULT NULL,
+  `company_acknowledged_at` DATETIME DEFAULT NULL,
+  `generated_at` DATETIME NOT NULL,
+  `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+  INDEX `idx_rc_user` (`user_id`),
+  INDEX `idx_rc_booking_ref` (`booking_reference`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 ALTER TABLE `reviews` ADD UNIQUE KEY IF NOT EXISTS `uq_review` (`reviewer_name`, `review_date`);
 ALTER TABLE `reviews`

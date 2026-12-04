@@ -34,10 +34,12 @@ switch ($op) {
             $pdo->prepare("UPDATE reservations SET status='reserved', approved_at=? WHERE id=?")->execute([$nowPht, $id]);
         }
         $pdo->prepare("UPDATE notifications SET is_read=1 WHERE audience='admin' AND is_read=0 AND (message LIKE ? OR title LIKE ?)")->execute(['%' . $r['reference_code'] . '%', '%' . $r['reference_code'] . '%']);
+        $contract = ensure_rental_contract_for_confirmed_booking($pdo, $id);
+        $contractSuffix = $contract ? (' Rental Contract ' . $contract['contract_number'] . ' has been issued.') : '';
         $vehName = trim(($r['brand'] ?: $r['make']) . ' ' . $r['model']);
         if ($r['user_id']) add_notification($pdo, $r['user_id'], 'customer', 'booking', 'Booking Confirmed — ' . $vehName,
-            'Your rental ' . $r['reference_code'] . ' has been approved by DriveSphere Fleet Command.' . ($isDigitalPay ? ' Your ' . $r['payment_method'] . ' payment has been verified.' : ''), 'customer/receipt.php?ref=' . $r['reference_code']);
-        flash_set('success', 'Request ' . $r['reference_code'] . ' approved and reserved' . ($isDigitalPay ? ' (payment auto-verified).' : '.'));
+            'Your rental ' . $r['reference_code'] . ' has been approved by DriveSphere Fleet Command.' . $contractSuffix . ($isDigitalPay ? ' Your ' . $r['payment_method'] . ' payment has been verified.' : ''), 'customer/contract.php?ref=' . $r['reference_code']);
+        flash_set('success', 'Request ' . $r['reference_code'] . ' approved and reserved.' . $contractSuffix . ($isDigitalPay ? ' (payment auto-verified).' : ''));
         break;
 
     case 'reject':
@@ -125,6 +127,40 @@ switch ($op) {
             );
         }
         flash_set('success', 'Booking toll fee arrangement updated and logged in the agreement record.');
+        break;
+
+    case 'acknowledge_contract':
+        $r = get_res($pdo, $id);
+        if (!$r || !is_confirmed_booking_status($r['status'] ?? '')) {
+            flash_set('error', 'Contracts are only issued and acknowledged for confirmed bookings.');
+            break;
+        }
+        $contract = ensure_rental_contract_for_confirmed_booking($pdo, $id);
+        if (!$contract) {
+            flash_set('error', 'Unable to load rental contract for this booking.');
+            break;
+        }
+        $repName = trim((string)($_POST['company_rep_name'] ?? '')) ?: admin_user_name();
+        $repTitle = trim((string)($_POST['company_rep_title'] ?? '')) ?: 'Authorized Fleet Representative';
+        if (empty($_POST['confirm_ack'])) {
+            flash_set('error', 'Please confirm the acknowledgment checkbox before recording company representative acknowledgment.');
+            break;
+        }
+        $nowPht = date('Y-m-d H:i:s');
+        $pdo->prepare("UPDATE rental_contracts SET company_rep_user_id = ?, company_rep_name = ?, company_rep_title = ?, company_acknowledged_at = ? WHERE id = ?")
+            ->execute([admin_user_id(), $repName, $repTitle, $nowPht, (int)$contract['id']]);
+        if (!empty($r['user_id'])) {
+            add_notification(
+                $pdo,
+                $r['user_id'],
+                'customer',
+                'booking',
+                'Rental Contract Acknowledged — ' . $contract['contract_number'],
+                'DriveSphere representative ' . $repName . ' has acknowledged Rental Contract ' . $contract['contract_number'] . ' for booking ' . $r['reference_code'] . '.',
+                'customer/contract.php?ref=' . $r['reference_code']
+            );
+        }
+        flash_set('success', 'Company representative acknowledgment recorded on contract ' . $contract['contract_number'] . '.');
         break;
 
     case 'toggle_post':

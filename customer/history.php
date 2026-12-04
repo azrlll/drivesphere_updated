@@ -189,6 +189,11 @@ $paginatedHistory = array_slice($historyList, $offset, $perPage);
                                     <a href="<?= e($h['btn_url']) ?>" class="btn-hist-action <?= e($h['btn_class']) ?>">
                                         <?= $h['btn_label'] ?>
                                     </a>
+                                    <?php if (is_confirmed_booking_status($h['status_type'])): ?>
+                                        <a href="<?= $C ?>contract.php?ref=<?= urlencode($h['ref']) ?>" class="btn-hist-action btn-hist-light" style="width:100%; justify-content:center; text-decoration:none;">
+                                            <i class="fa-solid fa-file-contract"></i> Rental Contract
+                                        </a>
+                                    <?php endif; ?>
                                     <?php if ($h['can_review']): ?>
                                         <a href="<?= $C ?>vehicle.php?id=<?= (int)$h['vehicle_id'] ?>#vehicleReviews" class="btn-hist-action" style="width:100%; justify-content:center; background:#f59e0b; color:#ffffff !important; border:1px solid #d97706;">
                                             <i class="fa-solid fa-star"></i> Rate Vehicle
