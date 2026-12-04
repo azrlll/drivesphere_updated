@@ -33,9 +33,6 @@ $pdo = getDBConnection();
     
     <!-- Left Hero Text Content -->
     <div class="hero-content">
-        <span class="badge badge-dark">
-            <span class="pulse-dot" style="background:#38bdf8;width:7px;height:7px;display:inline-block;border-radius:50%;margin-right:8px;"></span>PREMIER PHILIPPINE FLEET NETWORK
-        </span>
         <h1>Experience Premium Drives Across the Philippines</h1>
         <p>Discover self-drive vehicle rentals with seamless online booking, verified vehicle maintenance, and 24/7 dedicated customer support.</p>
         <div class="hero-buttons">
