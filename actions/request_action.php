@@ -59,6 +59,9 @@ $isLicenseValid = $isWithDriver
 
 $daysForCheck = rental_days($pickup, $return);
 $resolvedPricing = $vehicle ? calc_rental_pricing($vehicle, $serviceType, $drivingLocation, $daysForCheck) : null;
+$verifCheck = in_array($serviceType, ['self_drive', 'with_driver'], true) && in_array($drivingLocation, ['city', 'out_of_town'], true)
+    ? evaluate_customer_verification($pdo, customer_user_id(), $serviceType, $drivingLocation)
+    : ['eligible' => false, 'summary_message' => 'Please select a valid rental service and driving location.'];
 
 $error = '';
 if (!$vehicle) {
@@ -69,6 +72,8 @@ if (!$vehicle) {
     $error = 'Please select a valid rental service option and driving location.';
 } elseif ($resolvedPricing === null) {
     $error = 'The selected rental service or driving location is not supported for this vehicle.';
+} elseif (!$verifCheck['eligible']) {
+    $error = $verifCheck['summary_message'] . ' Please submit or update your documents in Verification & Documents before booking.';
 } elseif ($driver === '' || $phone === '' || $pLoc === '' || (!$isWithDriver && $licNo === '')) {
     $error = $isWithDriver
         ? 'Please complete all passenger name, contact phone, and pick-up location fields.'

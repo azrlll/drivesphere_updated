@@ -20,6 +20,7 @@ $pendingN = (int)$pdo->query("SELECT COUNT(*) FROM reservations WHERE status='pe
 <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
   <div><div class="crumb">Rentals console &middot; Live fleet operations</div><h1 class="t">Rental Overview</h1></div>
   <div class="act"><div class="stat"><small>Active en route</small><b><?= $enRoute ?> vehicle(s)</b></div><div class="stat"><small>Returned today</small><b><?= $retToday ?> unit(s)</b></div>
+  <a class="btn-o" href="<?= $A ?>verifications.php"><i class="fa-solid fa-id-card-clip"></i> Verifications</a>
   <a class="btn-o" href="<?= $A ?>inspections.php"><i class="fa-solid fa-clipboard-check"></i> Inspections &amp; Damage</a>
   <a class="btn-d" href="<?= $A ?>requests.php">Pending inflow requests (<?= $pendingN ?>)</a></div>
 </div>

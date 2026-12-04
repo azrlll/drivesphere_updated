@@ -308,7 +308,10 @@ $avatarMeta     = $hasAvatar ? 'Custom photo uploaded • Active' : 'No file cho
         </div>
 
         <!-- Footer Actions Bar -->
-        <div class="settings-card-foot" style="justify-content: flex-end;">
+        <div class="settings-card-foot" style="justify-content: space-between; flex-wrap:wrap; gap:10px;">
+            <a href="<?= $C ?>documents.php" style="display:inline-flex; align-items:center; gap:6px; color:#0284c7; font-weight:700; text-decoration:none; font-size:13px;">
+                <i class="fa-solid fa-id-card-clip"></i> Manage Verification &amp; Required Documents &rarr;
+            </a>
             <div class="settings-foot-actions">
                 <a href="<?= $C ?>dashboard.php" class="btn-settings-cancel">Cancel</a>
                 <button type="submit" class="btn-settings-save" id="btnSaveChanges">

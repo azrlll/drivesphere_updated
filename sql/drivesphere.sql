@@ -296,6 +296,30 @@ CREATE TABLE IF NOT EXISTS `damage_reports` (
   INDEX `idx_dr_status` (`status`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+CREATE TABLE IF NOT EXISTS `customer_documents` (
+  `id` INT AUTO_INCREMENT PRIMARY KEY,
+  `user_id` INT NOT NULL,
+  `document_type` VARCHAR(40) NOT NULL,
+  `document_subtype` VARCHAR(80) DEFAULT NULL,
+  `document_number` VARCHAR(80) DEFAULT NULL,
+  `stored_filename` VARCHAR(180) NOT NULL,
+  `original_filename` VARCHAR(180) NOT NULL DEFAULT '',
+  `mime_type` VARCHAR(80) NOT NULL,
+  `file_size` INT NOT NULL DEFAULT 0,
+  `expires_at` DATE DEFAULT NULL,
+  `status` ENUM('pending','approved','rejected','expired') NOT NULL DEFAULT 'pending',
+  `rejection_reason` VARCHAR(255) DEFAULT NULL,
+  `reviewed_by` INT DEFAULT NULL,
+  `reviewed_by_name` VARCHAR(120) DEFAULT NULL,
+  `reviewed_at` DATETIME DEFAULT NULL,
+  `retention_delete_after` DATE DEFAULT NULL,
+  `uploaded_at` DATETIME NOT NULL,
+  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY `uq_user_doctype` (`user_id`, `document_type`),
+  INDEX `idx_cd_status` (`status`),
+  INDEX `idx_cd_user` (`user_id`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
 ALTER TABLE `reviews` ADD UNIQUE KEY IF NOT EXISTS `uq_review` (`reviewer_name`, `review_date`);
 ALTER TABLE `reviews`
   ADD COLUMN IF NOT EXISTS `vehicle_id` INT DEFAULT NULL,

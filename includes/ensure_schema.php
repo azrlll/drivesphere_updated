@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 10;
+    $schemaVersion = 11;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -82,6 +82,11 @@ function ensure_app_schema(PDO $pdo): void {
             ['contract_early_return_policy', 'non_refundable', 'Approved company policy for unused rental time on early return (non_refundable, partial_refund, full_refund, case_by_case)'],
             ['contract_early_return_details', 'Unused rental days resulting from an early vehicle return are non-refundable unless a written modification is explicitly approved by DriveSphere Fleet Command. No automatic charges or deductions are applied without an approved company rule and documented agreement.', 'Detailed early-return terms included in generated rental contracts'],
             ['contract_late_return_rules', 'A 30-minute return grace period applies after the scheduled return time. Any anticipated delay must be reported to DriveSphere Fleet Command before the scheduled return deadline. Overtime or additional-day charges apply strictly according to the approved DriveSphere rate schedule and agreed rental rate, and will be documented in the post-rental settlement record.', 'Approved late-return rules included in generated rental contracts'],
+            ['verify_require_self_drive', '1', 'Require approved identity and driver documents before Self-Drive bookings'],
+            ['verify_require_with_driver', '1', 'Require approved identity verification before With-Driver bookings'],
+            ['verify_nbi_policy', 'none', 'NBI Clearance policy: none (optional), out_of_town, self_drive, or all'],
+            ['verify_nbi_business_reason', '', 'Approved business reason if NBI Clearance is required for a rental policy'],
+            ['verify_doc_retention_days', '90', 'Document retention period in days before eligible deletion/purge'],
         ];
         $stSet = $pdo->prepare("INSERT IGNORE INTO `system_settings` (`setting_key`, `setting_value`, `description`) VALUES (?, ?, ?)");
         foreach ($defaults as $d) {
@@ -268,6 +273,36 @@ function ensure_app_schema(PDO $pdo): void {
                 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
             ");
             $tables[] = 'damage_reports';
+        }
+
+        // 4F. Ensure customer_documents table exists (protected renter verification documents)
+        if (!$hasTable('customer_documents')) {
+            $pdo->exec("
+                CREATE TABLE `customer_documents` (
+                  `id` INT AUTO_INCREMENT PRIMARY KEY,
+                  `user_id` INT NOT NULL,
+                  `document_type` VARCHAR(40) NOT NULL,
+                  `document_subtype` VARCHAR(80) DEFAULT NULL,
+                  `document_number` VARCHAR(80) DEFAULT NULL,
+                  `stored_filename` VARCHAR(180) NOT NULL,
+                  `original_filename` VARCHAR(180) NOT NULL DEFAULT '',
+                  `mime_type` VARCHAR(80) NOT NULL,
+                  `file_size` INT NOT NULL DEFAULT 0,
+                  `expires_at` DATE DEFAULT NULL,
+                  `status` ENUM('pending','approved','rejected','expired') NOT NULL DEFAULT 'pending',
+                  `rejection_reason` VARCHAR(255) DEFAULT NULL,
+                  `reviewed_by` INT DEFAULT NULL,
+                  `reviewed_by_name` VARCHAR(120) DEFAULT NULL,
+                  `reviewed_at` DATETIME DEFAULT NULL,
+                  `retention_delete_after` DATE DEFAULT NULL,
+                  `uploaded_at` DATETIME NOT NULL,
+                  `updated_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+                  UNIQUE KEY `uq_user_doctype` (`user_id`, `document_type`),
+                  INDEX `idx_cd_status` (`status`),
+                  INDEX `idx_cd_user` (`user_id`)
+                ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
+            ");
+            $tables[] = 'customer_documents';
         }
 
         // 5. Ensure inquiries attachment_path exists

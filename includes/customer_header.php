@@ -100,6 +100,9 @@ $C = BASE_URL . 'customer/';
         </div>
 
         <div class="p-menu-list">
+          <a href="<?= $C ?>documents.php" class="p-item">
+            <span class="p-item-left"><i class="fa-solid fa-id-card-clip"></i> Verification &amp; Documents</span>
+          </a>
           <a href="<?= $C ?>settings.php" class="p-item">
             <span class="p-item-left"><i class="fa-solid fa-gear"></i> Settings</span>
           </a>

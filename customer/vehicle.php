@@ -177,6 +177,20 @@ $tollByService = [
 ];
 $activeTollMeta = $tollByService[$selectedService] ?? $tollByService['self_drive'];
 
+// Evaluate customer verification eligibility per (service_type, driving_location) — no private document paths exposed
+$verifMatrix = [];
+foreach (['self_drive', 'with_driver'] as $vs) {
+    foreach (['city', 'out_of_town'] as $vl) {
+        $ev = evaluate_customer_verification($pdo, customer_user_id(), $vs, $vl);
+        $verifMatrix[$vs . '|' . $vl] = [
+            'eligible'        => $ev['eligible'],
+            'summary_message' => $ev['summary_message'],
+        ];
+    }
+}
+$activeVerif = $verifMatrix[$selectedService . '|' . $selectedLocation] ?? ['eligible' => false, 'summary_message' => 'Verification required before booking.'];
+$isInitiallyVerified = !empty($activeVerif['eligible']);
+
 // Initial server-side availability & policy check
 $isMaintenance = ($v['status'] === 'maintenance' || empty($v['is_posted']));
 $schedCheck = validate_booking_schedule($pdo, $pickupSql, $returnSql, $currentBranch['id'] ?? 1);
@@ -986,8 +1000,22 @@ $backLabel = str_contains($backUrl, 'browse') ? 'Back to Browse' : 'Back to Dash
                         </label>
                     </div>
 
+                    <!-- Renter Verification Gate Notice -->
+                    <div id="bookingVerifBox" style="margin:14px 0 12px; padding:11px 13px; border-radius:9px; background:<?= $isInitiallyVerified ? '#ecfdf5' : '#fef2f2' ?>; border:1px solid <?= $isInitiallyVerified ? '#a7f3d0' : '#fecaca' ?>; font-size:12px; line-height:1.45; color:<?= $isInitiallyVerified ? '#166534' : '#991b1b' ?>;">
+                        <div style="font-weight:800; margin-bottom:2px;" id="bookingVerifTitle">
+                            <i class="fa-solid <?= $isInitiallyVerified ? 'fa-circle-check' : 'fa-id-card-clip' ?>" id="bookingVerifIcon" style="margin-right:5px;"></i>
+                            <span><?= $isInitiallyVerified ? 'Renter Verification Approved' : 'Verification Required Before Booking' ?></span>
+                        </div>
+                        <div id="bookingVerifDesc"><?= e($activeVerif['summary_message']) ?></div>
+                        <div id="bookingVerifLinkWrap" style="margin-top:7px; <?= $isInitiallyVerified ? 'display:none;' : '' ?>">
+                            <a href="<?= $C ?>documents.php" style="display:inline-flex; align-items:center; gap:5px; padding:5px 10px; border-radius:6px; background:#dc2626; color:#ffffff; font-weight:700; font-size:11.5px; text-decoration:none;">
+                                <i class="fa-solid fa-upload"></i> Upload / Manage Verification Documents &rarr;
+                            </a>
+                        </div>
+                    </div>
+
                     <!-- Request to Book Primary CTA -->
-                    <button type="submit" class="btn-merged-book" id="btnRequestReservation" <?= !$isInitiallyAvailable ? 'disabled' : '' ?>>
+                    <button type="submit" class="btn-merged-book" id="btnRequestReservation" <?= (!$isInitiallyAvailable || !$isInitiallyVerified) ? 'disabled' : '' ?>>
                         <i class="fa-regular fa-paper-plane"></i> Request to Book Reservation
                     </button>
 
@@ -1028,7 +1056,9 @@ document.addEventListener('DOMContentLoaded', function() {
     const vehicleId = <?= (int)$v['id'] ?>;
     const rateMatrix = <?= json_encode($rateMatrix) ?>;
     const tollByService = <?= json_encode($tollByService) ?>;
+    const verifMatrix = <?= json_encode($verifMatrix) ?>;
     const vatRate = <?= (float)VAT_RATE ?>;
+    let lastScheduleAvailable = <?= $isInitiallyAvailable ? 'true' : 'false' ?>;
 
     const headerDailyRateVal = document.getElementById('headerDailyRateVal');
     const headerRateTag = document.getElementById('headerRateTag');
@@ -1141,6 +1171,25 @@ document.addEventListener('DOMContentLoaded', function() {
             if (bfDesc) bfDesc.textContent = tMeta.description;
             if (trToll) trToll.innerHTML = '3. <strong>Toll Fee Responsibility:</strong> ' + tMeta.contract_clause;
         }
+
+        // Update Renter Verification status box for current (service, location)
+        const curLocForVerif = getSelectedLocation();
+        const curVerif = verifMatrix[svc + '|' + curLocForVerif] || { eligible: false, summary_message: 'Verification required before booking.' };
+        const vBox = document.getElementById('bookingVerifBox');
+        const vTitle = document.getElementById('bookingVerifTitle');
+        const vDesc = document.getElementById('bookingVerifDesc');
+        const vLinkWrap = document.getElementById('bookingVerifLinkWrap');
+        if (vBox) {
+            vBox.style.background = curVerif.eligible ? '#ecfdf5' : '#fef2f2';
+            vBox.style.borderColor = curVerif.eligible ? '#a7f3d0' : '#fecaca';
+            vBox.style.color = curVerif.eligible ? '#166534' : '#991b1b';
+        }
+        if (vTitle) {
+            vTitle.innerHTML = '<i class="fa-solid ' + (curVerif.eligible ? 'fa-circle-check' : 'fa-id-card-clip') + '" style="margin-right:5px;"></i><span>' + (curVerif.eligible ? 'Renter Verification Approved' : 'Verification Required Before Booking') + '</span>';
+        }
+        if (vDesc) vDesc.textContent = curVerif.summary_message;
+        if (vLinkWrap) vLinkWrap.style.display = curVerif.eligible ? 'none' : '';
+        if (btnSubmit) btnSubmit.disabled = !(lastScheduleAvailable && curVerif.eligible);
     }
 
     function recalculateAndCheck() {
@@ -1247,7 +1296,9 @@ document.addEventListener('DOMContentLoaded', function() {
         fetch(url)
             .then(res => res.json())
             .then(data => {
+                const curVerifNow = verifMatrix[svc + '|' + drvLoc] || { eligible: false };
                 if (data.available) {
+                    lastScheduleAvailable = true;
                     if (availBox) {
                         availBox.className = 'avail-status-box available';
                         if (availIcon) availIcon.className = 'fa-solid fa-circle-check';
@@ -1263,9 +1314,10 @@ document.addEventListener('DOMContentLoaded', function() {
                         leftStatusPill.innerHTML = '<span class="dot"></span> Available';
                     }
                     if (btnSubmit) {
-                        btnSubmit.disabled = false;
+                        btnSubmit.disabled = !curVerifNow.eligible;
                     }
                 } else {
+                    lastScheduleAvailable = false;
                     if (availBox) {
                         availBox.className = 'avail-status-box unavailable';
                         if (availIcon) availIcon.className = 'fa-solid fa-circle-xmark';

@@ -1131,6 +1131,336 @@ function get_booking_damage_reports($pdo, $reservationId) {
     }
 }
 
+/* ---------- renter verification & protected document helpers ---------- */
+function private_docs_dir() {
+    $dir = dirname(__DIR__) . '/uploads/private_docs';
+    if (!is_dir($dir)) {
+        @mkdir($dir, 0770, true);
+    }
+    $hta = $dir . '/.htaccess';
+    if (!is_file($hta)) {
+        @file_put_contents($hta, "<IfModule mod_authz_core.c>\n    Require all denied\n</IfModule>\n<IfModule !mod_authz_core.c>\n    Order deny,allow\n    Deny from all\n</IfModule>\nOptions -ExecCGI -Indexes\n");
+    }
+    return $dir;
+}
+
+function get_supported_document_types() {
+    return [
+        'government_id' => [
+            'key'         => 'government_id',
+            'category'    => 'Identity Documents',
+            'label'       => 'Government-Issued ID',
+            'subtypes'    => [
+                'Philippine National ID (PhilSys)',
+                'Passport',
+                'PRC ID',
+                'UMID / SSS / GSIS ID',
+                'Postal / Voter\'s / Other Gov\'t ID',
+            ],
+            'has_expiry'  => true,
+            'has_number'  => true,
+            'description' => 'Clear front photo or PDF scan of a valid National ID, Passport, PRC ID, or other accepted Philippine government-issued ID.',
+        ],
+        'drivers_license' => [
+            'key'         => 'drivers_license',
+            'category'    => 'Driving Documents',
+            'label'       => 'Valid Driver\'s License',
+            'subtypes'    => [
+                'Philippine LTO Non-Professional License',
+                'Philippine LTO Professional License',
+                'International Driving Permit (IDP)',
+            ],
+            'has_expiry'  => true,
+            'has_number'  => true,
+            'description' => 'Required for Self-Drive rentals. Must be unexpired and clearly legible (front copy).',
+        ],
+        'selfie_with_id' => [
+            'key'         => 'selfie_with_id',
+            'category'    => 'Additional Verification',
+            'label'       => 'Selfie Photo with Submitted ID',
+            'subtypes'    => ['Live Selfie Holding Government ID'],
+            'has_expiry'  => false,
+            'has_number'  => false,
+            'description' => 'Clear selfie holding your submitted government-issued ID next to your face so staff can verify account ownership.',
+        ],
+        'proof_of_address' => [
+            'key'         => 'proof_of_address',
+            'category'    => 'Additional Verification',
+            'label'       => 'Proof of Billing or Proof of Address',
+            'subtypes'    => [
+                'Utility Bill (Electric / Water / Internet)',
+                'Barangay Certificate of Residency',
+                'Bank / Credit Statement (Account Numbers Masked)',
+                'Lease / Tenancy Contract',
+            ],
+            'has_expiry'  => false,
+            'has_number'  => false,
+            'description' => 'Recent utility bill, barangay residency certificate, or billing statement showing your name and current residential address. Mask sensitive account numbers before uploading.',
+        ],
+        'company_id' => [
+            'key'         => 'company_id',
+            'category'    => 'Additional Verification',
+            'label'       => 'Company ID (If Applicable)',
+            'subtypes'    => ['Corporate / Employee ID', 'Business Registration / DTI'],
+            'has_expiry'  => true,
+            'has_number'  => false,
+            'description' => 'Optional corporate or employee ID for business/corporate rentals and employer verification.',
+        ],
+        'payment_verification' => [
+            'key'         => 'payment_verification',
+            'category'    => 'Payment & Deposit Verification',
+            'label'       => 'Approved Payment / Deposit Verification',
+            'subtypes'    => [
+                'Cash on Pickup Hub Confirmation',
+                'Approved Payment Provider Verification Receipt',
+                'Corporate Billing Authorization Letter',
+            ],
+            'has_expiry'  => false,
+            'has_number'  => false,
+            'description' => 'Optional proof of approved payment/deposit arrangement only. NEVER upload payment card photos or enter complete card numbers or CVV.',
+        ],
+        'nbi_clearance' => [
+            'key'         => 'nbi_clearance',
+            'category'    => 'Conditional Policy Document',
+            'label'       => 'NBI Clearance',
+            'subtypes'    => ['Valid NBI Clearance'],
+            'has_expiry'  => true,
+            'has_number'  => true,
+            'description' => 'Additional clearance document requested only when explicitly required by an approved DriveSphere rental policy with a documented business reason.',
+        ],
+    ];
+}
+
+function get_document_status_options() {
+    return [
+        'pending'  => ['label' => 'Pending Review', 'bg' => '#fef3c7', 'border' => '#fde68a', 'color' => '#92400e'],
+        'approved' => ['label' => 'Approved', 'bg' => '#dcfce7', 'border' => '#bbf7d0', 'color' => '#15803d'],
+        'rejected' => ['label' => 'Rejected', 'bg' => '#fee2e2', 'border' => '#fecaca', 'color' => '#b91c1c'],
+        'expired'  => ['label' => 'Expired', 'bg' => '#f1f5f9', 'border' => '#cbd5e1', 'color' => '#475569'],
+    ];
+}
+
+function get_nbi_policy_options() {
+    return [
+        'none'        => 'Not Required (Optional — Recommended Default)',
+        'out_of_town' => 'Required for Out-of-Town Rentals Only',
+        'self_drive'  => 'Required for Self-Drive Rentals',
+        'all'         => 'Required for All Rentals',
+    ];
+}
+
+function get_verification_policy_settings($pdo) {
+    $nbiPol = (string)get_system_setting($pdo, 'verify_nbi_policy', 'none');
+    $nbiOpts = get_nbi_policy_options();
+    if (!isset($nbiOpts[$nbiPol])) $nbiPol = 'none';
+    $nbiReason = trim((string)get_system_setting($pdo, 'verify_nbi_business_reason', ''));
+    // NBI Clearance cannot be enforced without an approved business reason
+    if ($nbiPol !== 'none' && $nbiReason === '') {
+        $nbiPol = 'none';
+    }
+    return [
+        'require_self_drive'  => get_system_setting($pdo, 'verify_require_self_drive', '1') === '1',
+        'require_with_driver' => get_system_setting($pdo, 'verify_require_with_driver', '1') === '1',
+        'nbi_policy'          => $nbiPol,
+        'nbi_policy_label'    => $nbiOpts[$nbiPol],
+        'nbi_business_reason' => $nbiReason,
+        'retention_days'      => max(30, min(730, (int)get_system_setting($pdo, 'verify_doc_retention_days', '90'))),
+    ];
+}
+
+function get_required_documents_for_booking($pdo, $serviceType = 'self_drive', $drivingLocation = 'city') {
+    $cfg = get_verification_policy_settings($pdo);
+    $req = [];
+    if ($serviceType === 'with_driver') {
+        if ($cfg['require_with_driver']) {
+            // Customer is not driving: require identity + selfie verification (driver's license NOT required)
+            $req = ['government_id', 'selfie_with_id'];
+        }
+    } else {
+        if ($cfg['require_self_drive']) {
+            // Self-drive requires approved driver's license, identity verification, selfie, and address proof
+            $req = ['government_id', 'drivers_license', 'selfie_with_id', 'proof_of_address'];
+        }
+    }
+
+    $nbiRequired = false;
+    if ($cfg['nbi_policy'] === 'all') {
+        $nbiRequired = true;
+    } elseif ($cfg['nbi_policy'] === 'self_drive' && $serviceType === 'self_drive') {
+        $nbiRequired = true;
+    } elseif ($cfg['nbi_policy'] === 'out_of_town' && $drivingLocation === 'out_of_town') {
+        $nbiRequired = true;
+    }
+
+    if ($nbiRequired && !in_array('nbi_clearance', $req, true)) {
+        $req[] = 'nbi_clearance';
+    }
+
+    return [
+        'required'     => $req,
+        'nbi_required' => $nbiRequired,
+        'nbi_reason'   => $cfg['nbi_business_reason'],
+    ];
+}
+
+function get_customer_documents_map($pdo, $userId) {
+    $map = [];
+    $today = date('Y-m-d');
+    try {
+        $st = $pdo->prepare("SELECT * FROM customer_documents WHERE user_id = ? ORDER BY id ASC");
+        $st->execute([(int)$userId]);
+        foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $row) {
+            if (!empty($row['expires_at']) && $row['expires_at'] < $today && in_array($row['status'], ['approved', 'pending'], true)) {
+                $row['status'] = 'expired';
+                $pdo->prepare("UPDATE customer_documents SET status = 'expired' WHERE id = ?")->execute([(int)$row['id']]);
+            }
+            $map[$row['document_type']] = $row;
+        }
+    } catch (Throwable $e) {}
+    return $map;
+}
+
+function evaluate_customer_verification($pdo, $userId, $serviceType = 'self_drive', $drivingLocation = 'city') {
+    $reqInfo = get_required_documents_for_booking($pdo, $serviceType, $drivingLocation);
+    $required = $reqInfo['required'];
+    $allTypes = get_supported_document_types();
+    $docs = get_customer_documents_map($pdo, $userId);
+
+    $approved = [];
+    $missing = [];
+    $pending = [];
+    $rejected = [];
+    $expired = [];
+
+    foreach ($required as $dt) {
+        $label = $allTypes[$dt]['label'] ?? $dt;
+        if (!isset($docs[$dt])) {
+            $missing[$dt] = $label;
+            continue;
+        }
+        $st = $docs[$dt]['status'] ?? 'pending';
+        if ($st === 'approved') {
+            $approved[$dt] = $label;
+        } elseif ($st === 'rejected') {
+            $rejected[$dt] = [
+                'label'  => $label,
+                'reason' => trim((string)($docs[$dt]['rejection_reason'] ?? 'Rejected by admin')),
+            ];
+        } elseif ($st === 'expired') {
+            $expired[$dt] = $label;
+        } else {
+            $pending[$dt] = $label;
+        }
+    }
+
+    $eligible = empty($missing) && empty($pending) && empty($rejected) && empty($expired);
+    $parts = [];
+    if (!empty($missing))  $parts[] = 'Missing: ' . implode(', ', $missing);
+    if (!empty($pending))  $parts[] = 'Pending admin review: ' . implode(', ', $pending);
+    if (!empty($expired))  $parts[] = 'Expired (please replace): ' . implode(', ', $expired);
+    if (!empty($rejected)) {
+        $rejStrs = [];
+        foreach ($rejected as $ri) {
+            $rejStrs[] = $ri['label'] . ($ri['reason'] !== '' ? ' (' . $ri['reason'] . ')' : '');
+        }
+        $parts[] = 'Rejected (please replace): ' . implode(', ', $rejStrs);
+    }
+
+    $svcLbl = service_type_short_label($serviceType);
+    $summary = $eligible
+        ? ('Your verification documents are approved for ' . $svcLbl . ' bookings.')
+        : ('Verification required before ' . $svcLbl . ' booking. ' . implode(' | ', $parts) . '.');
+
+    return [
+        'eligible'        => $eligible,
+        'service_type'    => $serviceType,
+        'driving_location'=> $drivingLocation,
+        'required'        => $required,
+        'approved'        => $approved,
+        'missing'         => $missing,
+        'pending'         => $pending,
+        'rejected'        => $rejected,
+        'expired'         => $expired,
+        'nbi_required'    => $reqInfo['nbi_required'],
+        'nbi_reason'      => $reqInfo['nbi_reason'],
+        'summary_message' => $summary,
+    ];
+}
+
+function looks_like_payment_card_number($text) {
+    $digits = preg_replace('/\D/', '', (string)$text);
+    return strlen($digits) >= 13 && strlen($digits) <= 19;
+}
+
+function save_private_verification_document($fileInputName, $userId, $docType) {
+    if (empty($_FILES[$fileInputName]) || (int)($_FILES[$fileInputName]['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
+        return ['ok' => false, 'error' => 'Please choose a JPG, PNG, WebP, or PDF document to upload.'];
+    }
+    $f = $_FILES[$fileInputName];
+    if ((int)$f['error'] !== UPLOAD_ERR_OK) {
+        return ['ok' => false, 'error' => 'File upload failed (error code ' . (int)$f['error'] . ').'];
+    }
+    $size = (int)($f['size'] ?? 0);
+    if ($size <= 0 || $size > 5 * 1024 * 1024) {
+        return ['ok' => false, 'error' => 'Document file must be between 1 byte and 5 MB.'];
+    }
+    $origName = basename((string)($f['name'] ?? 'document'));
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    $allowedExts = ['jpg', 'jpeg', 'png', 'webp', 'pdf'];
+    if (!in_array($ext, $allowedExts, true)) {
+        return ['ok' => false, 'error' => 'Invalid file type. Only JPG, PNG, WebP, and PDF files are accepted.'];
+    }
+
+    $tmp = (string)$f['tmp_name'];
+    $mime = '';
+    if ($ext === 'pdf') {
+        $fh = @fopen($tmp, 'rb');
+        $head = $fh ? fread($fh, 5) : '';
+        if ($fh) fclose($fh);
+        if ($head !== '%PDF-') {
+            return ['ok' => false, 'error' => 'The uploaded file is not a valid PDF document.'];
+        }
+        $mime = 'application/pdf';
+    } else {
+        $info = @getimagesize($tmp);
+        $allowedMimes = ['image/jpeg', 'image/png', 'image/webp'];
+        if (!$info || !in_array($info['mime'] ?? '', $allowedMimes, true)) {
+            return ['ok' => false, 'error' => 'The uploaded file is not a valid JPG, PNG, or WebP image.'];
+        }
+        $mime = (string)$info['mime'];
+    }
+
+    $dir = private_docs_dir();
+    $safeType = preg_replace('/[^a-z0-9_]/', '', strtolower($docType)) ?: 'doc';
+    $stored = 'doc_u' . (int)$userId . '_' . $safeType . '_' . date('Ymd_His') . '_' . bin2hex(random_bytes(6)) . '.' . $ext;
+    $dest = $dir . '/' . $stored;
+
+    if (!move_uploaded_file($tmp, $dest)) {
+        return ['ok' => false, 'error' => 'Failed to save the document into protected storage.'];
+    }
+
+    return [
+        'ok'                => true,
+        'stored_filename'   => $stored,
+        'original_filename' => substr(preg_replace('/[^\w\.\-\s]/', '_', $origName), 0, 180),
+        'mime_type'         => $mime,
+        'file_size'         => $size,
+    ];
+}
+
+function delete_private_document_file($storedFilename) {
+    $base = basename(trim((string)$storedFilename));
+    if ($base === '' || str_contains($base, '..') || $base === '.htaccess' || $base === 'index.html') {
+        return;
+    }
+    $dirReal = realpath(private_docs_dir());
+    if (!$dirReal) return;
+    $target = realpath($dirReal . DIRECTORY_SEPARATOR . $base);
+    if ($target && str_starts_with($target, $dirReal) && is_file($target)) {
+        @unlink($target);
+    }
+}
+
 /* ---------- vehicle image resolver ---------- */
 function resolve_vehicle_local_image($pathOrUrl, $brandModel = '') {
     $root = dirname(__DIR__);
