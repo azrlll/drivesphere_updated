@@ -60,7 +60,7 @@ $isLicenseValid = $isWithDriver
 $daysForCheck = rental_days($pickup, $return);
 $resolvedPricing = $vehicle ? calc_rental_pricing($vehicle, $serviceType, $drivingLocation, $daysForCheck) : null;
 $verifCheck = in_array($serviceType, ['self_drive', 'with_driver'], true) && in_array($drivingLocation, ['city', 'out_of_town'], true)
-    ? evaluate_customer_verification($pdo, customer_user_id(), $serviceType, $drivingLocation)
+    ? evaluate_customer_verification($pdo, customer_user_id(), $serviceType, $drivingLocation, true)
     : ['eligible' => false, 'summary_message' => 'Please select a valid rental service and driving location.'];
 
 $error = '';

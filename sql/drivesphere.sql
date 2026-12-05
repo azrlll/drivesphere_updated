@@ -409,3 +409,9 @@ ALTER TABLE `reservations` ADD COLUMN IF NOT EXISTS `terms_accepted_at` DATETIME
 ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `terms_version_id` INT DEFAULT NULL;
 ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `terms_version_code` VARCHAR(32) DEFAULT NULL;
 ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `terms_accepted_at` DATETIME DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `verification_status` ENUM('incomplete','pending','verified','rejected') NOT NULL DEFAULT 'incomplete';
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `verification_intent` ENUM('self_drive','with_driver') NOT NULL DEFAULT 'self_drive';
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `verification_submitted_at` DATETIME DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `verification_approved_at` DATETIME DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `verification_approved_by` INT DEFAULT NULL;
+ALTER TABLE `users` ADD COLUMN IF NOT EXISTS `verification_approved_by_name` VARCHAR(120) DEFAULT NULL;

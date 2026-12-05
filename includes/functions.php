@@ -1166,7 +1166,7 @@ function get_supported_document_types() {
     return [
         'government_id' => [
             'key'         => 'government_id',
-            'category'    => 'Identity Documents',
+            'category'    => 'Required Identity Document',
             'label'       => 'Government-Issued ID',
             'subtypes'    => [
                 'Philippine National ID (PhilSys)',
@@ -1181,7 +1181,7 @@ function get_supported_document_types() {
         ],
         'drivers_license' => [
             'key'         => 'drivers_license',
-            'category'    => 'Driving Documents',
+            'category'    => 'Required Driving Document (Self-Drive)',
             'label'       => 'Valid Driver\'s License',
             'subtypes'    => [
                 'Philippine LTO Non-Professional License',
@@ -1194,7 +1194,7 @@ function get_supported_document_types() {
         ],
         'selfie_with_id' => [
             'key'         => 'selfie_with_id',
-            'category'    => 'Additional Verification',
+            'category'    => 'Required Identity Verification',
             'label'       => 'Selfie Photo with Submitted ID',
             'subtypes'    => ['Live Selfie Holding Government ID'],
             'has_expiry'  => false,
@@ -1203,7 +1203,7 @@ function get_supported_document_types() {
         ],
         'proof_of_address' => [
             'key'         => 'proof_of_address',
-            'category'    => 'Additional Verification',
+            'category'    => 'Required Identity Verification',
             'label'       => 'Proof of Billing or Proof of Address',
             'subtypes'    => [
                 'Utility Bill (Electric / Water / Internet)',
@@ -1217,16 +1217,16 @@ function get_supported_document_types() {
         ],
         'company_id' => [
             'key'         => 'company_id',
-            'category'    => 'Additional Verification',
-            'label'       => 'Company ID (If Applicable)',
+            'category'    => 'Additional Verification (When Applicable)',
+            'label'       => 'Company ID (When Applicable)',
             'subtypes'    => ['Corporate / Employee ID', 'Business Registration / DTI'],
             'has_expiry'  => true,
             'has_number'  => false,
-            'description' => 'Optional corporate or employee ID for business/corporate rentals and employer verification.',
+            'description' => 'Additional corporate or employee ID when applicable for business/corporate rentals and employer verification.',
         ],
         'payment_verification' => [
             'key'         => 'payment_verification',
-            'category'    => 'Payment & Deposit Verification',
+            'category'    => 'Additional Verification (When Applicable)',
             'label'       => 'Approved Payment / Deposit Verification',
             'subtypes'    => [
                 'Cash on Pickup Hub Confirmation',
@@ -1235,7 +1235,7 @@ function get_supported_document_types() {
             ],
             'has_expiry'  => false,
             'has_number'  => false,
-            'description' => 'Optional proof of approved payment/deposit arrangement only. NEVER upload payment card photos or enter complete card numbers or CVV.',
+            'description' => 'Additional proof of approved payment/deposit arrangement when applicable. NEVER upload payment card photos or enter complete card numbers or CVV.',
         ],
         'nbi_clearance' => [
             'key'         => 'nbi_clearance',
@@ -1260,7 +1260,7 @@ function get_document_status_options() {
 
 function get_nbi_policy_options() {
     return [
-        'none'        => 'Not Required (Optional — Recommended Default)',
+        'none'        => 'Not Required (When Policy Not Enabled — Recommended Default)',
         'out_of_town' => 'Required for Out-of-Town Rentals Only',
         'self_drive'  => 'Required for Self-Drive Rentals',
         'all'         => 'Required for All Rentals',
@@ -1291,8 +1291,8 @@ function get_required_documents_for_booking($pdo, $serviceType = 'self_drive', $
     $req = [];
     if ($serviceType === 'with_driver') {
         if ($cfg['require_with_driver']) {
-            // Customer is not driving: require identity + selfie verification (driver's license NOT required)
-            $req = ['government_id', 'selfie_with_id'];
+            // Customer is not driving: require identity + selfie + address verification (driver's license NOT required)
+            $req = ['government_id', 'selfie_with_id', 'proof_of_address'];
         }
     } else {
         if ($cfg['require_self_drive']) {
@@ -1321,6 +1321,20 @@ function get_required_documents_for_booking($pdo, $serviceType = 'self_drive', $
     ];
 }
 
+function is_private_document_file_present($storedFilename) {
+    $base = basename(trim((string)$storedFilename));
+    if ($base === '' || str_contains($base, '..') || $base === '.htaccess' || $base === 'index.html') {
+        return false;
+    }
+    $dirReal = realpath(private_docs_dir());
+    if (!$dirReal) return false;
+    $target = realpath($dirReal . DIRECTORY_SEPARATOR . $base);
+    if (!$target || !str_starts_with($target, $dirReal) || !is_file($target)) {
+        return false;
+    }
+    return ((int)@filesize($target)) > 0;
+}
+
 function get_customer_documents_map($pdo, $userId) {
     $map = [];
     $today = date('Y-m-d');
@@ -1338,7 +1352,7 @@ function get_customer_documents_map($pdo, $userId) {
     return $map;
 }
 
-function evaluate_customer_verification($pdo, $userId, $serviceType = 'self_drive', $drivingLocation = 'city') {
+function evaluate_customer_verification($pdo, $userId, $serviceType = 'self_drive', $drivingLocation = 'city', $checkFilesOnDisk = false) {
     $reqInfo = get_required_documents_for_booking($pdo, $serviceType, $drivingLocation);
     $required = $reqInfo['required'];
     $allTypes = get_supported_document_types();
@@ -1349,29 +1363,63 @@ function evaluate_customer_verification($pdo, $userId, $serviceType = 'self_driv
     $pending = [];
     $rejected = [];
     $expired = [];
+    $checklist = [];
 
     foreach ($required as $dt) {
         $label = $allTypes[$dt]['label'] ?? $dt;
         if (!isset($docs[$dt])) {
             $missing[$dt] = $label;
+            $checklist[] = [
+                'key'        => $dt,
+                'label'      => $label,
+                'status'     => 'not_submitted',
+                'doc'        => null,
+                'file_valid' => false,
+            ];
             continue;
         }
-        $st = $docs[$dt]['status'] ?? 'pending';
+
+        $docRow = $docs[$dt];
+        $fileValid = $checkFilesOnDisk ? is_private_document_file_present($docRow['stored_filename'] ?? '') : true;
+        if ($checkFilesOnDisk && !$fileValid) {
+            $missing[$dt] = $label;
+            $checklist[] = [
+                'key'        => $dt,
+                'label'      => $label,
+                'status'     => 'not_submitted',
+                'doc'        => $docRow,
+                'file_valid' => false,
+            ];
+            continue;
+        }
+
+        $st = $docRow['status'] ?? 'pending';
         if ($st === 'approved') {
             $approved[$dt] = $label;
         } elseif ($st === 'rejected') {
             $rejected[$dt] = [
                 'label'  => $label,
-                'reason' => trim((string)($docs[$dt]['rejection_reason'] ?? 'Rejected by admin')),
+                'reason' => trim((string)($docRow['rejection_reason'] ?? 'Rejected by admin')),
             ];
         } elseif ($st === 'expired') {
             $expired[$dt] = $label;
         } else {
+            $st = 'pending';
             $pending[$dt] = $label;
         }
+
+        $checklist[] = [
+            'key'        => $dt,
+            'label'      => $label,
+            'status'     => $st,
+            'doc'        => $docRow,
+            'file_valid' => $fileValid,
+        ];
     }
 
     $eligible = empty($missing) && empty($pending) && empty($rejected) && empty($expired);
+    $submittedComplete = empty($missing) && empty($rejected) && empty($expired);
+
     $parts = [];
     if (!empty($missing))  $parts[] = 'Missing: ' . implode(', ', $missing);
     if (!empty($pending))  $parts[] = 'Pending admin review: ' . implode(', ', $pending);
@@ -1390,18 +1438,113 @@ function evaluate_customer_verification($pdo, $userId, $serviceType = 'self_driv
         : ('Verification required before ' . $svcLbl . ' booking. ' . implode(' | ', $parts) . '.');
 
     return [
-        'eligible'        => $eligible,
-        'service_type'    => $serviceType,
-        'driving_location'=> $drivingLocation,
-        'required'        => $required,
-        'approved'        => $approved,
-        'missing'         => $missing,
-        'pending'         => $pending,
-        'rejected'        => $rejected,
-        'expired'         => $expired,
-        'nbi_required'    => $reqInfo['nbi_required'],
-        'nbi_reason'      => $reqInfo['nbi_reason'],
-        'summary_message' => $summary,
+        'eligible'           => $eligible,
+        'submitted_complete' => $submittedComplete,
+        'checklist'          => $checklist,
+        'service_type'       => $serviceType,
+        'driving_location'   => $drivingLocation,
+        'required'           => $required,
+        'approved'           => $approved,
+        'missing'            => $missing,
+        'pending'            => $pending,
+        'rejected'           => $rejected,
+        'expired'            => $expired,
+        'nbi_required'       => $reqInfo['nbi_required'],
+        'nbi_reason'         => $reqInfo['nbi_reason'],
+        'summary_message'    => $summary,
+    ];
+}
+
+function sync_user_verification_status($pdo, $userId) {
+    $uid = (int)$userId;
+    if ($uid <= 0) return 'incomplete';
+    try {
+        $st = $pdo->prepare("SELECT verification_status, verification_intent FROM users WHERE id = ? LIMIT 1");
+        $st->execute([$uid]);
+        $u = $st->fetch(PDO::FETCH_ASSOC);
+        if (!$u) return 'incomplete';
+
+        $intent = ($u['verification_intent'] ?? '') === 'with_driver' ? 'with_driver' : 'self_drive';
+        $currStatus = (string)($u['verification_status'] ?? 'incomplete');
+        $eval = evaluate_customer_verification($pdo, $uid, $intent, 'city', false);
+
+        $newStatus = $currStatus;
+        if ($eval['eligible']) {
+            // Do not auto-mark 'verified' unless an admin explicitly approved them (unless already 'verified')
+            if ($currStatus !== 'verified') {
+                $newStatus = 'pending';
+            }
+        } elseif (!empty($eval['rejected'])) {
+            $newStatus = 'rejected';
+        } elseif (!empty($eval['missing']) || !empty($eval['expired'])) {
+            $newStatus = 'incomplete';
+        } elseif ($eval['submitted_complete']) {
+            if ($currStatus === 'verified' || $currStatus === 'rejected' || $currStatus === 'incomplete') {
+                $newStatus = 'pending';
+            }
+        }
+
+        if ($newStatus !== $currStatus) {
+            if ($newStatus === 'verified') {
+                $pdo->prepare("UPDATE users SET verification_status = ? WHERE id = ?")->execute([$newStatus, $uid]);
+            } else {
+                $pdo->prepare("
+                    UPDATE users
+                    SET verification_status = ?,
+                        verification_approved_at = NULL,
+                        verification_approved_by = NULL,
+                        verification_approved_by_name = NULL
+                    WHERE id = ?
+                ")->execute([$newStatus, $uid]);
+            }
+        }
+        return $newStatus;
+    } catch (Throwable $e) {
+        error_log('DriveSphere Sync User Verification Error: ' . $e->getMessage());
+        return 'incomplete';
+    }
+}
+
+function can_admin_approve_renter($pdo, $userId, $serviceType = null) {
+    $uid = (int)$userId;
+    $st = $pdo->prepare("SELECT id, verification_intent FROM users WHERE id = ? AND role = 'customer' LIMIT 1");
+    $st->execute([$uid]);
+    $u = $st->fetch(PDO::FETCH_ASSOC);
+    if (!$u) {
+        return [
+            'allowed' => false,
+            'intent'  => 'self_drive',
+            'eval'    => null,
+            'error'   => 'Customer account not found.',
+        ];
+    }
+    $intent = in_array($serviceType, ['self_drive', 'with_driver'], true)
+        ? $serviceType
+        : (($u['verification_intent'] ?? '') === 'with_driver' ? 'with_driver' : 'self_drive');
+
+    $eval = evaluate_customer_verification($pdo, $uid, $intent, 'city', true);
+    if (!$eval['eligible']) {
+        $issues = [];
+        if (!empty($eval['missing']))  $issues[] = 'Not Submitted / Missing: ' . implode(', ', $eval['missing']);
+        if (!empty($eval['pending']))  $issues[] = 'Pending Review (approve each file first): ' . implode(', ', $eval['pending']);
+        if (!empty($eval['expired']))  $issues[] = 'Expired: ' . implode(', ', $eval['expired']);
+        if (!empty($eval['rejected'])) {
+            $rLabels = array_map(static fn($r) => $r['label'], $eval['rejected']);
+            $issues[] = 'Rejected: ' . implode(', ', $rLabels);
+        }
+        return [
+            'allowed' => false,
+            'intent'  => $intent,
+            'eval'    => $eval,
+            'error'   => 'Cannot mark renter as Verified (' . service_type_short_label($intent) . '). All required documents must be submitted and individually Approved first. Attention needed — ' . implode('; ', $issues) . '.',
+        ];
+    }
+
+    return [
+        'allowed' => true,
+        'intent'  => $intent,
+        'eval'    => $eval,
+        'error'   => '',
     ];
 }
 

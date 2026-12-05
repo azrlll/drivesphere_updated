@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 13;
+    $schemaVersion = 14;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -152,13 +152,19 @@ function ensure_app_schema(PDO $pdo): void {
             $addColIfMissing($pdo, 'reservations', $rCols, 'terms_accepted_at', "DATETIME DEFAULT NULL");
         }
 
-        // 4B. Ensure users.address & terms acceptance columns exist
+        // 4B. Ensure users.address, terms acceptance & renter verification tracking columns exist
         if ($hasTable('users')) {
             $uCols = $getCols($pdo, 'users');
             $addColIfMissing($pdo, 'users', $uCols, 'address', "VARCHAR(255) DEFAULT NULL");
             $addColIfMissing($pdo, 'users', $uCols, 'terms_version_id', "INT DEFAULT NULL");
             $addColIfMissing($pdo, 'users', $uCols, 'terms_version_code', "VARCHAR(32) DEFAULT NULL");
             $addColIfMissing($pdo, 'users', $uCols, 'terms_accepted_at', "DATETIME DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'verification_status', "ENUM('incomplete','pending','verified','rejected') NOT NULL DEFAULT 'incomplete'");
+            $addColIfMissing($pdo, 'users', $uCols, 'verification_intent', "ENUM('self_drive','with_driver') NOT NULL DEFAULT 'self_drive'");
+            $addColIfMissing($pdo, 'users', $uCols, 'verification_submitted_at', "DATETIME DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'verification_approved_at', "DATETIME DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'verification_approved_by', "INT DEFAULT NULL");
+            $addColIfMissing($pdo, 'users', $uCols, 'verification_approved_by_name', "VARCHAR(120) DEFAULT NULL");
         }
 
         // 4C. Ensure rental_contracts table exists (immutable historical snapshot per confirmed booking)

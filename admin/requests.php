@@ -135,7 +135,23 @@ $advCfgReq = get_advance_policy_config($pdo);
               <?php endif; ?>
             </td>
             <td>
+              <?php
+                $reqVerif = !empty($r['user_id'])
+                    ? evaluate_customer_verification($pdo, (int)$r['user_id'], $r['service_type'] ?? 'self_drive', $r['driving_location'] ?? 'city', true)
+                    : ['eligible' => true, 'summary_message' => ''];
+              ?>
               <?= status_badge($r['status']) ?>
+              <?php if ($r['status'] === 'pending'): ?>
+                <div style="margin-top:4px;">
+                  <?php if ($reqVerif['eligible']): ?>
+                    <span class="badge b-green" style="font-size:10px;"><i class="fa-solid fa-id-card-clip"></i> Docs Verified</span>
+                  <?php else: ?>
+                    <a href="<?= $A ?>verifications.php?q=<?= urlencode($r['cust_email'] ?: ($r['driver_name'] ?? '')) ?>" class="badge b-red" style="font-size:10px; text-decoration:none;" title="<?= e($reqVerif['summary_message']) ?>">
+                      <i class="fa-solid fa-triangle-exclamation"></i> Unverified Docs
+                    </a>
+                  <?php endif; ?>
+                </div>
+              <?php endif; ?>
               <?php if (!empty($r['is_same_day'])): ?>
                 <div style="margin-top:4px;"><span style="display:inline-block; font-size:10px; font-weight:800; padding:2px 6px; border-radius:4px; background:#ffedd5; border:1px solid #fdba74; color:#c2410c;"><i class="fa-solid fa-bolt"></i> SAME-DAY REQUEST</span></div>
               <?php endif; ?>
@@ -153,8 +169,11 @@ $advCfgReq = get_advance_policy_config($pdo);
                     <input type="hidden" name="op" value="approve">
                     <input type="hidden" name="id" value="<?= (int)$r['id'] ?>">
                     <input type="hidden" name="back" value="admin/requests.php?tab=<?= urlencode($tab) ?>">
-                    <button class="btn-d btn-sm" title="Approve booking and assign reservation">Approve</button>
+                    <button class="btn-d btn-sm" <?= !$reqVerif['eligible'] ? 'disabled' : '' ?> title="<?= e($reqVerif['eligible'] ? 'Approve booking and assign reservation' : $reqVerif['summary_message']) ?>">Approve</button>
                   </form>
+                  <?php if (!$reqVerif['eligible']): ?>
+                    <a class="btn-o btn-sm" href="<?= $A ?>verifications.php?q=<?= urlencode($r['cust_email'] ?: '') ?>" title="Review customer verification documents">Review Docs</a>
+                  <?php endif; ?>
                   <button type="button" class="btn-r btn-sm" onclick="openRejectModal(<?= (int)$r['id'] ?>, '<?= e(addslashes($r['reference_code'])) ?>', '<?= e(addslashes($vehName)) ?>')" title="Decline with reason">
                     Reject
                   </button>

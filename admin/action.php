@@ -26,6 +26,12 @@ switch ($op) {
         if (!vehicle_is_available($pdo, $r['vehicle_id'], $r['pickup_date'], $r['return_date'], $r['id'])) {
             flash_set('error', 'Cannot approve: the vehicle is not available for those dates (maintenance or overlapping booking).'); break;
         }
+        if (!empty($r['user_id'])) {
+            $bVerif = evaluate_customer_verification($pdo, (int)$r['user_id'], $r['service_type'] ?? 'self_drive', $r['driving_location'] ?? 'city', true);
+            if (!$bVerif['eligible']) {
+                flash_set('error', 'Cannot approve booking: ' . $bVerif['summary_message']); break;
+            }
+        }
         $nowPht = date('Y-m-d H:i:s');
         $isDigitalPay = in_array($r['payment_method'] ?? '', ['GCash', 'Maya', 'Bank Transfer'], true);
         if ($isDigitalPay) {
