@@ -190,6 +190,8 @@ ALTER TABLE `reservations`
   ADD COLUMN IF NOT EXISTS `renter_address` VARCHAR(255) DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS `is_same_day` TINYINT(1) NOT NULL DEFAULT 0;
 
+ALTER TABLE `reservations` ADD INDEX IF NOT EXISTS `idx_res_veh_status_settled` (`vehicle_id`, `status`, `settled_at`, `returned_at`);
+
 CREATE TABLE IF NOT EXISTS `rental_contracts` (
   `id` INT AUTO_INCREMENT PRIMARY KEY,
   `contract_number` VARCHAR(32) NOT NULL UNIQUE,

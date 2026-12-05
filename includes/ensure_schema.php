@@ -12,7 +12,7 @@ function ensure_app_schema(PDO $pdo): void {
     }
     $ranInRequest = true;
 
-    $schemaVersion = 14;
+    $schemaVersion = 15;
     if (PHP_SAPI !== 'cli' && (int)($_SESSION['ds_schema_version'] ?? 0) === $schemaVersion) {
         return;
     }
@@ -517,6 +517,14 @@ function ensure_app_schema(PDO $pdo): void {
                 END
                 WHERE r.daily_rate IS NULL
             ");
+        }
+
+        // 12. Ensure composite index on reservations for fast Most Rented Vehicles analytics
+        if ($hasTable('reservations')) {
+            $resIdx = $pdo->query("SHOW INDEX FROM `reservations` WHERE Key_name = 'idx_res_veh_status_settled'")->fetchAll(PDO::FETCH_ASSOC);
+            if (empty($resIdx)) {
+                $pdo->exec("ALTER TABLE `reservations` ADD INDEX `idx_res_veh_status_settled` (`vehicle_id`, `status`, `settled_at`, `returned_at`)");
+            }
         }
 
         if (PHP_SAPI !== 'cli') {

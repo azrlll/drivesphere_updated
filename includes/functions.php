@@ -2514,3 +2514,213 @@ function publish_new_terms_version($pdo, $versionCode, $title, $effectiveDate, $
         return ['ok' => false, 'error' => 'Failed to publish new terms version: ' . $e->getMessage()];
     }
 }
+
+/**
+ * Resolves live vehicle availability independently of rental popularity.
+ */
+function resolve_vehicle_live_availability(array $v): array {
+    $rawStatus = strtolower(trim((string)($v['status'] ?? 'available')));
+    $isPosted = (int)($v['is_posted'] ?? 1);
+    $activeEnRoute = (int)($v['active_en_route_count'] ?? 0);
+    $activeReserved = (int)($v['active_reserved_count'] ?? 0);
+
+    if ($rawStatus === 'maintenance') {
+        return [
+            'key'        => 'maintenance',
+            'label'      => 'Under Maintenance',
+            'card_bg'    => '#dc2626',
+            'pill_bg'    => '#fee2e2',
+            'pill_color' => '#b91c1c',
+        ];
+    }
+    if ($isPosted === 0) {
+        return [
+            'key'        => 'unlisted',
+            'label'      => 'Unlisted',
+            'card_bg'    => '#475569',
+            'pill_bg'    => '#e2e8f0',
+            'pill_color' => '#334155',
+        ];
+    }
+    if ($activeEnRoute > 0 || $rawStatus === 'rented') {
+        return [
+            'key'        => 'rented',
+            'label'      => 'Rented',
+            'card_bg'    => '#0284c7',
+            'pill_bg'    => '#dbeafe',
+            'pill_color' => '#0369a1',
+        ];
+    }
+    if ($activeReserved > 0) {
+        return [
+            'key'        => 'reserved',
+            'label'      => 'Reserved',
+            'card_bg'    => '#d97706',
+            'pill_bg'    => '#fef3c7',
+            'pill_color' => '#b45309',
+        ];
+    }
+    return [
+        'key'        => 'available',
+        'label'      => 'Available',
+        'card_bg'    => '#0d9488',
+        'pill_bg'    => '#ccfbf1',
+        'pill_color' => '#0d9488',
+    ];
+}
+
+/**
+ * Authoritative query for Most Rented Vehicles on Admin Dashboard and live API.
+ * Counts only completed rentals (1 booking = 1 rental), filters rolling windows
+ * strictly by completion/return date, applies deterministic tie-breaking,
+ * and computes live availability independently.
+ */
+function get_most_rented_vehicles_ranking(PDO $pdo, string $period = '30d', int $branchFilter = 0): array {
+    $periodLabels = [
+        '30d' => 'Last 30 Days',
+        '7d'  => 'Last 7 Days',
+        '90d' => 'Last 90 Days',
+        'all' => 'All-Time Rental History',
+    ];
+    if (!isset($periodLabels[$period])) {
+        $period = '30d';
+    }
+
+    $rankColMap = [
+        'all' => 'COALESCE(cr.rentals_all, 0)',
+        '7d'  => 'COALESCE(cr.rentals_7d, 0)',
+        '30d' => 'COALESCE(cr.rentals_30d, 0)',
+        '90d' => 'COALESCE(cr.rentals_90d, 0)',
+    ];
+    $activeRankExpr = $rankColMap[$period];
+
+    // Anchor rolling cutoffs to PHP Asia/Manila time (matching settled_at / returned_at inserts)
+    $cutoff7d  = date('Y-m-d H:i:s', strtotime('-7 days'));
+    $cutoff30d = date('Y-m-d H:i:s', strtotime('-30 days'));
+    $cutoff90d = date('Y-m-d H:i:s', strtotime('-90 days'));
+
+    $whereSql = $branchFilter > 0 ? 'WHERE v.branch_id = ?' : '';
+    $sql = "
+        SELECT
+            v.id,
+            v.brand,
+            v.make,
+            v.model,
+            v.category,
+            v.status,
+            v.is_posted,
+            v.plate_number,
+            v.image_path,
+            v.image_url,
+            v.transmission,
+            v.daily_rate,
+            v.branch_id,
+            b.name AS branch_name,
+            COALESCE(cr.rentals_all, 0) AS rentals_all,
+            COALESCE(cr.rentals_7d, 0) AS rentals_7d,
+            COALESCE(cr.rentals_30d, 0) AS rentals_30d,
+            COALESCE(cr.rentals_90d, 0) AS rentals_90d,
+            cr.latest_completed_at,
+            {$activeRankExpr} AS period_rentals,
+            COALESCE(ab.active_en_route_count, 0) AS active_en_route_count,
+            COALESCE(ab.active_reserved_count, 0) AS active_reserved_count
+        FROM vehicles v
+        LEFT JOIN branches b ON v.branch_id = b.id
+        LEFT JOIN (
+            SELECT
+                r.vehicle_id,
+                COUNT(DISTINCT r.id) AS rentals_all,
+                COUNT(DISTINCT CASE WHEN COALESCE(r.settled_at, r.returned_at, r.return_date) >= ? THEN r.id END) AS rentals_7d,
+                COUNT(DISTINCT CASE WHEN COALESCE(r.settled_at, r.returned_at, r.return_date) >= ? THEN r.id END) AS rentals_30d,
+                COUNT(DISTINCT CASE WHEN COALESCE(r.settled_at, r.returned_at, r.return_date) >= ? THEN r.id END) AS rentals_90d,
+                MAX(COALESCE(r.settled_at, r.returned_at, r.return_date)) AS latest_completed_at
+            FROM reservations r
+            WHERE r.status = 'completed'
+            GROUP BY r.vehicle_id
+        ) cr ON cr.vehicle_id = v.id
+        LEFT JOIN (
+            SELECT
+                vehicle_id,
+                SUM(status = 'en_route') AS active_en_route_count,
+                SUM(status = 'reserved') AS active_reserved_count
+            FROM reservations
+            WHERE status IN ('en_route', 'reserved')
+            GROUP BY vehicle_id
+        ) ab ON ab.vehicle_id = v.id
+        {$whereSql}
+        ORDER BY
+            period_rentals DESC,
+            rentals_all DESC,
+            COALESCE(cr.latest_completed_at, '1970-01-01 00:00:00') DESC,
+            v.id ASC
+    ";
+
+    $params = [$cutoff7d, $cutoff30d, $cutoff90d];
+    if ($branchFilter > 0) {
+        $params[] = $branchFilter;
+    }
+
+    $stmt = $pdo->prepare($sql);
+    $stmt->execute($params);
+    $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
+
+    $allRanked = [];
+    $fpRows = [];
+    foreach ($rows as $idx => $row) {
+        $vId = (int)$row['id'];
+        $rankNum = $idx + 1;
+        $fullName = trim(((string)($row['brand'] ?: $row['make'])) . ' ' . (string)$row['model']);
+        $specStr = trim((string)$row['category']) . ' · ' . trim((string)$row['transmission']);
+        $avail = resolve_vehicle_live_availability($row);
+
+        $item = [
+            'rank'                => $rankNum,
+            'id'                  => $vId,
+            'name'                => $fullName,
+            'brand'               => (string)($row['brand'] ?? ''),
+            'make'                => (string)($row['make'] ?? ''),
+            'model'               => (string)($row['model'] ?? ''),
+            'category'            => (string)($row['category'] ?? ''),
+            'transmission'        => (string)($row['transmission'] ?? ''),
+            'spec'                => $specStr,
+            'plate_number'        => (string)($row['plate_number'] ?? ''),
+            'daily_rate'          => (float)$row['daily_rate'],
+            'branch_id'           => (int)($row['branch_id'] ?? 0),
+            'branch_name'         => (string)($row['branch_name'] ?: 'Unassigned'),
+            'image_url'           => vehicle_image_url($row['image_path'] ?: $row['image_url']),
+            'period_rentals'      => (int)$row['period_rentals'],
+            'rentals_all'         => (int)$row['rentals_all'],
+            'rentals_7d'          => (int)$row['rentals_7d'],
+            'rentals_30d'         => (int)$row['rentals_30d'],
+            'rentals_90d'         => (int)$row['rentals_90d'],
+            'latest_completed_at' => $row['latest_completed_at'] ?: null,
+            'availability'        => $avail,
+            'manage_url'          => BASE_URL . 'admin/manage.php?vehicle_id=' . $vId,
+            'edit_url'            => BASE_URL . 'admin/vehicle_form.php?id=' . $vId,
+        ];
+        $allRanked[] = $item;
+        $fpRows[] = [
+            $vId,
+            $rankNum,
+            $item['period_rentals'],
+            $item['rentals_all'],
+            $item['latest_completed_at'],
+            $avail['key'],
+            $item['name'],
+            $item['branch_name'],
+            $item['daily_rate'],
+        ];
+    }
+
+    return [
+        'period'        => $period,
+        'period_label'  => $periodLabels[$period],
+        'period_labels' => $periodLabels,
+        'branch'        => $branchFilter,
+        'total_units'   => count($allRanked),
+        'fingerprint'   => sha1($period . '|' . $branchFilter . '|' . json_encode($fpRows)),
+        'updated_at'    => date('Y-m-d H:i:s'),
+        'top5'          => array_slice($allRanked, 0, 5),
+        'all_ranked'    => $allRanked,
+    ];
+}

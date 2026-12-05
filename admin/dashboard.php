@@ -63,54 +63,13 @@ $dashRented = round(($pctRented / 100) * $circumference);
 $dashMaint  = round(($pctMaint / 100) * $circumference);
 $dashRes    = round(($pctRes / 100) * $circumference);
 
-// 2. Real MySQL Most Rented Vehicles Analytics (respects branch & period re-ranking)
-$period = $_GET['period'] ?? 'all';
-if (!in_array($period, ['all', '30d', '90d', '7d'], true)) {
-    $period = 'all';
-}
-$periodLabels = [
-    'all' => 'All-Time Rental History',
-    '30d' => 'Last 30 Days',
-    '90d' => 'Last 90 Days',
-    '7d'  => 'Last 7 Days',
-];
-$rankColMap = [
-    'all' => 'rentals_completed',
-    '30d' => 'rentals_30d',
-    '90d' => 'rentals_90d',
-    '7d'  => 'rentals_7d',
-];
-$activeRankCol = $rankColMap[$period];
-
-$rankedWhere = $branchFilter > 0 ? "WHERE v.branch_id = $branchFilter" : "";
-$rankedStmt = $pdo->query("
-    SELECT 
-        v.id, 
-        v.brand, 
-        v.make, 
-        v.model, 
-        v.category, 
-        v.status, 
-        v.plate_number,
-        v.image_path, 
-        v.image_url, 
-        v.transmission, 
-        v.daily_rate,
-        v.branch_id,
-        b.name AS branch_name,
-        COUNT(r.id) as rentals_completed,
-        COUNT(CASE WHEN r.created_at >= DATE_SUB(NOW(), INTERVAL 7 DAY) THEN 1 END) as rentals_7d,
-        COUNT(CASE WHEN r.created_at >= DATE_SUB(NOW(), INTERVAL 30 DAY) THEN 1 END) as rentals_30d,
-        COUNT(CASE WHEN r.created_at >= DATE_SUB(NOW(), INTERVAL 90 DAY) THEN 1 END) as rentals_90d
-    FROM vehicles v
-    LEFT JOIN branches b ON v.branch_id = b.id
-    LEFT JOIN reservations r ON v.id = r.vehicle_id AND r.status = 'completed'
-    $rankedWhere
-    GROUP BY v.id
-    ORDER BY {$activeRankCol} DESC, rentals_completed DESC, v.id ASC
-");
-$allRankedVehicles = $rankedStmt->fetchAll(PDO::FETCH_ASSOC);
-$top5 = array_slice($allRankedVehicles, 0, 5);
+// 2. Real MySQL Most Rented Vehicles Analytics (respects branch & period completion-date re-ranking)
+$period = isset($_GET['period']) ? (string)$_GET['period'] : '30d';
+$mostRentedData = get_most_rented_vehicles_ranking($pdo, $period, $branchFilter);
+$period = $mostRentedData['period'];
+$periodLabels = $mostRentedData['period_labels'];
+$allRankedVehicles = $mostRentedData['all_ranked'];
+$top5 = $mostRentedData['top5'];
 
 // 3. Real "Needs Attention" items queried directly from MySQL
 $attnItems = [];
@@ -342,25 +301,83 @@ $currentMonthLabel = date('F Y');
     </div>
   </div>
 
+  <style>
+    @keyframes dsRankFlash {
+      0% { box-shadow: 0 0 0 3px rgba(13, 148, 136, 0.38); transform: translateY(-2px); }
+      100% { box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08); transform: translateY(0); }
+    }
+    .adm-vehicle-card.ds-rank-updated {
+      animation: dsRankFlash 1.4s ease-out;
+    }
+    .ds-live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 11px;
+      font-weight: 700;
+      color: #0d9488;
+      background: #f0fdfa;
+      border: 1px solid #99f6e4;
+      padding: 3px 9px;
+      border-radius: 999px;
+    }
+    .ds-live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #0d9488;
+      display: inline-block;
+    }
+    .ds-modal-period-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 10px;
+    }
+    .ds-modal-period-btn {
+      background: #ffffff;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      border-radius: 999px;
+      padding: 4px 11px;
+      font-size: 11.5px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+    .ds-modal-period-btn:hover {
+      border-color: #0284c7;
+      color: #0284c7;
+    }
+    .ds-modal-period-btn.is-active {
+      background: #0f172a;
+      border-color: #0f172a;
+      color: #ffffff;
+    }
+  </style>
+
   <!-- Top 5 Most Rented Vehicles Section -->
   <div class="adm-section-header" style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:10px;">
-    <div style="display:flex; align-items:center; gap:8px;">
+    <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
       <span class="adm-title-bar"></span>
       <h2 class="adm-section-title" style="margin:0;">Most Rented Vehicles</h2>
-      <button type="button" onclick="openRankingsModal()" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; cursor:pointer; margin-left:6px; display:inline-flex; align-items:center; gap:4px;">
-        <i class="fa-solid fa-list-ol"></i> View All (<?= count($allRankedVehicles) ?> Units)
+      <button type="button" id="viewAllRankingsBtn" onclick="openRankingsModal()" style="background:#e0f2fe; color:#0369a1; border:1px solid #bae6fd; font-size:11px; font-weight:700; padding:4px 10px; border-radius:6px; cursor:pointer; margin-left:4px; display:inline-flex; align-items:center; gap:4px;">
+        <i class="fa-solid fa-list-ol"></i> View All (<span id="viewAllUnitCount"><?= count($allRankedVehicles) ?></span> Units)
       </button>
+      <span class="ds-live-pill" id="mostRentedLiveStatus" title="Completed rentals sync automatically when returns are confirmed">
+        <span class="ds-live-dot"></span> Live
+      </span>
     </div>
 
     <!-- Real Re-Ranking Rolling Window Dropdown -->
     <div class="adm-rolling-wrap">
-      <button type="button" class="adm-badge-rolling" id="btnRollingWindow" aria-haspopup="true" aria-expanded="false" title="Filter and re-rank by time period">
+      <button type="button" class="adm-badge-rolling" id="btnRollingWindow" aria-haspopup="true" aria-expanded="false" title="Filter and re-rank by completed return date">
         <span id="rollingWindowLabel"><?= e($periodLabels[$period]) ?></span>
         <i class="fa-solid fa-chevron-down" style="font-size:9px;opacity:0.7"></i>
       </button>
       <div class="adm-rolling-dropdown" id="rollingDropdown">
         <?php foreach ($periodLabels as $pKey => $pLbl): ?>
-          <a href="dashboard.php?branch=<?= $branchFilter > 0 ? $branchFilter : 'all' ?>&period=<?= $pKey ?>" class="adm-rolling-opt <?= $period === $pKey ? 'is-active' : '' ?>" style="display:block; text-decoration:none;">
+          <a href="dashboard.php?branch=<?= $branchFilter > 0 ? $branchFilter : 'all' ?>&period=<?= e($pKey) ?>" data-period="<?= e($pKey) ?>" class="adm-rolling-opt <?= $period === $pKey ? 'is-active' : '' ?>" style="display:block; text-decoration:none;">
             <?= e($pLbl) ?>
           </a>
         <?php endforeach; ?>
@@ -368,38 +385,41 @@ $currentMonthLabel = date('F Y');
     </div>
   </div>
 
-  <div class="adm-top-grid">
-    <?php foreach ($top5 as $idx => $v):
-      $rankNum = $idx + 1;
-      $vehicleImg = vehicle_image_url($v['image_path'] ?: $v['image_url']);
-      $fullName = ($v['brand'] ?: $v['make']) . ' ' . $v['model'];
-      $specStr = $v['category'] . ' · ' . $v['transmission'];
-      $statusColor = $v['status'] === 'available' ? '#0d9488' : ($v['status'] === 'rented' ? '#0284c7' : '#dc2626');
-      $periodCount = (int)$v[$activeRankCol];
-    ?>
-      <a href="<?= $A ?>manage.php?vehicle_id=<?= (int)$v['id'] ?>" class="adm-vehicle-card" title="Manage <?= e($fullName) ?> in fleet catalog">
-        <div class="adm-card-media" style="position:relative;">
-          <img src="<?= e($vehicleImg) ?>" alt="<?= e($fullName) ?>" loading="lazy">
-          <span style="position:absolute; top:8px; left:8px; background:rgba(15,23,42,0.85); color:#ffffff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px; backdrop-filter:blur(4px);">
-            #<?= $rankNum ?> Top
-          </span>
-          <span style="position:absolute; top:8px; right:8px; background:<?= $statusColor ?>; color:#ffffff; font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:6px; text-transform:uppercase;">
-            <?= e($v['status']) ?>
-          </span>
-        </div>
-        <div class="adm-card-body">
-          <h3 class="adm-vehicle-name"><?= e($fullName) ?></h3>
-          <p class="adm-vehicle-spec"><?= e($specStr) ?></p>
-          <div class="adm-rate-pill">
-            <span class="adm-rate-lbl">Completed</span>
-            <span class="adm-rate-val">
-              <b class="adm-rate-number"><?= $periodCount ?></b>
-              <small>rental<?= $periodCount === 1 ? '' : 's' ?></small>
+  <div class="adm-top-grid" id="mostRentedGrid">
+    <?php if (empty($top5)): ?>
+      <div style="grid-column:1 / -1; background:#ffffff; border:1px dashed #cbd5e1; border-radius:12px; padding:24px; text-align:center; color:#64748b; font-size:13px;">
+        No vehicles found for the selected fleet filter.
+      </div>
+    <?php else: ?>
+      <?php foreach ($top5 as $v):
+        $rankNum = (int)$v['rank'];
+        $avail = $v['availability'];
+        $periodCount = (int)$v['period_rentals'];
+      ?>
+        <a href="<?= e($v['manage_url']) ?>" class="adm-vehicle-card" data-vehicle-id="<?= (int)$v['id'] ?>" title="Manage <?= e($v['name']) ?> in fleet catalog">
+          <div class="adm-card-media" style="position:relative;">
+            <img src="<?= e($v['image_url']) ?>" alt="<?= e($v['name']) ?>" loading="lazy">
+            <span style="position:absolute; top:8px; left:8px; background:rgba(15,23,42,0.85); color:#ffffff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px; backdrop-filter:blur(4px);">
+              #<?= $rankNum ?> Top
+            </span>
+            <span style="position:absolute; top:8px; right:8px; background:<?= e($avail['card_bg']) ?>; color:#ffffff; font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:6px; text-transform:uppercase;">
+              <?= e($avail['label']) ?>
             </span>
           </div>
-        </div>
-      </a>
-    <?php endforeach; ?>
+          <div class="adm-card-body">
+            <h3 class="adm-vehicle-name"><?= e($v['name']) ?></h3>
+            <p class="adm-vehicle-spec"><?= e($v['spec']) ?></p>
+            <div class="adm-rate-pill">
+              <span class="adm-rate-lbl">Completed</span>
+              <span class="adm-rate-val">
+                <b class="adm-rate-number"><?= $periodCount ?></b>
+                <small>rental<?= $periodCount === 1 ? '' : 's' ?></small>
+              </span>
+            </div>
+          </div>
+        </a>
+      <?php endforeach; ?>
+    <?php endif; ?>
   </div>
 
   <!-- Bottom Operations Section: 2 Columns -->
@@ -540,16 +560,21 @@ $currentMonthLabel = date('F Y');
 
 <!-- Modal: View All Most Rented Vehicles -->
 <div id="rankingsModal" style="display:none; position:fixed; inset:0; background:rgba(15,23,42,0.6); z-index:9999; align-items:center; justify-content:center; padding:20px; backdrop-filter:blur(3px);">
-  <div style="background:#ffffff; width:100%; max-width:860px; max-height:85vh; border-radius:16px; box-shadow:0 20px 40px rgba(0,0,0,0.25); display:flex; flex-direction:column; overflow:hidden;">
-    <div style="padding:18px 24px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:center; background:#f8fafc;">
+  <div style="background:#ffffff; width:100%; max-width:900px; max-height:86vh; border-radius:16px; box-shadow:0 20px 40px rgba(0,0,0,0.25); display:flex; flex-direction:column; overflow:hidden;">
+    <div style="padding:18px 24px; border-bottom:1px solid #e2e8f0; display:flex; justify-content:space-between; align-items:flex-start; gap:12px; background:#f8fafc;">
       <div>
-        <h3 style="margin:0; font-size:18px; font-weight:800; color:#0f172a;">Fleet Rental Rankings (<?= count($allRankedVehicles) ?> Vehicles &middot; <?= e($periodLabels[$period]) ?>)</h3>
-        <p style="margin:4px 0 0; font-size:12px; color:#64748b;">Ranked by completed customer reservations queried directly from MySQL records</p>
+        <h3 id="rankingsModalTitle" style="margin:0; font-size:18px; font-weight:800; color:#0f172a;">Fleet Rental Rankings (<?= count($allRankedVehicles) ?> Vehicles &middot; <?= e($periodLabels[$period]) ?>)</h3>
+        <p style="margin:4px 0 0; font-size:12px; color:#64748b;">Ranked by completed customer rentals filtered by actual return/settlement date</p>
+        <div class="ds-modal-period-pills" id="modalPeriodPills">
+          <?php foreach ($periodLabels as $pKey => $pLbl): ?>
+            <button type="button" class="ds-modal-period-btn <?= $period === $pKey ? 'is-active' : '' ?>" data-period="<?= e($pKey) ?>"><?= e($pLbl) ?></button>
+          <?php endforeach; ?>
+        </div>
       </div>
-      <button type="button" onclick="closeRankingsModal()" style="background:transparent; border:none; font-size:20px; color:#64748b; cursor:pointer; padding:4px 8px;">&times;</button>
+      <button type="button" onclick="closeRankingsModal()" aria-label="Close modal" style="background:transparent; border:none; font-size:20px; color:#64748b; cursor:pointer; padding:4px 8px;">&times;</button>
     </div>
 
-    <div style="overflow-y:auto; padding:16px 24px; flex:1;">
+    <div style="overflow:auto; padding:16px 24px; flex:1;">
       <table style="width:100%; border-collapse:collapse; font-size:13px;">
         <thead>
           <tr style="border-bottom:2px solid #e2e8f0; text-align:left; color:#64748b; font-size:11px; text-transform:uppercase;">
@@ -557,45 +582,55 @@ $currentMonthLabel = date('F Y');
             <th style="padding:8px 10px;">Vehicle</th>
             <th style="padding:8px 10px;">Hub Branch</th>
             <th style="padding:8px 10px; text-align:center;">Completed Rentals</th>
-            <th style="padding:8px 10px;">Status</th>
+            <th style="padding:8px 10px;">Availability</th>
             <th style="padding:8px 10px; text-align:right;">Daily Tariff</th>
             <th style="padding:8px 10px; text-align:center;">Action</th>
           </tr>
         </thead>
-        <tbody>
-          <?php foreach ($allRankedVehicles as $idx => $rv):
-            $rankNum = $idx + 1;
-            $vImg = vehicle_image_url($rv['image_path'] ?: $rv['image_url']);
-            $fullName = ($rv['brand'] ?: $rv['make']) . ' ' . $rv['model'];
-          ?>
-            <tr style="border-bottom:1px solid #f1f5f9;">
-              <td style="padding:10px; font-weight:800; color:<?= $rankNum <= 3 ? '#0284c7' : '#64748b' ?>;">#<?= $rankNum ?></td>
-              <td style="padding:10px;">
-                <div style="display:flex; align-items:center; gap:10px;">
-                  <img src="<?= e($vImg) ?>" alt="<?= e($fullName) ?>" style="width:46px; height:32px; object-fit:cover; border-radius:6px; background:#f1f5f9;">
-                  <div>
-                    <div style="font-weight:700; color:#0f172a;"><?= e($fullName) ?></div>
-                    <div style="font-size:11px; color:#64748b;"><?= e($rv['category']) ?> &middot; <?= e($rv['plate_number']) ?></div>
-                  </div>
-                </div>
-              </td>
-              <td style="padding:10px; font-size:12px; color:#475569;"><?= e($rv['branch_name'] ?: 'Unassigned') ?></td>
-              <td style="padding:10px; text-align:center;">
-                <span style="display:inline-block; background:#f1f5f9; padding:3px 10px; border-radius:12px; font-weight:800; color:#0f172a;">
-                  <?= (int)$rv[$activeRankCol] ?>
-                </span>
-              </td>
-              <td style="padding:10px;">
-                <span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px; text-transform:uppercase; <?= $rv['status'] === 'available' ? 'background:#ccfbf1;color:#0d9488;' : ($rv['status'] === 'rented' ? 'background:#dbeafe;color:#0369a1;' : 'background:#fee2e2;color:#dc2626;') ?>">
-                  <?= e($rv['status']) ?>
-                </span>
-              </td>
-              <td style="padding:10px; text-align:right; font-weight:700; color:#0f172a;">₱<?= number_format($rv['daily_rate'], 0) ?></td>
-              <td style="padding:10px; text-align:center;">
-                <a href="<?= $A ?>vehicle_form.php?id=<?= (int)$rv['id'] ?>" style="display:inline-block; padding:4px 10px; background:#f1f5f9; color:#0284c7; text-decoration:none; border-radius:6px; font-size:11px; font-weight:700;">Manage</a>
-              </td>
+        <tbody id="rankingsModalBody">
+          <?php if (empty($allRankedVehicles)): ?>
+            <tr>
+              <td colspan="7" style="padding:24px; text-align:center; color:#64748b;">No vehicles found for the selected fleet filter.</td>
             </tr>
-          <?php endforeach; ?>
+          <?php else: ?>
+            <?php foreach ($allRankedVehicles as $rv):
+              $rankNum = (int)$rv['rank'];
+              $avail = $rv['availability'];
+              $pCnt = (int)$rv['period_rentals'];
+              $allCnt = (int)$rv['rentals_all'];
+            ?>
+              <tr style="border-bottom:1px solid #f1f5f9;">
+                <td style="padding:10px; font-weight:800; color:<?= $rankNum <= 3 ? '#0284c7' : '#64748b' ?>;">#<?= $rankNum ?></td>
+                <td style="padding:10px;">
+                  <div style="display:flex; align-items:center; gap:10px;">
+                    <img src="<?= e($rv['image_url']) ?>" alt="<?= e($rv['name']) ?>" style="width:46px; height:32px; object-fit:cover; border-radius:6px; background:#f1f5f9;">
+                    <div>
+                      <div style="font-weight:700; color:#0f172a;"><?= e($rv['name']) ?></div>
+                      <div style="font-size:11px; color:#64748b;"><?= e($rv['category']) ?> &middot; <?= e($rv['plate_number']) ?></div>
+                    </div>
+                  </div>
+                </td>
+                <td style="padding:10px; font-size:12px; color:#475569;"><?= e($rv['branch_name']) ?></td>
+                <td style="padding:10px; text-align:center;">
+                  <span style="display:inline-block; background:#f1f5f9; padding:3px 10px; border-radius:12px; font-weight:800; color:#0f172a;">
+                    <?= $pCnt ?>
+                  </span>
+                  <?php if ($period !== 'all' && $allCnt !== $pCnt): ?>
+                    <div style="font-size:10.5px; color:#64748b; margin-top:2px;"><?= $allCnt ?> all-time</div>
+                  <?php endif; ?>
+                </td>
+                <td style="padding:10px;">
+                  <span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px; text-transform:uppercase; background:<?= e($avail['pill_bg']) ?>; color:<?= e($avail['pill_color']) ?>;">
+                    <?= e($avail['label']) ?>
+                  </span>
+                </td>
+                <td style="padding:10px; text-align:right; font-weight:700; color:#0f172a;">₱<?= number_format($rv['daily_rate'], 0) ?></td>
+                <td style="padding:10px; text-align:center;">
+                  <a href="<?= e($rv['edit_url']) ?>" style="display:inline-block; padding:4px 10px; background:#f1f5f9; color:#0284c7; text-decoration:none; border-radius:6px; font-size:11px; font-weight:700;">Manage</a>
+                </td>
+              </tr>
+            <?php endforeach; ?>
+          <?php endif; ?>
         </tbody>
       </table>
     </div>
@@ -618,7 +653,169 @@ function closeRankingsModal() {
 document.addEventListener('DOMContentLoaded', function() {
   const btnRolling = document.getElementById('btnRollingWindow');
   const rollingDropdown = document.getElementById('rollingDropdown');
+  const rollingLabel = document.getElementById('rollingWindowLabel');
+  const mostRentedGrid = document.getElementById('mostRentedGrid');
+  const rankingsModal = document.getElementById('rankingsModal');
+  const rankingsModalTitle = document.getElementById('rankingsModalTitle');
+  const rankingsModalBody = document.getElementById('rankingsModalBody');
+  const viewAllUnitCount = document.getElementById('viewAllUnitCount');
+  const liveStatusPill = document.getElementById('mostRentedLiveStatus');
   const monthDropdown = document.getElementById('monthDropdownMenu');
+
+  let currentPeriod = <?= json_encode($period) ?>;
+  const currentBranch = <?= (int)$branchFilter ?>;
+  let currentFingerprint = <?= json_encode($mostRentedData['fingerprint']) ?>;
+  let prevCountsMap = {};
+  <?php foreach ($allRankedVehicles as $rv): ?>
+  prevCountsMap[<?= (int)$rv['id'] ?>] = <?= (int)$rv['period_rentals'] ?>;
+  <?php endforeach; ?>
+  const apiUrlBase = <?= json_encode(BASE_URL . 'admin/most_rented_api.php') ?>;
+  let fetchInFlight = false;
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+  }
+
+  function renderTop5Cards(items, changedIds) {
+    if (!mostRentedGrid) return;
+    if (!items || !items.length) {
+      mostRentedGrid.innerHTML = '<div style="grid-column:1 / -1; background:#ffffff; border:1px dashed #cbd5e1; border-radius:12px; padding:24px; text-align:center; color:#64748b; font-size:13px;">No vehicles found for the selected fleet filter.</div>';
+      return;
+    }
+    mostRentedGrid.innerHTML = items.map(function(v) {
+      const cnt = Number(v.period_rentals) || 0;
+      const avail = v.availability || { card_bg: '#0d9488', label: 'Available' };
+      const flashCls = changedIds && changedIds[v.id] ? ' ds-rank-updated' : '';
+      return '<a href="' + escapeHtml(v.manage_url) + '" class="adm-vehicle-card' + flashCls + '" data-vehicle-id="' + Number(v.id) + '" title="Manage ' + escapeHtml(v.name) + ' in fleet catalog">' +
+        '<div class="adm-card-media" style="position:relative;">' +
+          '<img src="' + escapeHtml(v.image_url) + '" alt="' + escapeHtml(v.name) + '" loading="lazy">' +
+          '<span style="position:absolute; top:8px; left:8px; background:rgba(15,23,42,0.85); color:#ffffff; font-size:10px; font-weight:800; padding:2px 7px; border-radius:6px; backdrop-filter:blur(4px);">#' + Number(v.rank) + ' Top</span>' +
+          '<span style="position:absolute; top:8px; right:8px; background:' + escapeHtml(avail.card_bg) + '; color:#ffffff; font-size:9.5px; font-weight:700; padding:2px 6px; border-radius:6px; text-transform:uppercase;">' + escapeHtml(avail.label) + '</span>' +
+        '</div>' +
+        '<div class="adm-card-body">' +
+          '<h3 class="adm-vehicle-name">' + escapeHtml(v.name) + '</h3>' +
+          '<p class="adm-vehicle-spec">' + escapeHtml(v.spec) + '</p>' +
+          '<div class="adm-rate-pill">' +
+            '<span class="adm-rate-lbl">Completed</span>' +
+            '<span class="adm-rate-val">' +
+              '<b class="adm-rate-number">' + cnt + '</b>' +
+              '<small>rental' + (cnt === 1 ? '' : 's') + '</small>' +
+            '</span>' +
+          '</div>' +
+        '</div>' +
+      '</a>';
+    }).join('');
+  }
+
+  function renderRankingsModalTable(items, period, periodLabel, totalUnits) {
+    if (viewAllUnitCount) viewAllUnitCount.textContent = String(totalUnits || 0);
+    if (rankingsModalTitle) {
+      rankingsModalTitle.textContent = 'Fleet Rental Rankings (' + (totalUnits || 0) + ' Vehicles \u00b7 ' + (periodLabel || '') + ')';
+    }
+    if (!rankingsModalBody) return;
+    if (!items || !items.length) {
+      rankingsModalBody.innerHTML = '<tr><td colspan="7" style="padding:24px; text-align:center; color:#64748b;">No vehicles found for the selected fleet filter.</td></tr>';
+      return;
+    }
+    rankingsModalBody.innerHTML = items.map(function(rv) {
+      const rankNum = Number(rv.rank) || 0;
+      const pCnt = Number(rv.period_rentals) || 0;
+      const allCnt = Number(rv.rentals_all) || 0;
+      const avail = rv.availability || { pill_bg: '#ccfbf1', pill_color: '#0d9488', label: 'Available' };
+      const allSub = (period !== 'all' && allCnt !== pCnt)
+        ? '<div style="font-size:10.5px; color:#64748b; margin-top:2px;">' + allCnt + ' all-time</div>'
+        : '';
+      const tariff = Number(rv.daily_rate || 0).toLocaleString('en-US', { maximumFractionDigits: 0 });
+      return '<tr style="border-bottom:1px solid #f1f5f9;">' +
+        '<td style="padding:10px; font-weight:800; color:' + (rankNum <= 3 ? '#0284c7' : '#64748b') + ';">#' + rankNum + '</td>' +
+        '<td style="padding:10px;">' +
+          '<div style="display:flex; align-items:center; gap:10px;">' +
+            '<img src="' + escapeHtml(rv.image_url) + '" alt="' + escapeHtml(rv.name) + '" style="width:46px; height:32px; object-fit:cover; border-radius:6px; background:#f1f5f9;">' +
+            '<div>' +
+              '<div style="font-weight:700; color:#0f172a;">' + escapeHtml(rv.name) + '</div>' +
+              '<div style="font-size:11px; color:#64748b;">' + escapeHtml(rv.category) + ' &middot; ' + escapeHtml(rv.plate_number) + '</div>' +
+            '</div>' +
+          '</div>' +
+        '</td>' +
+        '<td style="padding:10px; font-size:12px; color:#475569;">' + escapeHtml(rv.branch_name) + '</td>' +
+        '<td style="padding:10px; text-align:center;">' +
+          '<span style="display:inline-block; background:#f1f5f9; padding:3px 10px; border-radius:12px; font-weight:800; color:#0f172a;">' + pCnt + '</span>' +
+          allSub +
+        '</td>' +
+        '<td style="padding:10px;">' +
+          '<span style="font-size:11px; font-weight:700; padding:2px 8px; border-radius:4px; text-transform:uppercase; background:' + escapeHtml(avail.pill_bg) + '; color:' + escapeHtml(avail.pill_color) + ';">' + escapeHtml(avail.label) + '</span>' +
+        '</td>' +
+        '<td style="padding:10px; text-align:right; font-weight:700; color:#0f172a;">\u20b1' + tariff + '</td>' +
+        '<td style="padding:10px; text-align:center;">' +
+          '<a href="' + escapeHtml(rv.edit_url) + '" style="display:inline-block; padding:4px 10px; background:#f1f5f9; color:#0284c7; text-decoration:none; border-radius:6px; font-size:11px; font-weight:700;">Manage</a>' +
+        '</td>' +
+      '</tr>';
+    }).join('');
+  }
+
+  function syncPeriodSelectors(activePeriod, periodLabel) {
+    if (rollingLabel && periodLabel) rollingLabel.textContent = periodLabel;
+    document.querySelectorAll('#rollingDropdown .adm-rolling-opt[data-period]').forEach(function(opt) {
+      opt.classList.toggle('is-active', opt.getAttribute('data-period') === activePeriod);
+    });
+    document.querySelectorAll('#modalPeriodPills .ds-modal-period-btn[data-period]').forEach(function(btn) {
+      btn.classList.toggle('is-active', btn.getAttribute('data-period') === activePeriod);
+    });
+  }
+
+  function fetchMostRentedVehicles(periodOverride, highlightChanges) {
+    if (fetchInFlight && !periodOverride) return;
+    const targetPeriod = periodOverride || currentPeriod;
+    const periodChanged = targetPeriod !== currentPeriod;
+    fetchInFlight = true;
+    const url = apiUrlBase + '?period=' + encodeURIComponent(targetPeriod) + '&branch=' + encodeURIComponent(currentBranch) + '&_=' + Date.now();
+    fetch(url, { cache: 'no-store', credentials: 'same-origin' })
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(data) {
+        if (!data || !data.ok) return;
+        const shouldRender = periodChanged || (data.fingerprint !== currentFingerprint);
+        currentPeriod = data.period || targetPeriod;
+        syncPeriodSelectors(currentPeriod, data.period_label);
+        if (periodChanged && window.history && window.history.replaceState) {
+          const params = new URLSearchParams(window.location.search);
+          params.set('period', currentPeriod);
+          window.history.replaceState(null, '', window.location.pathname + '?' + params.toString());
+        }
+        if (shouldRender) {
+          const changedIds = {};
+          const nextMap = {};
+          (data.all_ranked || []).forEach(function(item) {
+            nextMap[item.id] = Number(item.period_rentals) || 0;
+            if (highlightChanges && !periodChanged && prevCountsMap[item.id] !== undefined && prevCountsMap[item.id] !== nextMap[item.id]) {
+              changedIds[item.id] = true;
+            }
+          });
+          prevCountsMap = nextMap;
+          currentFingerprint = data.fingerprint || '';
+          renderTop5Cards(data.top5 || [], changedIds);
+          renderRankingsModalTable(data.all_ranked || [], currentPeriod, data.period_label, data.total_units || 0);
+        }
+        if (liveStatusPill) {
+          const now = new Date();
+          liveStatusPill.title = 'Last synced at ' + now.toLocaleTimeString();
+        }
+      })
+      .catch(function() {})
+      .finally(function() {
+        fetchInFlight = false;
+      });
+  }
+
+  // Coordinate with admin_footer.php live polling so Most Rented Vehicles refreshes without full reload
+  window.dsOnLiveStateChange = function() {
+    fetchMostRentedVehicles(null, true);
+    return true;
+  };
 
   if (btnRolling && rollingDropdown) {
     btnRolling.addEventListener('click', function(e) {
@@ -628,7 +825,51 @@ document.addEventListener('DOMContentLoaded', function() {
       btnRolling.setAttribute('aria-expanded', !isOpen);
       if (monthDropdown) monthDropdown.classList.remove('is-open');
     });
+
+    rollingDropdown.querySelectorAll('.adm-rolling-opt[data-period]').forEach(function(opt) {
+      opt.addEventListener('click', function(e) {
+        e.preventDefault();
+        const p = opt.getAttribute('data-period') || '30d';
+        rollingDropdown.classList.remove('is-open');
+        btnRolling.setAttribute('aria-expanded', 'false');
+        fetchMostRentedVehicles(p, false);
+      });
+    });
   }
+
+  document.querySelectorAll('#modalPeriodPills .ds-modal-period-btn[data-period]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      const p = btn.getAttribute('data-period') || '30d';
+      fetchMostRentedVehicles(p, false);
+    });
+  });
+
+  if (rankingsModal) {
+    rankingsModal.addEventListener('click', function(e) {
+      if (e.target === rankingsModal) closeRankingsModal();
+    });
+    document.addEventListener('keydown', function(e) {
+      if (e.key === 'Escape' && rankingsModal.style.display === 'flex') {
+        closeRankingsModal();
+      }
+    });
+  }
+
+  // Dedicated real-time polling + tab focus sync
+  setInterval(function() {
+    if (document.visibilityState === 'visible') {
+      fetchMostRentedVehicles(null, true);
+    }
+  }, 5000);
+
+  document.addEventListener('visibilitychange', function() {
+    if (document.visibilityState === 'visible') {
+      fetchMostRentedVehicles(null, true);
+    }
+  });
+  window.addEventListener('focus', function() {
+    fetchMostRentedVehicles(null, true);
+  });
 
   // DYNAMIC DISPATCH CALENDAR (100% Real DB Counts + Dynamic Months Around Today)
   const todayYear = <?= $nowYear ?>;

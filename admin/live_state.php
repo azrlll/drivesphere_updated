@@ -38,7 +38,9 @@ try {
                COALESCE(SUM(status='returned'),0) ret,
                COALESCE(SUM(status='completed'),0) comp,
                COALESCE(SUM(status='rejected'),0) rej,
-               COALESCE(MAX(id),0) m
+               COALESCE(MAX(id),0) m,
+               COALESCE(MAX(settled_at),'') ms,
+               COALESCE(MAX(returned_at),'') mr
         FROM reservations
     ")->fetch(PDO::FETCH_ASSOC);
     $parts[] = 'r:' . implode(':', $rRow ?: []);
@@ -51,6 +53,7 @@ try {
         SELECT COUNT(*) c,
                COALESCE(SUM(is_posted=1),0) p,
                COALESCE(SUM(status='maintenance'),0) mt,
+               COALESCE(SUM(status='rented'),0) rnt,
                COALESCE(SUM(status='available'),0) av,
                COALESCE(SUM(daily_rate),0) rt,
                COALESCE(SUM(COALESCE(rate_self_city,0)+COALESCE(rate_self_out_of_town,0)+COALESCE(rate_driver_city,0)+COALESCE(rate_driver_out_of_town,0)),0) r4,

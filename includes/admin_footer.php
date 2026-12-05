@@ -116,6 +116,10 @@
           return;
         }
         if (data.hash !== baselineHash) {
+          if (typeof window.dsOnLiveStateChange === 'function' && window.dsOnLiveStateChange(data) === true) {
+            baselineHash = data.hash;
+            return;
+          }
           if (hasOpenModalOrFocus()) {
             pendingReload = true;
           } else {

@@ -20,7 +20,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         redirect('admin/record_return.php?id=' . $b['id']);
     }
     $pdo->prepare("UPDATE reservations SET status='returned', returned_at=?, odometer_in=?, fuel_level=?, damage_description=? WHERE id=?")->execute([$when, $odoIn, $fuel, $notes !== '' ? $notes : null, $b['id']]);
-    $pdo->prepare("UPDATE vehicles SET status='available', odometer=? WHERE id=?")->execute([$odoIn, $b['vehicle_id']]);
+    $pdo->prepare("UPDATE vehicles SET status = CASE WHEN status = 'maintenance' THEN 'maintenance' ELSE 'available' END, odometer=? WHERE id=?")->execute([$odoIn, $b['vehicle_id']]);
 
     // Sync a post-return inspection record automatically if not yet logged
     $hasPostInsp = get_booking_inspections($pdo, (int)$b['id'])['post_return'];
